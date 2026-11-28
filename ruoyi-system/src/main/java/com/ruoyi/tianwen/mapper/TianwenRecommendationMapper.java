@@ -72,4 +72,12 @@ public interface TianwenRecommendationMapper {
             @Param("platforms") List<String> platforms,
             @Param("limit") Integer limit
     );
+
+    List<Map<String, Object>> selectLiveMetaByIds(
+            @Param("ids") List<Long> ids
+    );
+
+    List<Map<String, Object>> selectRecentHistoryByMatchIds(
+            @Param("matchIds") List<String> matchIds
+    );
 }

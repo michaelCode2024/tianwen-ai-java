@@ -511,7 +511,7 @@
         LIMIT 1
     </select>
 
-    <sql id="PredictionFastColumns">
+    <sql id="PredictionFeedColumns">
         p.id AS prediction_id,
         p.model_platform,
         p.match_id,
@@ -546,7 +546,6 @@
         p.asia_prob,
         p.asia_kelly,
         p.asia_status,
-        p.analysis_json,
         p.final_home_score,
         p.final_away_score,
         p.result_status,
@@ -557,11 +556,16 @@
         s.away_team
     </sql>
 
+    <sql id="PredictionFastColumns">
+        <include refid="PredictionFeedColumns"/>,
+        p.analysis_json
+    </sql>
+
     <select id="selectPredictionsByDate" resultType="java.util.LinkedHashMap">
         SELECT *
         FROM (
             SELECT
-                <include refid="PredictionFastColumns"/>,
+                <include refid="PredictionFeedColumns"/>,
                 ROW_NUMBER() OVER (
                     PARTITION BY p.match_id
                     ORDER BY CASE s.stage WHEN '即时盘' THEN 0 WHEN '初盘' THEN 1 ELSE 2 END, p.id DESC
@@ -703,7 +707,7 @@
         SELECT *
         FROM (
             SELECT
-                <include refid="PredictionFastColumns"/>,
+                <include refid="PredictionFeedColumns"/>,
                 ROW_NUMBER() OVER (
                     PARTITION BY p.model_platform, p.match_id
                     ORDER BY CASE s.stage WHEN '即时盘' THEN 0 WHEN '初盘' THEN 1 ELSE 2 END, p.id DESC
@@ -716,10 +720,47 @@
               </foreach>
               AND s.stage IN ('初盘', '即时盘')
               AND s.match_time &gt;= NOW()
+              AND s.match_time &lt; DATE_ADD(NOW(), INTERVAL 4 DAY)
         ) ranked
         WHERE ranked.replay_rank = 1
         ORDER BY ranked.match_time ASC, ranked.prediction_id DESC
         LIMIT #{limit}
+    </select>
+
+    <select id="selectLiveMetaByIds" resultType="java.util.LinkedHashMap">
+        SELECT
+            r.id,
+            r.recommend_minute,
+            r.recommend_home_score,
+            r.recommend_guest_score,
+            r.home_red,
+            r.guest_red
+        FROM football_ai_recommend_record r
+        WHERE r.id IN
+        <foreach collection="ids" item="id" open="(" close=")" separator=",">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectRecentHistoryByMatchIds" resultType="java.util.LinkedHashMap">
+        SELECT
+            r.id,
+            r.model,
+            r.match_id,
+            r.stage,
+            r.market,
+            r.direction,
+            r.handicap,
+            r.handicap AS display_handicap,
+            r.odds,
+            r.rate,
+            DATE_FORMAT(r.create_time, '%Y-%m-%d %H:%i:%s') AS create_time
+        FROM football_ai_recommend_record r
+        WHERE r.match_id IN
+        <foreach collection="matchIds" item="mid" open="(" close=")" separator=",">
+            #{mid}
+        </foreach>
+        ORDER BY r.create_time DESC, r.id DESC
     </select>
 
 </mapper>

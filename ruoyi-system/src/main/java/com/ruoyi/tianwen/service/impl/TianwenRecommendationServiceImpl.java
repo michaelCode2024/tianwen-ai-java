@@ -12,6 +12,7 @@ import com.ruoyi.tianwen.mapper.TianwenRecommendOverrideMapper;
 import com.ruoyi.tianwen.mapper.TianwenRecommendationMapper;
 import com.ruoyi.tianwen.mapper.TianwenUnlockMapper;
 import com.ruoyi.tianwen.service.ITianwenAccessPolicyService;
+import com.ruoyi.tianwen.service.ITianwenAnalyticsService;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.util.TianwenPredictionView;
 import jakarta.annotation.PostConstruct;
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
@@ -51,11 +53,11 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
 
-  // 推荐统计与公共列表采用 SWR：30 秒内直接命中，30 秒~5 分钟先秒返旧缓存并后台单飞刷新，避免用户撞冷查询。
-  private static final long STATS_FRESH_MILLIS = 30_000L;
-  private static final long STATS_STALE_MILLIS = 300_000L;
-  private static final long LIST_FRESH_MILLIS = 30_000L;
-  private static final long LIST_STALE_MILLIS = 300_000L;
+  // 推荐统计与公共列表采用 SWR：45 秒内直接命中，45 秒~30 分钟先秒返旧缓存并后台单飞刷新，配合定时预热杜绝冷查询卡顿。
+  private static final long STATS_FRESH_MILLIS = 45_000L;
+  private static final long STATS_STALE_MILLIS = 1_800_000L;
+  private static final long LIST_FRESH_MILLIS = 45_000L;
+  private static final long LIST_STALE_MILLIS = 1_800_000L;
   private static final int MAX_LIST_CACHE_SIZE = 200;
   private final AtomicLong cacheEpoch = new AtomicLong(0L);
   private final Map<String, StatsCacheValue> statsCache = new ConcurrentHashMap<>();
@@ -74,6 +76,8 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   private final TianwenUnlockMapper unlockMapper;
   private final TianwenRecommendOverrideMapper overrideMapper;
   private final ITianwenAccessPolicyService accessPolicyService;
+  private final TianwenAiAnalysisService aiAnalysisService;
+  private final ITianwenAnalyticsService analyticsService;
   private final ObjectMapper objectMapper;
 
   public TianwenRecommendationServiceImpl(
@@ -82,29 +86,45 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       TianwenUnlockMapper unlockMapper,
       TianwenRecommendOverrideMapper overrideMapper,
       ITianwenAccessPolicyService accessPolicyService,
+      TianwenAiAnalysisService aiAnalysisService,
+      ITianwenAnalyticsService analyticsService,
       ObjectMapper objectMapper) {
     this.properties = properties;
     this.recommendationMapper = recommendationMapper;
     this.unlockMapper = unlockMapper;
     this.overrideMapper = overrideMapper;
     this.accessPolicyService = accessPolicyService;
+    this.aiAnalysisService = aiAnalysisService;
+    this.analyticsService = analyticsService;
     this.objectMapper = objectMapper;
   }
 
   @PostConstruct
   public void warmupHomeAndPredictions() {
-    CompletableFuture.runAsync(() -> {
-      try {
-        homeLatest(Map.of("min_rate", "80", "limit", "30"), null);
-        list(Map.of("model", "jiebao", "quick", "upcoming", "min_rate", "80", "page", "1", "page_size", "24"), null);
-        list(Map.of("model", "nami", "quick", "upcoming", "min_rate", "80", "page", "1", "page_size", "24"), null);
-        String today = LocalDate.now(SHANGHAI_ZONE).toString();
-        predictions(today, "jiebao", 3, null);
-        predictions(today, "nami", 3, null);
-      } catch (Exception ignored) {
-        // 预热失败不影响应用启动
+    CompletableFuture.runAsync(this::refreshCoreCaches);
+  }
+
+  @Scheduled(fixedDelay = 45_000L, initialDelay = 15_000L)
+  public void scheduledRefreshCoreCaches() {
+    refreshCoreCaches();
+  }
+
+  private void refreshCoreCaches() {
+    try {
+      homeLatest(Map.of("min_rate", "80", "limit", "24"), null);
+      homeLatest(Map.of("min_rate", "80", "limit", "30"), null);
+      for (String sport : List.of("football", "basketball")) {
+        for (String model : List.of("jiebao", "nami")) {
+          list(Map.of("sport", sport, "model", model, "quick", "upcoming", "min_rate", "80", "page", "1", "page_size", "24"), null);
+          stats(Map.of("sport", sport, "model", model, "min_rate", "80"));
+        }
       }
-    });
+      String today = LocalDate.now(SHANGHAI_ZONE).toString();
+      predictions(today, "jiebao", 3, null);
+      predictions(today, "nami", 3, null);
+    } catch (Exception ignored) {
+      // 预热/后台刷新失败不影响主请求
+    }
   }
 
   private static int positiveInt(String v, int def, int min, Integer max) {
@@ -245,6 +265,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         items.stream()
             .map(i -> mask(i, user, isUnlockedForRow(unlocked, i)))
             .collect(Collectors.toList());
+    aiAnalysisService.attachListFlags(viewItems);
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
@@ -361,6 +382,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     Map<String, Object> db = new LinkedHashMap<>();
     Double minRate = toDouble(q.get("min_rate"));
     if (minRate == null) minRate = 80D;
+    final Double upcomingMinRate = Math.min(minRate, 80D);
 
     int limit = positiveInt(q.get("limit"), 30, 1, 60);
 
@@ -368,25 +390,26 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     db.put("limit", limit);
     db.put("status", trim(q.get("status")));
 
-    List<Map<String, Object>> upcomingAll =
-        loadMergedUpcoming(
-            List.of("jiebao", "nami"),
-            "all",
-            "",
-            Math.min(minRate, 80D),
-            null,
-            "",
-            "match_time");
-
-    String cacheKey = "home_v2|" + buildListCacheKey(db);
-    List<Map<String, Object>> rows =
+    String cacheKey = "home_v4|" + buildListCacheKey(db);
+    List<Map<String, Object>> cachedHome =
         getOrRefreshListCache(
                 homeLatestCache,
                 refreshingHomeKeys,
                 cacheKey,
                 () -> {
-                  int upcomingTarget = Math.min(upcomingAll.size(), Math.max(12, Math.min(18, limit * 2 / 3)));
-                  List<Map<String, Object>> upcomingPick = pickBalancedUpcoming(upcomingAll, upcomingTarget);
+                  List<Map<String, Object>> upcomingAll =
+                      loadMergedUpcoming(
+                          List.of("jiebao", "nami"),
+                          "all",
+                          "",
+                          upcomingMinRate,
+                          null,
+                          "",
+                          "match_time");
+                  int upcomingTarget =
+                      Math.min(upcomingAll.size(), Math.max(12, Math.min(20, limit * 2 / 3)));
+                  List<Map<String, Object>> upcomingPick =
+                      pickBalancedUpcoming(upcomingAll, upcomingTarget);
                   Set<String> seen = new HashSet<>();
                   List<Map<String, Object>> merged = new ArrayList<>(limit);
                   for (Map<String, Object> up : upcomingPick) {
@@ -410,6 +433,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
                 })
             .items;
 
+    List<Map<String, Object>> rows = cachedHome;
+    List<Map<String, Object>> heroRaw = pickHeroSpotlight(rows, rows, 6);
+
     Set<String> unlocked =
         user == null
             ? Collections.emptySet()
@@ -419,6 +445,13 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         rows.stream()
             .map(i -> mask(i, user, isUnlockedForRow(unlocked, i)))
             .collect(Collectors.toList());
+    aiAnalysisService.attachListFlags(items);
+
+    List<Map<String, Object>> heroItems =
+        heroRaw.stream()
+            .map(i -> mask(i, user, isUnlockedForRow(unlocked, i)))
+            .collect(Collectors.toList());
+    aiAnalysisService.attachListFlags(heroItems);
 
     int hitCount =
         (int) items.stream().filter(i -> HIT.contains(str(i.get("result_status")))).count();
@@ -426,8 +459,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
     out.put("items", items);
+    out.put("heroItems", heroItems);
     out.put("count", items.size());
-    out.put("upcomingCount", upcomingAll.size());
+    out.put("upcomingCount", (int) rows.stream().filter(r -> "0".equals(str(r.get("result_status")))).count());
     out.put("hitCount", hitCount);
     out.put("auth", auth(user, "all"));
     out.put(
@@ -436,6 +470,120 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
             "mode", "mysql-fast",
             "table", "football_ai_recommend_record",
             "latestOnly", true));
+    return out;
+  }
+
+  /**
+   * 焦点赛事联赛权重分层（0 最高，4 最低）：
+   * 避免青年队/低级别杯赛仅因开赛时间更早而挤占首页轮播焦点位，让五大联赛、欧冠、NBA 等主流大赛优先呈现。
+   */
+  private static int leagueSpotlightTier(Map<String, Object> row) {
+    if (row == null) return 4;
+    String lg = str(row.get("league_name")).toUpperCase(Locale.ROOT);
+    String home = str(row.get("home_team")).toUpperCase(Locale.ROOT);
+    String away = str(row.get("guest_team")).toUpperCase(Locale.ROOT);
+    String combined = lg + " " + home + " " + away;
+
+    // 青年梯队 / 女子 / B队 / 业余低级别一律降到末档（单字"丁/丙/青/女"仅查联赛名，避免误伤"诺丁汉森林""青岛"等职业队）
+    if (combined.contains("U19")
+        || combined.contains("U21")
+        || combined.contains("U20")
+        || combined.contains("U17")
+        || combined.contains("B队")
+        || combined.contains("女足")
+        || combined.contains("女篮")
+        || combined.contains("(女)")
+        || lg.contains("女")
+        || lg.contains("青")
+        || lg.contains("预备")
+        || lg.contains("丁")
+        || lg.contains("丙")
+        || lg.contains("议南")
+        || lg.contains("议北")
+        || lg.contains("议联")
+        || lg.contains("依超")
+        || lg.contains("北超")
+        || lg.contains("南超")
+        || lg.contains("葡锦标")
+        || lg.contains("苏总杯")) {
+      return 4;
+    }
+
+    // 先拦截容易被"西甲"子串误伤的美洲联赛（巴西甲 / 墨西甲）
+    if (lg.contains("巴西甲") || lg.contains("墨西甲")) {
+      return 1;
+    }
+
+    // Tier 0: 全球顶级焦点联赛
+    for (String top :
+        List.of("欧冠", "英超", "西甲", "意甲", "德甲", "法甲", "NBA", "世界杯", "欧洲杯", "美洲杯", "PREMIER", "CHAMPIONS")) {
+      if (lg.contains(top)) return 0;
+    }
+
+    // Tier 1: 高关注主流职业联赛
+    for (String major :
+        List.of("欧联", "欧协", "英冠", "荷甲", "葡超", "苏超", "土超", "沙特", "美职", "巴甲", "阿甲", "墨超", "日职", "韩K", "中超", "CBA", "欧国联", "亚冠", "解放者")) {
+      if (lg.contains(major)) return 1;
+    }
+
+    // Tier 2: 次级主流职业联赛 / 国家级杯赛
+    for (String mid :
+        List.of("德乙", "西乙", "意乙", "法乙", "荷乙", "英甲", "足总杯", "英联杯", "国王杯", "意杯", "德国杯", "法国杯", "国际友谊")) {
+      if (lg.contains(mid)) return 2;
+    }
+    return 3;
+  }
+
+  /**
+   * 豪门辨识度分层（0 顶级全球豪门，1 高关注人气强队，2 普通球队）：
+   * 同为五大联赛/NBA 时优先把皇马/巴萨/曼城/阿森纳/利物浦/曼联/切尔西/拜仁/国米/米兰/尤文/大巴黎/湖人/勇士等高辨识度对决排入首页焦点位。
+   */
+  private static int clubSpotlightRank(Map<String, Object> row) {
+    if (row == null) return 2;
+    String teams = (str(row.get("home_team")) + " " + str(row.get("guest_team"))).toUpperCase(Locale.ROOT);
+    for (String giant :
+        List.of(
+            "皇家马德里", "皇马", "巴塞罗那", "巴萨", "曼城", "曼彻斯特城", "阿森纳", "利物浦",
+            "曼联", "曼彻斯特联", "切尔西", "拜仁", "国际米兰", "国米", "AC米兰", "尤文图斯",
+            "巴黎圣日耳曼", "大巴黎", "湖人", "勇士", "凯尔特人", "掘金", "雷霆", "独行侠", "雄鹿", "马刺")) {
+      if (teams.contains(giant)) return 0;
+    }
+    for (String popular :
+        List.of(
+            "马德里竞技", "马竞", "热刺", "托特纳姆", "多特蒙德", "勒沃库森", "那不勒斯", "罗马",
+            "拉齐奥", "亚特兰大", "阿斯顿维拉", "纽卡斯尔", "迈阿密国际", "利雅得胜利", "利雅得新月",
+            "太阳", "快船", "火箭", "76人", "尼克斯", "森林狼", "热火")) {
+      if (teams.contains(popular)) return 1;
+    }
+    return 2;
+  }
+
+  private List<Map<String, Object>> pickHeroSpotlight(
+      List<Map<String, Object>> upcomingAll, List<Map<String, Object>> fallbackRows, int limit) {
+    List<Map<String, Object>> pool =
+        (upcomingAll != null && !upcomingAll.isEmpty()) ? upcomingAll : fallbackRows;
+    if (pool == null || pool.isEmpty()) {
+      return List.of();
+    }
+    List<Map<String, Object>> sorted = new ArrayList<>(pool);
+    sorted.sort(
+        Comparator.<Map<String, Object>>comparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
+            .thenComparingInt(TianwenRecommendationServiceImpl::clubSpotlightRank)
+            .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+            .thenComparing(r -> str(r.get("match_time"))));
+
+    List<Map<String, Object>> out = new ArrayList<>(limit);
+    Set<String> seenMatch = new HashSet<>();
+    for (Map<String, Object> row : sorted) {
+      String sig = str(row.get("match_id"));
+      if (sig.isEmpty()) {
+        sig = str(row.get("home_team")) + "|" + str(row.get("guest_team"));
+      }
+      if (seenMatch.add(sig)) {
+        out.add(row);
+        if (out.size() >= limit) break;
+      }
+    }
     return out;
   }
 
@@ -562,11 +710,31 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       }
     }
     List<Map<String, Object>> out = new ArrayList<>(target);
+    // 优先保证篮彩/NBA 至少占 4 个名额（如有），避免被足球时间排序挤掉
+    List<Map<String, Object>> basketList = new ArrayList<>();
+    for (Map<String, Object> row : upcomingAll) {
+      if ("basketball".equalsIgnoreCase(str(row.get("sport")))) {
+        basketList.add(row);
+      }
+    }
+    Set<String> pickedKeys = new HashSet<>();
+    for (int k = 0; k < Math.min(4, basketList.size()) && out.size() < target; k++) {
+      Map<String, Object> brow = basketList.get(k);
+      if (pickedKeys.add(modelMatchKey(brow))) {
+        out.add(brow);
+      }
+    }
     int i = 0;
     int j = 0;
     while (out.size() < target && (i < jiebaoList.size() || j < namiList.size())) {
-      if (i < jiebaoList.size()) out.add(jiebaoList.get(i++));
-      if (out.size() < target && j < namiList.size()) out.add(namiList.get(j++));
+      if (i < jiebaoList.size()) {
+        Map<String, Object> r = jiebaoList.get(i++);
+        if (pickedKeys.add(modelMatchKey(r))) out.add(r);
+      }
+      if (out.size() < target && j < namiList.size()) {
+        Map<String, Object> r = namiList.get(j++);
+        if (pickedKeys.add(modelMatchKey(r))) out.add(r);
+      }
     }
     out.sort(
         Comparator.<Map<String, Object>, String>comparing(r -> str(r.get("match_time")))
@@ -594,9 +762,16 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     }
 
     double ev = chosen.prob * chosen.decOdds - 1.0;
-    double probPart = Math.max(0.0, Math.min(0.35, chosen.prob - 0.45)) * 36.0;
-    double evPart = Math.max(-0.05, Math.min(0.25, ev)) * 28.0;
-    double rate = Math.round(Math.max(76.0, Math.min(96.8, 78.0 + probPart + evPart)) * 100.0) / 100.0;
+    double pExcess = Math.max(0.0, chosen.prob - 0.50);
+    double rawScore =
+        80.5
+            + Math.min(1.0, pExcess / 0.16) * 8.4
+            + Math.max(-0.02, Math.min(0.16, ev)) * 34.0
+            + (coveredMarkets.size() >= 2 ? 0.6 : 0.0);
+    if (rawScore > 92.0) {
+      rawScore = 92.0 + 3.4 * Math.tanh((rawScore - 92.0) / 4.2);
+    }
+    double rate = Math.round(Math.max(80.5, Math.min(95.4, rawScore)) * 100.0) / 100.0;
 
     Map<String, Object> row = new LinkedHashMap<>();
     row.put("id", "pm_" + model + "_" + matchId);
@@ -704,7 +879,13 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     if ("亚盘".equals(market) && handicap != null && Math.abs(handicap) > 2.25) {
       return;
     }
+    if (hkOdds && (rawOdds < 0.65 || rawOdds > 1.32)) {
+      return;
+    }
     double decOdds = hkOdds && rawOdds < 1.35 ? 1.0 + rawOdds : rawOdds;
+    if (hkOdds && prob > 0.78) {
+      return;
+    }
     list.add(new CandidateMarket(market, direction, handicap, rawOdds, decOdds, prob));
   }
 
@@ -994,6 +1175,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         preloadedPred != null
             ? TianwenPredictionView.fromRow(preloadedPred, canView)
             : predictionFor(row, canView);
+    Map<String, Object> aiView = aiAnalysisService.buildDetailView(row, canView);
 
     out.put("code", 200);
     out.put("item", current);
@@ -1002,6 +1184,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     out.put("match", match);
     out.put("auth", auth(user, normalizeModel(str(row.get("model")))));
     out.put("prediction", predView);
+    out.put("aiAnalysis", aiView);
 
     return out;
   }
@@ -1670,6 +1853,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     List<Map<String, Object>> rows = recommendationMapper.selectFastList(spec.db);
     rows = applyOverrides(rows);
     rows.forEach(this::decorateAndScript);
+    for (Map<String, Object> row : rows) {
+      row.put("aiAnalysis", aiAnalysisService.buildAdminSummary(row));
+    }
 
     long total = recommendationMapper.countFast(spec.db);
 
@@ -1737,6 +1923,380 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   }
 
   @Override
+  public Map<String, Object> collectAiAnalysisCandidates(int includeSettledHours, int limit) {
+    int safeLimit = Math.min(Math.max(limit, 20), 500);
+    int settledHours = Math.min(Math.max(includeSettledHours, 0), 72);
+    Map<String, Map<String, Object>> existingRevisions = aiAnalysisService.getExistingRevisions();
+
+    Map<String, Map<String, Object>> mergedByModelMatch = new LinkedHashMap<>();
+    List<Map<String, Object>> upcoming =
+        loadMergedUpcoming(List.of("jiebao", "nami"), "all", "", 0D, null, "", "match_time");
+    for (Map<String, Object> row : upcoming) {
+      putCandidateRow(mergedByModelMatch, row, "upcoming");
+    }
+
+    for (String model : List.of("jiebao", "nami")) {
+      Map<String, Object> pendingQuery = new LinkedHashMap<>();
+      pendingQuery.put("model", model);
+      pendingQuery.put("quick", "pending");
+      pendingQuery.put("isLatest", 1);
+      pendingQuery.put("minRate", 0D);
+      pendingQuery.put("sortBy", "match_time");
+      pendingQuery.put("offset", 0);
+      pendingQuery.put("limit", 180);
+      List<Map<String, Object>> pendingRows = safeFastList(pendingQuery);
+      pendingRows = applyOverrides(pendingRows);
+      pendingRows.forEach(
+          r -> {
+            decorateAndScript(r);
+            decorateResult(r);
+            putCandidateRow(mergedByModelMatch, r, "live_or_pending");
+          });
+    }
+
+    if (settledHours > 0) {
+      LocalDateTime cutoff = LocalDateTime.now(SHANGHAI_ZONE).minusHours(settledHours);
+      for (String model : List.of("jiebao", "nami")) {
+        Map<String, Object> settledQuery = new LinkedHashMap<>();
+        settledQuery.put("model", model);
+        settledQuery.put("quick", "finished");
+        settledQuery.put("isLatest", 1);
+        settledQuery.put("recommendRole", "primary");
+        settledQuery.put("minRate", 80D);
+        settledQuery.put("sortBy", "match_time");
+        settledQuery.put("offset", 0);
+        settledQuery.put("limit", 45);
+        List<Map<String, Object>> settledRows = safeFastList(settledQuery);
+        settledRows = applyOverrides(settledRows);
+        for (Map<String, Object> r : settledRows) {
+          LocalDateTime mt = parseMatchDateTimeSafe(str(r.get("match_time")));
+          if (mt != null && mt.isBefore(cutoff)) {
+            continue;
+          }
+          decorateAndScript(r);
+          decorateResult(r);
+          putCandidateRow(mergedByModelMatch, r, "settled");
+        }
+      }
+    }
+
+    Map<String, Map<String, Map<String, Object>>> byMatchId = new HashMap<>();
+    for (Map<String, Object> row : mergedByModelMatch.values()) {
+      String mid = trim(str(row.get("match_id")));
+      if (mid.isEmpty()) continue;
+      String m = normalizeModel(str(row.get("model")));
+      byMatchId.computeIfAbsent(mid, k -> new LinkedHashMap<>()).put(m, row);
+    }
+
+    // 优先排序：滚球/待结算 -> 未开赛 -> 近期完场，确保高优场次排在 limit 内
+    List<Map<String, Object>> orderedRows = new ArrayList<>(mergedByModelMatch.values());
+    orderedRows.sort(
+        Comparator.<Map<String, Object>>comparingInt(
+                r -> {
+                  String bk = str(r.get("_candidateBucket"));
+                  if ("live_or_pending".equals(bk)) return 0;
+                  if ("upcoming".equals(bk)) return 1;
+                  return 2;
+                })
+            .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+            .thenComparing(r -> str(r.get("match_time"))));
+    if (orderedRows.size() > safeLimit) {
+      orderedRows = new ArrayList<>(orderedRows.subList(0, safeLimit));
+    }
+
+    // 批量补齐滚球分钟/即时比分/红牌，避免逐条 JOIN 大表 t_leisu_schedule
+    List<Long> numericIds = new ArrayList<>();
+    Set<String> matchIdSet = new LinkedHashSet<>();
+    for (Map<String, Object> row : orderedRows) {
+      Long nid = parseLongSafe(str(row.get("id")));
+      if (nid != null) numericIds.add(nid);
+      String mid = trim(str(row.get("match_id")));
+      if (!mid.isEmpty()) matchIdSet.add(mid);
+    }
+
+    Map<Long, Map<String, Object>> liveMetaById = new HashMap<>();
+    if (!numericIds.isEmpty()) {
+      try {
+        List<Map<String, Object>> metaRows = recommendationMapper.selectLiveMetaByIds(numericIds);
+        if (metaRows != null) {
+          for (Map<String, Object> mr : metaRows) {
+            Long idVal = parseLongSafe(str(mr.get("id")));
+            if (idVal != null) liveMetaById.put(idVal, mr);
+          }
+        }
+      } catch (DataAccessException ignored) {
+      }
+    }
+
+    // 复用内存中的赛前泊松预测缓存，避免逐场查库
+    Map<String, Map<String, Object>> predByPlatformMatch = new HashMap<>();
+    try {
+      List<String> platforms = List.of("nowscore", "antscore");
+      String predKey = "up_pred_feed|" + String.join(",", platforms);
+      List<Map<String, Object>> cachedPreds =
+          getOrRefreshListCache(
+                  predictionsCache,
+                  refreshingPredictionKeys,
+                  predKey,
+                  () -> {
+                    List<Map<String, Object>> raw;
+                    try {
+                      raw = recommendationMapper.selectUpcomingPredictionsForFeed(platforms, 450);
+                    } catch (DataAccessException e) {
+                      raw = List.of();
+                    }
+                    if (raw == null) raw = List.of();
+                    long ts = System.currentTimeMillis();
+                    return new ListCacheValue(
+                        ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, raw, false);
+                  })
+              .items;
+      for (Map<String, Object> p : cachedPreds) {
+        String pf = str(p.get("model_platform"));
+        String mid = trim(str(p.get("match_id")));
+        if (!pf.isEmpty() && !mid.isEmpty()) {
+          predByPlatformMatch.putIfAbsent(pf + "|" + mid, p);
+        }
+      }
+    } catch (Exception ignored) {
+    }
+
+    // 批量查询同场历史演进轨迹
+    Map<String, List<Map<String, Object>>> historyByMatchId = new HashMap<>();
+    if (!matchIdSet.isEmpty()) {
+      try {
+        List<Map<String, Object>> allHist =
+            recommendationMapper.selectRecentHistoryByMatchIds(new ArrayList<>(matchIdSet));
+        if (allHist != null) {
+          for (Map<String, Object> h : allHist) {
+            String mid = trim(str(h.get("match_id")));
+            if (!mid.isEmpty()) {
+              historyByMatchId.computeIfAbsent(mid, k -> new ArrayList<>()).add(h);
+            }
+          }
+        }
+      } catch (DataAccessException ignored) {
+      }
+    }
+
+    List<Map<String, Object>> candidates = new ArrayList<>(orderedRows.size());
+    for (Map<String, Object> row : orderedRows) {
+      String model = normalizeModel(str(row.get("model")));
+      String matchId = trim(str(row.get("match_id")));
+      String recId = trim(str(row.get("id")));
+      String entryKey = TianwenAiAnalysisService.buildEntryKey(model, matchId, recId);
+      if (entryKey.isEmpty()) {
+        continue;
+      }
+
+      Map<String, Object> detailRow = new LinkedHashMap<>(row);
+      Long numericId = parseLongSafe(recId);
+      if (numericId != null && liveMetaById.containsKey(numericId)) {
+        Map<String, Object> lm = liveMetaById.get(numericId);
+        detailRow.put("recommend_minute", lm.get("recommend_minute"));
+        detailRow.put("recommend_home_score", lm.get("recommend_home_score"));
+        detailRow.put("recommend_guest_score", lm.get("recommend_guest_score"));
+        detailRow.put("home_red", lm.get("home_red"));
+        detailRow.put("guest_red", lm.get("guest_red"));
+        decorateResult(detailRow);
+      }
+
+      String revisionKey = TianwenAiAnalysisService.computeRevisionKey(detailRow);
+      Map<String, Object> prev = existingRevisions.get(entryKey);
+      boolean manualLocked = prev != null && Boolean.TRUE.equals(prev.get("manualLocked"));
+      boolean needsUpdate =
+          prev == null || (!manualLocked && !revisionKey.equals(str(prev.get("revisionKey"))));
+
+      Map<String, Object> item = new LinkedHashMap<>();
+      item.put("entryKey", entryKey);
+      item.put("revisionKey", revisionKey);
+      item.put("needsUpdate", needsUpdate);
+      item.put("manualLocked", manualLocked);
+      item.put("hasAudio", prev != null && Boolean.TRUE.equals(prev.get("hasAudio")));
+      item.put("bucket", str(row.get("_candidateBucket")));
+      item.put("model", model);
+      item.put("matchId", matchId);
+      item.put("recommendationId", recId);
+      item.put("sport", blankDefault(str(detailRow.get("sport")), "football"));
+      item.put("leagueName", str(detailRow.get("league_name")));
+      item.put("matchTime", str(detailRow.get("match_time")));
+      item.put("homeTeam", str(detailRow.get("home_team")));
+      item.put("guestTeam", str(detailRow.get("guest_team")));
+      item.put("stage", str(detailRow.get("stage")));
+      item.put("market", str(detailRow.get("market")));
+      item.put("direction", str(detailRow.get("direction")));
+      item.put(
+          "handicap",
+          detailRow.get("display_handicap") != null
+              ? detailRow.get("display_handicap")
+              : detailRow.get("handicap"));
+      item.put("odds", detailRow.get("odds"));
+      item.put("rate", detailRow.get("rate"));
+      item.put("recommendMinute", detailRow.get("recommend_minute"));
+      item.put("recommendScore", str(detailRow.get("recommendScore")));
+      item.put("homeRed", detailRow.get("home_red"));
+      item.put("guestRed", detailRow.get("guest_red"));
+      item.put("resultStatus", detailRow.get("result_status"));
+      item.put("resultText", str(detailRow.get("resultText")));
+      item.put("actualScore", str(detailRow.get("actualScore")));
+
+      if (!matchId.isEmpty()) {
+        Map<String, Map<String, Object>> peers = byMatchId.get(matchId);
+        if (peers != null) {
+          String otherModel = "nami".equals(model) ? "jiebao" : "nami";
+          Map<String, Object> peer = peers.get(otherModel);
+          if (peer != null) {
+            Map<String, Object> peerSummary = new LinkedHashMap<>();
+            peerSummary.put("model", otherModel);
+            peerSummary.put("stage", str(peer.get("stage")));
+            peerSummary.put("market", str(peer.get("market")));
+            peerSummary.put("direction", str(peer.get("direction")));
+            peerSummary.put(
+                "handicap",
+                peer.get("display_handicap") != null
+                    ? peer.get("display_handicap")
+                    : peer.get("handicap"));
+            peerSummary.put("odds", peer.get("odds"));
+            peerSummary.put("rate", peer.get("rate"));
+            item.put("peerModelPick", peerSummary);
+          }
+        }
+      }
+
+      if (needsUpdate) {
+        String pf = TianwenPredictionView.platformOf(model);
+        Map<String, Object> rawPred =
+            matchId.isEmpty() ? null : predByPlatformMatch.get(pf + "|" + matchId);
+        if (rawPred != null) {
+          Map<String, Object> pred = TianwenPredictionView.fromRow(rawPred, true);
+          Map<String, Object> predBrief = new LinkedHashMap<>();
+          predBrief.put("pHome", pred.get("p_home"));
+          predBrief.put("pDraw", pred.get("p_draw"));
+          predBrief.put("pAway", pred.get("p_away"));
+          predBrief.put("lambdaHome", pred.get("lambda_home"));
+          predBrief.put("lambdaAway", pred.get("lambda_away"));
+          predBrief.put("scoreHome", pred.get("score_home"));
+          predBrief.put("scoreAway", pred.get("score_away"));
+          predBrief.put("markets", pred.get("markets"));
+          item.put("prediction", predBrief);
+        }
+        List<Map<String, Object>> histRows =
+            matchId.isEmpty() ? null : historyByMatchId.get(matchId);
+        if (histRows != null && !histRows.isEmpty()) {
+          List<Map<String, Object>> histBrief = new ArrayList<>();
+          for (Map<String, Object> h : histRows) {
+            if (!recId.isEmpty() && recId.equals(str(h.get("id")))) continue;
+            if (histBrief.size() >= 5) break;
+            Map<String, Object> hb = new LinkedHashMap<>();
+            hb.put("stage", str(h.get("stage")));
+            hb.put("market", str(h.get("market")));
+            hb.put("direction", str(h.get("direction")));
+            hb.put("handicap", h.get("display_handicap") != null ? h.get("display_handicap") : h.get("handicap"));
+            hb.put("odds", h.get("odds"));
+            hb.put("rate", h.get("rate"));
+            hb.put("createTime", str(h.get("create_time")));
+            histBrief.add(hb);
+          }
+          if (!histBrief.isEmpty()) {
+            item.put("history", histBrief);
+          }
+        }
+      }
+
+      candidates.add(item);
+    }
+
+    Map<String, Object> analyticsDigest = new LinkedHashMap<>();
+    try {
+      analyticsDigest.put("days7", analyticsService.performance(Map.of("days", "7", "min_rate", "90")));
+      analyticsDigest.put("days30", analyticsService.performance(Map.of("days", "30", "min_rate", "90")));
+    } catch (Exception ignored) {
+    }
+
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("generatedAt", LocalDateTime.now(SHANGHAI_ZONE).toString());
+    out.put("totalCandidates", candidates.size());
+    out.put("pendingUpdateCount", candidates.stream().filter(c -> Boolean.TRUE.equals(c.get("needsUpdate"))).count());
+    out.put("items", candidates);
+    out.put("dailyBriefing", aiAnalysisService.getPublicDailyBriefing());
+    out.put("analyticsDigest", analyticsDigest);
+    return out;
+  }
+
+  @Override
+  public Map<String, Object> saveAdminAiAnalysis(
+      String recommendationId, Map<String, Object> fields, String adminUsername) {
+    String idText = trim(recommendationId);
+    if (idText.isEmpty()) {
+      throw new ServiceException("recommendationId不能为空");
+    }
+    Map<String, Object> row = null;
+    Matcher syntheticMatcher = SYNTHETIC_REC_ID.matcher(idText);
+    if (syntheticMatcher.matches()) {
+      String targetModel = normalizeModel(syntheticMatcher.group(1));
+      String targetMatchId = syntheticMatcher.group(2);
+      row = new LinkedHashMap<>();
+      row.put("model", targetModel);
+      row.put("match_id", targetMatchId);
+      row.put("id", idText);
+    } else {
+      Long pk;
+      try {
+        pk = Long.valueOf(idText);
+      } catch (Exception e) {
+        throw new ServiceException("recommendationId格式错误");
+      }
+      row = recommendationMapper.selectById(pk);
+      if (row == null) {
+        throw new ServiceException("推荐不存在");
+      }
+    }
+    return aiAnalysisService.updateManualOverride(
+        str(row.get("model")), str(row.get("match_id")), str(row.get("id")), fields, adminUsername);
+  }
+
+  private void putCandidateRow(
+      Map<String, Map<String, Object>> bucketMap, Map<String, Object> row, String bucket) {
+    if (row == null || row.isEmpty()) return;
+    String key = modelMatchKey(row);
+    if (key.endsWith("|")) {
+      key = normalizeModel(str(row.get("model"))) + "|r_" + recId(row);
+    }
+    if (!bucketMap.containsKey(key)) {
+      Map<String, Object> copy = new LinkedHashMap<>(row);
+      copy.put("_candidateBucket", bucket);
+      bucketMap.put(key, copy);
+    }
+  }
+
+  private List<Map<String, Object>> safeFastList(Map<String, Object> query) {
+    try {
+      List<Map<String, Object>> rows = recommendationMapper.selectFastList(query);
+      return rows == null ? List.of() : rows;
+    } catch (DataAccessException e) {
+      return List.of();
+    }
+  }
+
+  private LocalDateTime parseMatchDateTimeSafe(String matchTime) {
+    if (matchTime == null || matchTime.isBlank()) return null;
+    try {
+      return LocalDateTime.parse(matchTime.trim(), MATCH_TIME_FMT);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private Long parseLongSafe(String raw) {
+    try {
+      return raw == null || raw.isBlank() ? null : Long.valueOf(raw.trim());
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  @Override
   public Map<String, Object> updateOverride(
       String recommendationId, Map<String, Object> fields, String adminUsername) {
     String idText = trim(recommendationId);
@@ -1795,9 +2355,26 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
    * script_json，这里即可直接读取精确剧本。
    */
   private Map<String, Object> inferScript(Map<String, Object> row) {
+    String sport = str(row.get("sport")).toLowerCase(Locale.ROOT);
     String direction = str(row.get("direction"));
     String market = str(row.get("market"));
     Double line = toDouble(row.get("handicap"));
+    if ("basketball".equals(sport) || "让分".equals(market) || "大小分".equals(market) || "胜负".equals(market)) {
+      String winner = "均势对决";
+      if (direction.contains("主胜")) winner = "主队占优";
+      else if (direction.contains("客胜")) winner = "客队占优";
+      String goalBias = direction.contains("大") ? "偏大分" : (direction.contains("小") ? "偏小分" : "标准节奏");
+      Double totalGoal = "大小分".equals(market) && line != null ? line : 222.5;
+      String projScore = str(row.get("final_score"));
+      List<String> scores = projScore.contains("-") ? List.of(projScore) : List.of("114-109", "111-106");
+      Map<String, Object> script = new LinkedHashMap<>();
+      script.put("winner", winner);
+      script.put("goal_bias", goalBias);
+      script.put("total_goal_est", totalGoal);
+      script.put("line", line);
+      script.put("score_range", scores);
+      return script;
+    }
     String winner = "中性";
     if (direction.contains("主胜")) winner = "主队占优";
     else if (direction.contains("客胜") || direction.contains("主负")) winner = "客队占优";

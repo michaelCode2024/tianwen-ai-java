@@ -9,14 +9,24 @@ import com.ruoyi.tianwen.dto.AuthRequest;
 import com.ruoyi.tianwen.dto.UnlockRequest;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.service.ITianwenUserService;
+import com.ruoyi.tianwen.service.impl.TianwenAiAnalysisService;
+import com.ruoyi.tianwen.service.impl.TianwenHeroPosterService;
 import com.ruoyi.tianwen.service.impl.TianwenOrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @Anonymous
 @RestController
@@ -26,16 +36,22 @@ public class TianwenH5Controller {
   private final ITianwenUserService userService;
   private final ITianwenRecommendationService recommendationService;
   private final TianwenOrderService orderService;
+  private final TianwenHeroPosterService heroPosterService;
+  private final TianwenAiAnalysisService aiAnalysisService;
   private final TianwenAiProperties properties;
 
   public TianwenH5Controller(
       ITianwenUserService userService,
       ITianwenRecommendationService recommendationService,
       TianwenOrderService orderService,
+      TianwenHeroPosterService heroPosterService,
+      TianwenAiAnalysisService aiAnalysisService,
       TianwenAiProperties properties) {
     this.userService = userService;
     this.recommendationService = recommendationService;
     this.orderService = orderService;
+    this.heroPosterService = heroPosterService;
+    this.aiAnalysisService = aiAnalysisService;
     this.properties = properties;
   }
 
@@ -65,6 +81,8 @@ public class TianwenH5Controller {
     q.put("limit", String.valueOf(limit == null ? 30 : Math.min(Math.max(limit, 1), 60)));
 
     Map<String, Object> rec = recommendationService.homeLatest(q, user);
+    heroPosterService.attachPosters(rec.get("items"));
+    heroPosterService.attachPosters(rec.get("heroItems"));
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
@@ -73,13 +91,174 @@ public class TianwenH5Controller {
     // 首页首屏不强制查询签到详情，避免 /me 的额外两次 checkin SQL。
     // 用户进入“我的/签到”页面时再调用 /me。
     out.put("items", rec.get("items"));
+    out.put("heroItems", rec.get("heroItems"));
     out.put("count", rec.get("count"));
     out.put("upcomingCount", rec.get("upcomingCount"));
     out.put("hitCount", rec.get("hitCount"));
     out.put("auth", rec.get("auth"));
     out.put("source", rec.get("source"));
+    out.put("heroPostersUpdatedAt", heroPosterService.getUpdatedAt());
+    out.put("aiBriefing", aiAnalysisService.getPublicDailyBriefing());
     out.put("costMs", System.currentTimeMillis() - start);
     return out;
+  }
+
+  /** 获取公开的每日盘路早报与战绩风向标。 */
+  @GetMapping("/ai-briefing")
+  public Map<String, Object> aiBriefing() {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("briefing", aiAnalysisService.getPublicDailyBriefing());
+    return out;
+  }
+
+  /** 直接输出 AI 语音解说音频流（走 /api/h5/* 链路，无需额外改动网关/静态转发规则）。 */
+  @GetMapping("/ai-audio/{fileName}")
+  public ResponseEntity<Resource> getAiAudio(@PathVariable String fileName) {
+    Path file = aiAnalysisService.resolveAudioFile(fileName);
+    if (file == null) {
+      return ResponseEntity.notFound().build();
+    }
+    String lower = file.getFileName().toString().toLowerCase();
+    MediaType contentType;
+    if (lower.endsWith(".mp3")) {
+      contentType = MediaType.parseMediaType("audio/mpeg");
+    } else if (lower.endsWith(".ogg")) {
+      contentType = MediaType.parseMediaType("audio/ogg");
+    } else if (lower.endsWith(".m4a")) {
+      contentType = MediaType.parseMediaType("audio/mp4");
+    } else {
+      contentType = MediaType.parseMediaType("audio/wav");
+    }
+    return ResponseEntity.ok()
+        .contentType(contentType)
+        .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic().immutable())
+        .body(new FileSystemResource(file));
+  }
+
+  /** 查询当前已发布的每日焦点赛事轮播海报清单（供客户端排查及每日生图脚本去重）。 */
+  @GetMapping("/hero-posters")
+  public Map<String, Object> listHeroPosters() {
+    return heroPosterService.listActivePosters();
+  }
+
+  /** 直接输出每日焦点赛事海报图片（走 /api/h5/* 链路，无需额外改动网关/静态转发规则）。 */
+  @GetMapping("/hero-posters/{fileName}")
+  public ResponseEntity<Resource> getHeroPoster(@PathVariable String fileName) {
+    Path file = heroPosterService.resolvePosterFile(fileName);
+    if (file == null) {
+      return ResponseEntity.notFound().build();
+    }
+    String lower = file.getFileName().toString().toLowerCase();
+    MediaType contentType;
+    if (lower.endsWith(".webp")) {
+      contentType = MediaType.parseMediaType("image/webp");
+    } else if (lower.endsWith(".png")) {
+      contentType = MediaType.IMAGE_PNG;
+    } else {
+      contentType = MediaType.IMAGE_JPEG;
+    }
+    return ResponseEntity.ok()
+        .contentType(contentType)
+        .cacheControl(CacheControl.maxAge(7, TimeUnit.DAYS).cachePublic().immutable())
+        .body(new FileSystemResource(file));
+  }
+
+  /** 管理员密钥鉴权上传每日生成的赛事成品轮播海报（支持中英双语 WebP/PNG/JPG）。 */
+  @PostMapping(value = "/admin/hero-posters/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public Map<String, Object> uploadHeroPoster(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestParam("fileZh") MultipartFile fileZh,
+      @RequestParam(value = "fileEn", required = false) MultipartFile fileEn,
+      @RequestParam(value = "matchId", required = false) String matchId,
+      @RequestParam(value = "recommendationId", required = false) String recommendationId,
+      @RequestParam(value = "sport", required = false) String sport,
+      @RequestParam(value = "leagueName", required = false) String leagueName,
+      @RequestParam(value = "homeTeam", required = false) String homeTeam,
+      @RequestParam(value = "guestTeam", required = false) String guestTeam,
+      @RequestParam(value = "matchTime", required = false) String matchTime,
+      @RequestParam(value = "rate", required = false) Double rate,
+      @RequestParam(value = "source", required = false) String source,
+      @RequestParam(value = "date", required = false) String date) {
+    requireAdminKey(key);
+    return heroPosterService.savePoster(
+        fileZh,
+        fileEn,
+        matchId,
+        recommendationId,
+        sport,
+        leagueName,
+        homeTeam,
+        guestTeam,
+        matchTime,
+        rate,
+        source,
+        date);
+  }
+
+  @PostMapping("/admin/hero-posters/prune")
+  public Map<String, Object> pruneHeroPosters(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestParam(value = "keepDays", required = false) Integer keepDays) {
+    requireAdminKey(key);
+    return heroPosterService.pruneExpired(keepDays);
+  }
+
+  /** 拉取全部赛前/滚球/近期完场 AI 分析候选场次（供批量预生成脚本增量比对）。 */
+  @GetMapping("/admin/ai-analysis/candidates")
+  public Map<String, Object> aiAnalysisCandidates(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestParam(value = "includeSettledHours", defaultValue = "18") Integer includeSettledHours,
+      @RequestParam(value = "limit", defaultValue = "300") Integer limit) {
+    requireAdminKey(key);
+    return recommendationService.collectAiAnalysisCandidates(
+        includeSettledHours == null ? 18 : includeSettledHours, limit == null ? 300 : limit);
+  }
+
+  /** 批量写入或更新单场 AI 深度拆解 JSON。 */
+  @SuppressWarnings("unchecked")
+  @PostMapping("/admin/ai-analysis/upsert")
+  public Map<String, Object> upsertAiAnalyses(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestBody Map<String, Object> body) {
+    requireAdminKey(key);
+    Object itemsObj = body == null ? null : body.get("items");
+    java.util.List<Map<String, Object>> items =
+        itemsObj instanceof java.util.List<?> list
+            ? (java.util.List<Map<String, Object>>) list
+            : java.util.List.of();
+    boolean force = body != null && Boolean.TRUE.equals(body.get("force"));
+    return aiAnalysisService.upsertAnalyses(items, force);
+  }
+
+  /** 更新每日盘路早报与战绩风向标。 */
+  @PostMapping("/admin/ai-analysis/briefing")
+  public Map<String, Object> upsertAiBriefing(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestBody Map<String, Object> body) {
+    requireAdminKey(key);
+    return aiAnalysisService.upsertDailyBriefing(body);
+  }
+
+  /** 上传每日早报或焦点赛事中英双语语音解说。 */
+  @PostMapping(value = "/admin/ai-analysis/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  public Map<String, Object> uploadAiAudio(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestParam(value = "scope", defaultValue = "daily") String scope,
+      @RequestParam(value = "entryKey", required = false) String entryKey,
+      @RequestParam(value = "date", required = false) String date,
+      @RequestParam(value = "fileZh", required = false) MultipartFile fileZh,
+      @RequestParam(value = "fileEn", required = false) MultipartFile fileEn) {
+    requireAdminKey(key);
+    return aiAnalysisService.saveAudio(scope, entryKey, date, fileZh, fileEn);
+  }
+
+  @PostMapping("/admin/ai-analysis/prune")
+  public Map<String, Object> pruneAiAnalyses(
+      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
+      @RequestParam(value = "keepDays", required = false) Integer keepDays) {
+    requireAdminKey(key);
+    return aiAnalysisService.pruneExpired(keepDays);
   }
 
   @PostMapping("/auth/register")

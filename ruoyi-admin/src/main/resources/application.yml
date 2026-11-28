@@ -34,7 +34,7 @@ server:
 # 日志配置
 logging:
   level:
-    com.ruoyi: debug
+    com.ruoyi: info
     org.springframework: warn
 
 # 用户配置
@@ -157,6 +157,10 @@ tianwen:
     payment-notify-secret: ''
     export-key: ''
     admin-key: ''
+    poster-dir: ${TIANWEN_POSTER_DIR:}
+    poster-keep-days: ${TIANWEN_POSTER_KEEP_DAYS:7}
+    analysis-dir: ${TIANWEN_ANALYSIS_DIR:}
+    analysis-keep-days: ${TIANWEN_ANALYSIS_KEEP_DAYS:14}
   pay:
     gateway-base-url: ${TIANWEN_PAY_GATEWAY_URL:https://pay.spaceiax.com}
     merchant-key: ${TIANWEN_PAY_MERCHANT_KEY:tianwen_ai}

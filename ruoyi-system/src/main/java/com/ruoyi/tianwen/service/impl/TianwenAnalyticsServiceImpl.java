@@ -3,6 +3,7 @@ package com.ruoyi.tianwen.service.impl;
 import com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper;
 import com.ruoyi.tianwen.service.ITianwenAnalyticsService;
 import jakarta.annotation.PostConstruct;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -33,7 +34,7 @@ public class TianwenAnalyticsServiceImpl
         implements ITianwenAnalyticsService {
 
     private static final long ANALYTICS_FRESH_MILLIS = 60_000L;
-    private static final long ANALYTICS_STALE_MILLIS = 600_000L;
+    private static final long ANALYTICS_STALE_MILLIS = 1_800_000L;
     private static final int MAX_ANALYTICS_CACHE_SIZE = 100;
     private final Map<String, CacheEntry> analyticsCache = new ConcurrentHashMap<>();
     private final java.util.Set<String> refreshingKeys = ConcurrentHashMap.newKeySet();
@@ -47,16 +48,24 @@ public class TianwenAnalyticsServiceImpl
 
     @PostConstruct
     public void warmupAnalyticsCache() {
-        CompletableFuture.runAsync(() -> {
-            try {
-                performance(Map.of("days", "7", "min_rate", "90"));
-                performance(Map.of("days", "30", "min_rate", "90"));
-                dataOverview(Map.of("days", "7", "min_rate", "90"));
-                dataOverview(Map.of("days", "30", "min_rate", "90"));
-            } catch (Exception ignored) {
-                // 预热失败不影响应用启动
-            }
-        });
+        CompletableFuture.runAsync(this::refreshCoreAnalytics);
+    }
+
+    @Scheduled(fixedDelay = 90_000L, initialDelay = 20_000L)
+    public void scheduledRefreshAnalytics() {
+        refreshCoreAnalytics();
+    }
+
+    private void refreshCoreAnalytics() {
+        try {
+            performance(Map.of("days", "7", "min_rate", "90"));
+            performance(Map.of("days", "30", "min_rate", "90"));
+            performance(Map.of("days", "30", "min_rate", "80"));
+            dataOverview(Map.of("days", "7", "min_rate", "90"));
+            dataOverview(Map.of("days", "30", "min_rate", "90"));
+        } catch (Exception ignored) {
+            // 预热/后台刷新失败不影响主请求
+        }
     }
 
     @Override

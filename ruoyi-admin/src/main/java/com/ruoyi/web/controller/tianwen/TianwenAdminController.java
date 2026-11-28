@@ -54,6 +54,13 @@ public class TianwenAdminController {
         return recommendationService.resetOverride(String.valueOf(body.getOrDefault("recommendationId", "")));
     }
 
+    @PreAuthorize("@ss.hasPermi('tianwen:recommend:edit')")
+    @PostMapping("/recommendations/ai-analysis")
+    public Map<String, Object> saveAiAnalysis(@RequestBody AdminRecommendUpdateRequest body) {
+        return recommendationService.saveAdminAiAnalysis(
+                body.getRecommendationId(), body.getFields(), SecurityUtils.getUsername());
+    }
+
     @PreAuthorize("@ss.hasPermi('tianwen:recommend:list')")
     @GetMapping("/predictions")
     public Map<String, Object> predictions(

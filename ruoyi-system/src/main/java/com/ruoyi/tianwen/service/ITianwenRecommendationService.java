@@ -67,4 +67,15 @@ public interface ITianwenRecommendationService {
     Map<String,Object> review(
             Map<String,String> query
     );
+
+    Map<String, Object> collectAiAnalysisCandidates(
+            int includeSettledHours,
+            int limit
+    );
+
+    Map<String, Object> saveAdminAiAnalysis(
+            String recommendationId,
+            Map<String, Object> fields,
+            String adminUsername
+    );
 }

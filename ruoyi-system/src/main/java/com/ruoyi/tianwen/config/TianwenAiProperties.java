@@ -17,6 +17,10 @@ public class TianwenAiProperties {
     private String paymentNotifySecret = "";
     private String exportKey = "";
     private String adminKey = "";
+    private String posterDir = "";
+    private int posterKeepDays = 7;
+    private String analysisDir = "";
+    private int analysisKeepDays = 14;
 
     public long getSessionSeconds(){return sessionSeconds;} public void setSessionSeconds(long v){sessionSeconds=v;}
     public int getFreeViewCount(){return freeViewCount;} public void setFreeViewCount(int v){freeViewCount=v;}
@@ -29,6 +33,10 @@ public class TianwenAiProperties {
     public String getPaymentNotifySecret(){return paymentNotifySecret;} public void setPaymentNotifySecret(String v){paymentNotifySecret=v;}
     public String getExportKey(){return exportKey;} public void setExportKey(String v){exportKey=v;}
     public String getAdminKey(){return adminKey;} public void setAdminKey(String v){adminKey=v;}
+    public String getPosterDir(){return posterDir;} public void setPosterDir(String v){posterDir=v;}
+    public int getPosterKeepDays(){return posterKeepDays;} public void setPosterKeepDays(int v){posterKeepDays=v;}
+    public String getAnalysisDir(){return analysisDir;} public void setAnalysisDir(String v){analysisDir=v;}
+    public int getAnalysisKeepDays(){return analysisKeepDays;} public void setAnalysisKeepDays(int v){analysisKeepDays=v;}
 
     public String resolvedAdminKey() {
         if (adminKey != null && !adminKey.isBlank()) {
