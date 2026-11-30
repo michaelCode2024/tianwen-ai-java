@@ -15,9 +15,9 @@
                u.free_views_remaining freeViewsRemaining,
                u.created_at           createdAt,
                u.updated_at           updatedAt,
-               u.vip_level,
-               u.vip_start_at,
-               u.vip_expire_at
+               u.vip_level            vipLevel,
+               u.vip_start_at         vipStartAt,
+               u.vip_expire_at        vipExpireAt
         FROM tw_h5_session s
         JOIN tw_h5_user u ON u.id = s.user_id
         WHERE s.token = #{token}

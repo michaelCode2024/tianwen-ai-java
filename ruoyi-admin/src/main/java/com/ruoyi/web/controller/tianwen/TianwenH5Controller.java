@@ -271,6 +271,118 @@ public class TianwenH5Controller {
     return userService.login(body.getPhone(), body.getPassword());
   }
 
+  @GetMapping("/auth/google")
+  public ResponseEntity<Void> authGoogle(
+      @RequestParam(value = "prompt", required = false) String prompt,
+      HttpServletRequest request) {
+    String origin = resolvePublicOrigin(request);
+    String cb = origin + "/api/h5/auth/sso-callback";
+    StringBuilder target = new StringBuilder(properties.resolvedSsoBaseUrl())
+        .append("/login?return_to=")
+        .append(java.net.URLEncoder.encode(cb, StandardCharsets.UTF_8));
+    if (prompt != null && !prompt.isBlank()) {
+      target.append("&prompt=").append(java.net.URLEncoder.encode(prompt.trim(), StandardCharsets.UTF_8));
+    }
+    return ResponseEntity.status(302)
+        .header("Location", target.toString())
+        .header("Cache-Control", "no-store")
+        .build();
+  }
+
+  @GetMapping("/auth/sso-callback")
+  public ResponseEntity<Void> authSsoCallback(
+      @RequestParam(value = "sso_token", required = false) String ssoToken,
+      HttpServletRequest request) {
+    String origin = resolvePublicOrigin(request);
+    String email = verifyKitsprySsoEmail(ssoToken, origin);
+    if (email == null) {
+      return ResponseEntity.status(302)
+          .header("Location", origin + "/#/pages/login/index?sso_error=invalid")
+          .header("Cache-Control", "no-store")
+          .build();
+    }
+    Map<String, Object> res = userService.loginOrRegisterByGoogle(email);
+    String tok = String.valueOf(res.getOrDefault("token", ""));
+    String loc = origin + "/#/pages/login/index?tw_sso_tok="
+        + java.net.URLEncoder.encode(tok, StandardCharsets.UTF_8);
+    return ResponseEntity.status(302)
+        .header("Location", loc)
+        .header("Cache-Control", "no-store")
+        .build();
+  }
+
+  private String resolvePublicOrigin(HttpServletRequest request) {
+    String host = request.getHeader("X-Forwarded-Host");
+    if (host == null || host.isBlank()) {
+      host = request.getHeader("Host");
+    }
+    if (host != null && host.contains(",")) {
+      host = host.split(",")[0].trim();
+    }
+    String proto = request.getHeader("X-Forwarded-Proto");
+    if (proto != null && proto.contains(",")) {
+      proto = proto.split(",")[0].trim();
+    }
+    if (host != null && !host.isBlank()) {
+      host = host.trim();
+      if (host.startsWith("127.0.0.1") || host.startsWith("localhost")) {
+        return "http://" + host;
+      }
+      return ((proto == null || proto.isBlank()) ? "https" : proto.trim()) + "://" + host;
+    }
+    return "https://sports.kitspry.com";
+  }
+
+  private String verifyKitsprySsoEmail(String ssoToken, String expectedOrigin) {
+    String secret = properties.resolvedSsoSharedSecret();
+    if (secret.isEmpty() || ssoToken == null || !ssoToken.contains(".")) {
+      return null;
+    }
+    int idx = ssoToken.lastIndexOf('.');
+    if (idx <= 0) {
+      return null;
+    }
+    String bodyB64 = ssoToken.substring(0, idx);
+    String sig = ssoToken.substring(idx + 1);
+    try {
+      javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+      mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      byte[] rawHmac = mac.doFinal(bodyB64.getBytes(StandardCharsets.UTF_8));
+      StringBuilder sb = new StringBuilder(rawHmac.length * 2);
+      for (byte b : rawHmac) {
+        sb.append(String.format("%02x", b));
+      }
+      if (!MessageDigest.isEqual(
+          sig.getBytes(StandardCharsets.UTF_8), sb.toString().getBytes(StandardCharsets.UTF_8))) {
+        return null;
+      }
+      byte[] jsonBytes = java.util.Base64.getUrlDecoder().decode(bodyB64);
+      com.alibaba.fastjson2.JSONObject obj =
+          com.alibaba.fastjson2.JSON.parseObject(new String(jsonBytes, StandardCharsets.UTF_8));
+      if (obj == null
+          || !"auth.kitspry.com".equals(obj.getString("iss"))
+          || !Boolean.TRUE.equals(obj.getBoolean("email_verified"))) {
+        return null;
+      }
+      long exp = obj.getLongValue("exp", 0L);
+      if (exp < (System.currentTimeMillis() / 1000L)) {
+        return null;
+      }
+      String aud = obj.getString("aud");
+      if (expectedOrigin != null && !expectedOrigin.isBlank()) {
+        String cleanAud = aud == null ? "" : aud.replaceAll("/+$", "");
+        String cleanExp = expectedOrigin.replaceAll("/+$", "");
+        if (!cleanAud.equals(cleanExp)) {
+          return null;
+        }
+      }
+      String email = obj.getString("email");
+      return (email == null || email.isBlank()) ? null : email.trim().toLowerCase();
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
   @GetMapping("/recommendations/stats")
   public Map<String, Object> recommendationStats(@RequestParam Map<String, String> query) {
     return recommendationService.stats(query);

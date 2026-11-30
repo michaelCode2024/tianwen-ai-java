@@ -19,9 +19,11 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,17 +54,74 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
     private final TianwenSessionMapper sessionMapper;
     private final TianwenUnlockMapper unlockMapper;
     private final TianwenCheckinMapper checkinMapper;
+    private final JdbcTemplate jdbcTemplate;
+    private volatile boolean phoneColumnChecked = false;
+
     public TianwenUserServiceImpl(
             TianwenAiProperties properties,
             TianwenH5UserMapper userMapper,
             TianwenSessionMapper sessionMapper,
             TianwenUnlockMapper unlockMapper,
-            TianwenCheckinMapper checkinMapper) {
+            TianwenCheckinMapper checkinMapper,
+            JdbcTemplate jdbcTemplate) {
         this.properties = properties;
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.unlockMapper = unlockMapper;
         this.checkinMapper = checkinMapper;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    private void ensurePhoneColumnWidth() {
+        if (phoneColumnChecked) {
+            return;
+        }
+        synchronized (this) {
+            if (phoneColumnChecked) {
+                return;
+            }
+            try {
+                Integer maxLen = jdbcTemplate.queryForObject(
+                        "SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS "
+                                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_user' AND COLUMN_NAME = 'phone'",
+                        Integer.class);
+                if (maxLen != null && maxLen < 128) {
+                    jdbcTemplate.execute("ALTER TABLE tw_h5_user MODIFY COLUMN phone VARCHAR(128) NOT NULL");
+                }
+            } catch (Exception ignored) {
+            }
+            phoneColumnChecked = true;
+        }
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> loginOrRegisterByGoogle(String email) {
+        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        if (cleanEmail.isEmpty() || !cleanEmail.contains("@") || cleanEmail.length() > 120) {
+            throw new ServiceException("Google 账号邮箱无效");
+        }
+        ensurePhoneColumnWidth();
+        TianwenH5User existing = userMapper.selectByPhone(cleanEmail);
+        if (existing != null) {
+            return authResult("登录成功", existing);
+        }
+        TianwenH5User user = new TianwenH5User();
+        user.setPhone(cleanEmail);
+        user.setPasswordHash(PASSWORD_ENCODER.encode(UUID.randomUUID().toString()));
+        user.setSalt("");
+        user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
+        user.setFreeViewsRemaining(properties.getFreeViewCount());
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            TianwenH5User raced = userMapper.selectByPhone(cleanEmail);
+            if (raced != null) {
+                return authResult("登录成功", raced);
+            }
+            throw e;
+        }
+        return authResult("注册成功", user);
     }
 
     @Override

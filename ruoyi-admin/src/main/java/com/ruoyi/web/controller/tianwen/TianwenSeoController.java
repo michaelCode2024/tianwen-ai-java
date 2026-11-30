@@ -6,7 +6,11 @@ import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
@@ -279,6 +283,13 @@ public class TianwenSeoController {
         break;
     }
 
+    String selfPath = en ? enPath : zhPath;
+    if (req != null && req.getRequestURI() != null && !req.getRequestURI().endsWith("/")) {
+      return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+          .header("Location", origin + selfPath)
+          .build();
+    }
+
     Map<String, Object> perf = safePerformance("90", "30");
     Map<String, Object> overview =
         perf.get("overview") instanceof Map
@@ -450,6 +461,11 @@ public class TianwenSeoController {
     boolean en = "en".equals(lang);
     String origin = resolveOrigin(req);
     String id = rawId == null ? "" : rawId.trim();
+    if (req != null && req.getRequestURI() != null && req.getRequestURI().endsWith("/") && !id.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+          .header("Location", origin + (en ? "/match/" : "/zh/match/") + urlSeg(id))
+          .build();
+    }
 
     Map<String, Object> detailRes;
     try {
@@ -805,18 +821,7 @@ public class TianwenSeoController {
     appendB2bSection(body, en);
 
     String jsonLd =
-        "{\"@context\":\"https://schema.org\",\"@type\":\"SportsEvent\","
-            + "\"name\":\""
-            + jsonEsc(home + " vs " + away)
-            + "\",\"description\":\""
-            + jsonEsc(desc)
-            + "\",\"homeTeam\":{\"@type\":\"SportsTeam\",\"name\":\""
-            + jsonEsc(home)
-            + "\"},\"awayTeam\":{\"@type\":\"SportsTeam\",\"name\":\""
-            + jsonEsc(away)
-            + "\"},\"url\":\""
-            + jsonEsc(canonical)
-            + "\"}";
+        buildMatchJsonLd(item, home, away, league, matchTime, desc, canonical, origin, en);
 
     String html = wrapLayout(en, title, desc, canonical, altEn, altZh, jsonLd, body.toString());
     return ResponseEntity.ok()
@@ -1021,6 +1026,9 @@ public class TianwenSeoController {
     sb.append("  <meta property=\"og:title\" content=\"").append(esc(title)).append("\">\n");
     sb.append("  <meta property=\"og:description\" content=\"").append(esc(desc)).append("\">\n");
     sb.append("  <meta property=\"og:url\" content=\"").append(esc(canonical)).append("\">\n");
+    sb.append("  <meta property=\"og:image\" content=\"https://kitspry.com/assets/luminous/sports-1.jpg\">\n");
+    sb.append("  <meta name=\"twitter:card\" content=\"summary_large_image\">\n");
+    sb.append("  <meta name=\"twitter:image\" content=\"https://kitspry.com/assets/luminous/sports-1.jpg\">\n");
     if (jsonLd != null && !jsonLd.isEmpty()) {
       sb.append("  <script type=\"application/ld+json\">").append(jsonLd).append("</script>\n");
     }
@@ -1186,15 +1194,17 @@ public class TianwenSeoController {
   }
 
   private static String resolveOrigin(HttpServletRequest req) {
-    if (req == null) return DEFAULT_SITE_ORIGIN;
-    String host = req.getHeader("X-Forwarded-Host");
-    if (host == null || host.isBlank()) host = req.getHeader("Host");
-    if (host == null || host.isBlank()) return DEFAULT_SITE_ORIGIN;
-    String cleanHost = host.split(",")[0].trim();
-    if (cleanHost.contains("localhost") || cleanHost.startsWith("127.")) {
-      return "http://" + cleanHost;
+    if (req != null) {
+      String host = req.getHeader("X-Forwarded-Host");
+      if (host == null || host.isBlank()) host = req.getHeader("Host");
+      if (host != null && !host.isBlank()) {
+        String cleanHost = host.split(",")[0].trim();
+        if (cleanHost.contains("localhost") || cleanHost.startsWith("127.")) {
+          return "http://" + cleanHost;
+        }
+      }
     }
-    return "https://" + cleanHost;
+    return DEFAULT_SITE_ORIGIN;
   }
 
   private static String translateStatus(String st, boolean en) {
@@ -1317,6 +1327,70 @@ public class TianwenSeoController {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
         .replace("'", "&#39;");
+  }
+
+  private static String buildMatchJsonLd(
+      Map<String, Object> item,
+      String home,
+      String away,
+      String league,
+      String matchTime,
+      String desc,
+      String canonical,
+      String origin,
+      boolean en) {
+    ZonedDateTime startZdt = parseMatchStartZdt(matchTime);
+    String pubDate =
+        startZdt != null
+            ? startZdt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+            : LocalDate.now(SHANGHAI_ZONE).toString();
+    String orgUrl = origin + (en ? "/predictions/" : "/zh/predictions/");
+    return "{\"@context\":\"https://schema.org\",\"@type\":\"Article\","
+        + "\"headline\":\""
+        + jsonEsc(home + " vs " + away + " — " + league)
+        + "\",\"description\":\""
+        + jsonEsc(desc)
+        + "\",\"datePublished\":\""
+        + jsonEsc(pubDate)
+        + "\",\"dateModified\":\""
+        + jsonEsc(pubDate)
+        + "\",\"image\":[\"https://kitspry.com/assets/luminous/sports-1.jpg\"],"
+        + "\"author\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"url\":\""
+        + jsonEsc(orgUrl)
+        + "\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"url\":\""
+        + jsonEsc(orgUrl)
+        + "\"},\"mainEntityOfPage\":\""
+        + jsonEsc(canonical)
+        + "\"}";
+  }
+
+  private static ZonedDateTime parseMatchStartZdt(String raw) {
+    if (raw == null) return null;
+    String s = raw.trim();
+    if (s.isEmpty() || "-".equals(s)) return null;
+    try {
+      return OffsetDateTime.parse(s).atZoneSameInstant(SHANGHAI_ZONE);
+    } catch (Exception ignored) {
+    }
+    List<DateTimeFormatter> dtFormats =
+        List.of(
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
+            DateTimeFormatter.ISO_LOCAL_DATE_TIME,
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"));
+    for (DateTimeFormatter fmt : dtFormats) {
+      try {
+        return LocalDateTime.parse(s, fmt).atZone(SHANGHAI_ZONE);
+      } catch (Exception ignored) {
+      }
+    }
+    try {
+      return LocalDate.parse(s, DateTimeFormatter.ISO_LOCAL_DATE)
+          .atTime(12, 0)
+          .atZone(SHANGHAI_ZONE);
+    } catch (Exception ignored) {
+    }
+    return null;
   }
 
   private static String jsonEsc(String s) {

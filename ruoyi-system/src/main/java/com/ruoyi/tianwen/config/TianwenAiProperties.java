@@ -21,6 +21,8 @@ public class TianwenAiProperties {
     private int posterKeepDays = 7;
     private String analysisDir = "";
     private int analysisKeepDays = 14;
+    private String ssoBaseUrl = "https://auth.kitspry.com";
+    private String ssoSharedSecret = "";
 
     public long getSessionSeconds(){return sessionSeconds;} public void setSessionSeconds(long v){sessionSeconds=v;}
     public int getFreeViewCount(){return freeViewCount;} public void setFreeViewCount(int v){freeViewCount=v;}
@@ -37,6 +39,22 @@ public class TianwenAiProperties {
     public int getPosterKeepDays(){return posterKeepDays;} public void setPosterKeepDays(int v){posterKeepDays=v;}
     public String getAnalysisDir(){return analysisDir;} public void setAnalysisDir(String v){analysisDir=v;}
     public int getAnalysisKeepDays(){return analysisKeepDays;} public void setAnalysisKeepDays(int v){analysisKeepDays=v;}
+    public String getSsoBaseUrl(){return ssoBaseUrl;} public void setSsoBaseUrl(String v){ssoBaseUrl=v;}
+    public String getSsoSharedSecret(){return ssoSharedSecret;} public void setSsoSharedSecret(String v){ssoSharedSecret=v;}
+
+    public String resolvedSsoBaseUrl() {
+        String env = System.getenv("SSO_BASE_URL");
+        String val = (ssoBaseUrl != null && !ssoBaseUrl.isBlank()) ? ssoBaseUrl : (env != null && !env.isBlank() ? env : "https://auth.kitspry.com");
+        return val.trim().replaceAll("/+$", "");
+    }
+
+    public String resolvedSsoSharedSecret() {
+        if (ssoSharedSecret != null && !ssoSharedSecret.isBlank()) {
+            return ssoSharedSecret.trim();
+        }
+        String env = System.getenv("SSO_SHARED_SECRET");
+        return env == null ? "" : env.trim();
+    }
 
     public String resolvedAdminKey() {
         if (adminKey != null && !adminKey.isBlank()) {

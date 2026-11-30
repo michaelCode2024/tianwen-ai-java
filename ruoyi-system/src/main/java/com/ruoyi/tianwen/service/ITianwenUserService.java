@@ -7,6 +7,7 @@ import java.util.Map;
 public interface ITianwenUserService {
     Map<String, Object> register(String phone, String password);
     Map<String, Object> login(String phone, String password);
+    Map<String, Object> loginOrRegisterByGoogle(String email);
     TianwenH5User currentUser(String bearerToken);
     Map<String, Object> me(String bearerToken);
     Map<String, Object> checkin(String bearerToken);
