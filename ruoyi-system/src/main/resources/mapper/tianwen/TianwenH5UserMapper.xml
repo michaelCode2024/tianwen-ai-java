@@ -4,6 +4,8 @@
     <resultMap id="UserMap" type="com.ruoyi.tianwen.domain.TianwenH5User">
         <id property="id" column="id"/>
         <result property="phone" column="phone"/>
+        <result property="nickname" column="nickname"/>
+        <result property="avatar" column="avatar"/>
         <result property="passwordHash" column="password_hash"/>
         <result property="salt" column="salt"/>
         <result property="balance" column="balance"/>
@@ -30,11 +32,19 @@
     </select>
 
     <insert id="insert" parameterType="com.ruoyi.tianwen.domain.TianwenH5User" useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO tw_h5_user(phone, password_hash, salt, balance, free_views_remaining, vip_level, vip_start_at,
+        INSERT INTO tw_h5_user(phone, nickname, avatar, password_hash, salt, balance, free_views_remaining, vip_level, vip_start_at,
                                vip_expire_at, created_at, updated_at)
-        VALUES (#{phone}, #{passwordHash}, #{salt}, #{balance}, #{freeViewsRemaining}, COALESCE(#{vipLevel}, 0),
+        VALUES (#{phone}, COALESCE(#{nickname}, ''), COALESCE(#{avatar}, ''), #{passwordHash}, #{salt}, #{balance}, #{freeViewsRemaining}, COALESCE(#{vipLevel}, 0),
                 #{vipStartAt}, #{vipExpireAt}, NOW(), NOW())
     </insert>
+
+    <update id="updateProfile">
+        UPDATE tw_h5_user
+        SET nickname = COALESCE(#{nickname}, ''),
+            avatar = COALESCE(#{avatar}, ''),
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
 
     <update id="updatePassword">
         UPDATE tw_h5_user

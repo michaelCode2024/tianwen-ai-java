@@ -16,6 +16,13 @@ public interface TianwenH5UserMapper {
 
     int insert(TianwenH5User user);
 
+    /** 同步更新用户的昵称与头像地址。 */
+    int updateProfile(
+            @Param("id") Long id,
+            @Param("nickname") String nickname,
+            @Param("avatar") String avatar
+    );
+
     int updatePassword(
             @Param("id") Long id,
             @Param("passwordHash") String passwordHash,

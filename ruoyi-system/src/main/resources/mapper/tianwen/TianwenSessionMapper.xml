@@ -9,6 +9,8 @@
     <select id="selectUserByToken" resultType="com.ruoyi.tianwen.domain.TianwenH5User">
         SELECT u.id,
                u.phone,
+               u.nickname,
+               u.avatar,
                u.password_hash        passwordHash,
                u.salt,
                u.balance,

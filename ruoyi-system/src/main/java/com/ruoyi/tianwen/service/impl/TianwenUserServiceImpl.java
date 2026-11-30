@@ -72,6 +72,8 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /** 幂等补齐 tw_h5_user.phone 宽度及 nickname/avatar 字段，避免旧库缺失列导致查询报错。 */
+    @jakarta.annotation.PostConstruct
     private void ensurePhoneColumnWidth() {
         if (phoneColumnChecked) {
             return;
@@ -88,6 +90,20 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                 if (maxLen != null && maxLen < 128) {
                     jdbcTemplate.execute("ALTER TABLE tw_h5_user MODIFY COLUMN phone VARCHAR(128) NOT NULL");
                 }
+                Integer nickCnt = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM information_schema.COLUMNS "
+                                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_user' AND COLUMN_NAME = 'nickname'",
+                        Integer.class);
+                if (nickCnt != null && nickCnt == 0) {
+                    jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN nickname VARCHAR(128) NOT NULL DEFAULT '' AFTER phone");
+                }
+                Integer avatarCnt = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM information_schema.COLUMNS "
+                                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_user' AND COLUMN_NAME = 'avatar'",
+                        Integer.class);
+                if (avatarCnt != null && avatarCnt == 0) {
+                    jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN avatar VARCHAR(512) NOT NULL DEFAULT '' AFTER nickname");
+                }
             } catch (Exception ignored) {
             }
             phoneColumnChecked = true;
@@ -97,17 +113,43 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
     @Override
     @Transactional
     public Map<String, Object> loginOrRegisterByGoogle(String email) {
+        return loginOrRegisterByGoogle(email, "", "");
+    }
+
+    /** 通过 Google 邮箱登录或自动注册，并按需刷新最新的 Google 昵称与头像。 */
+    @Override
+    @Transactional
+    public Map<String, Object> loginOrRegisterByGoogle(String email, String nickname, String avatar) {
         String cleanEmail = email == null ? "" : email.trim().toLowerCase();
         if (cleanEmail.isEmpty() || !cleanEmail.contains("@") || cleanEmail.length() > 120) {
             throw new ServiceException("Google 账号邮箱无效");
         }
+        String cleanNick = trimToEmpty(nickname);
+        if (cleanNick.length() > 120) {
+            cleanNick = cleanNick.substring(0, 120);
+        }
+        String cleanAvatar = trimToEmpty(avatar);
+        if (cleanAvatar.length() > 500) {
+            cleanAvatar = cleanAvatar.substring(0, 500);
+        }
         ensurePhoneColumnWidth();
         TianwenH5User existing = userMapper.selectByPhone(cleanEmail);
         if (existing != null) {
+            String nextNick = cleanNick.isEmpty() ? trimToEmpty(existing.getNickname()) : cleanNick;
+            String nextAvatar = cleanAvatar.isEmpty() ? trimToEmpty(existing.getAvatar()) : cleanAvatar;
+            if (!nextNick.equals(trimToEmpty(existing.getNickname()))
+                    || !nextAvatar.equals(trimToEmpty(existing.getAvatar()))) {
+                userMapper.updateProfile(existing.getId(), nextNick, nextAvatar);
+                existing.setNickname(nextNick);
+                existing.setAvatar(nextAvatar);
+                evictUserCacheById(existing.getId());
+            }
             return authResult("登录成功", existing);
         }
         TianwenH5User user = new TianwenH5User();
         user.setPhone(cleanEmail);
+        user.setNickname(cleanNick);
+        user.setAvatar(cleanAvatar);
         user.setPasswordHash(PASSWORD_ENCODER.encode(UUID.randomUUID().toString()));
         user.setSalt("");
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
@@ -686,6 +728,8 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
 
         m.put("id", user.getId());
         m.put("phone", user.getPhone());
+        m.put("nickname", trimToEmpty(user.getNickname()));
+        m.put("avatar", trimToEmpty(user.getAvatar()));
         m.put("balance", user.getBalance());
         m.put(
                 "freeViewsRemaining",

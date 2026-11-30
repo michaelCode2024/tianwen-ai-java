@@ -15,6 +15,10 @@ public class TianwenH5User {
 
     private Long id;
     private String phone;
+    /** 用户昵称（Google 账号同步或自定义）。 */
+    private String nickname;
+    /** 用户头像地址（Google 账号同步）。 */
+    private String avatar;
     private String passwordHash;
     private String salt;
     private BigDecimal balance;
@@ -31,6 +35,10 @@ public class TianwenH5User {
     public void setId(Long id) { this.id = id; }
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
+    public String getNickname() { return nickname; }
+    public void setNickname(String nickname) { this.nickname = nickname; }
+    public String getAvatar() { return avatar; }
+    public void setAvatar(String avatar) { this.avatar = avatar; }
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public String getSalt() { return salt; }

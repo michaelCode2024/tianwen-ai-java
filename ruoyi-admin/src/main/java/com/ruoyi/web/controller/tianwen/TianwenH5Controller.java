@@ -271,42 +271,100 @@ public class TianwenH5Controller {
     return userService.login(body.getPhone(), body.getPassword());
   }
 
+  /** 跳转到统一登录中心；手动点击登录默认携带 select_account 弹出账号选择器。 */
   @GetMapping("/auth/google")
   public ResponseEntity<Void> authGoogle(
       @RequestParam(value = "prompt", required = false) String prompt,
       HttpServletRequest request) {
     String origin = resolvePublicOrigin(request);
     String cb = origin + "/api/h5/auth/sso-callback";
+    String resolvedPrompt = prompt == null ? "" : prompt.trim();
+    if (!"none".equals(resolvedPrompt) && !"login".equals(resolvedPrompt)) {
+      resolvedPrompt = "select_account";
+    }
     StringBuilder target = new StringBuilder(properties.resolvedSsoBaseUrl())
         .append("/login?return_to=")
-        .append(java.net.URLEncoder.encode(cb, StandardCharsets.UTF_8));
-    if (prompt != null && !prompt.isBlank()) {
-      target.append("&prompt=").append(java.net.URLEncoder.encode(prompt.trim(), StandardCharsets.UTF_8));
-    }
+        .append(java.net.URLEncoder.encode(cb, StandardCharsets.UTF_8))
+        .append("&prompt=")
+        .append(java.net.URLEncoder.encode(resolvedPrompt, StandardCharsets.UTF_8));
     return ResponseEntity.status(302)
         .header("Location", target.toString())
         .header("Cache-Control", "no-store")
         .build();
   }
 
+  /** 接收统一登录中心回调，处理静默探测未登录状态并同步写入 Google 昵称与头像。 */
   @GetMapping("/auth/sso-callback")
   public ResponseEntity<Void> authSsoCallback(
       @RequestParam(value = "sso_token", required = false) String ssoToken,
+      @RequestParam(value = "sso_silent", required = false) String ssoSilent,
       HttpServletRequest request) {
     String origin = resolvePublicOrigin(request);
-    String email = verifyKitsprySsoEmail(ssoToken, origin);
-    if (email == null) {
+    if ("0".equals(ssoSilent)) {
+      return ResponseEntity.status(302)
+          .header("Location", origin + "/#/pages/login/index?sso_silent=0")
+          .header("Cache-Control", "no-store")
+          .build();
+    }
+    SsoClaims claims = verifyKitsprySsoClaims(ssoToken, origin);
+    if (claims == null) {
       return ResponseEntity.status(302)
           .header("Location", origin + "/#/pages/login/index?sso_error=invalid")
           .header("Cache-Control", "no-store")
           .build();
     }
-    Map<String, Object> res = userService.loginOrRegisterByGoogle(email);
+    Map<String, Object> res = userService.loginOrRegisterByGoogle(claims.email, claims.name, claims.picture);
     String tok = String.valueOf(res.getOrDefault("token", ""));
     String loc = origin + "/#/pages/login/index?tw_sso_tok="
         + java.net.URLEncoder.encode(tok, StandardCharsets.UTF_8);
     return ResponseEntity.status(302)
         .header("Location", loc)
+        .header("Cache-Control", "no-store")
+        .build();
+  }
+
+  /** 校验共享根域 ks_sso_session Cookie，命中时直接签发本地业务令牌与用户资料实现免跳转自动登录。 */
+  @GetMapping("/auth/sso-auto")
+  public ResponseEntity<Map<String, Object>> authSsoAuto(HttpServletRequest request) {
+    Map<String, Object> unauth = new LinkedHashMap<>();
+    unauth.put("code", 200);
+    unauth.put("authenticated", false);
+    jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+    String sessionCookie = null;
+    if (cookies != null) {
+      for (jakarta.servlet.http.Cookie c : cookies) {
+        if ("ks_sso_session".equals(c.getName()) && c.getValue() != null && !c.getValue().isBlank()) {
+          sessionCookie = c.getValue().trim();
+          break;
+        }
+      }
+    }
+    if (sessionCookie == null) {
+      return ResponseEntity.ok().header("Cache-Control", "no-store").body(unauth);
+    }
+    SsoClaims claims = verifyKitsprySsoClaims(sessionCookie, null);
+    if (claims == null) {
+      return ResponseEntity.ok().header("Cache-Control", "no-store").body(unauth);
+    }
+    Map<String, Object> res = userService.loginOrRegisterByGoogle(claims.email, claims.name, claims.picture);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("authenticated", true);
+    out.put("token", res.get("token"));
+    out.put("user", res.get("user"));
+    return ResponseEntity.ok().header("Cache-Control", "no-store").body(out);
+  }
+
+  /** 跳转到统一登录中心注销共享会话，随后返回天问登录页。 */
+  @GetMapping("/auth/sso-logout")
+  public ResponseEntity<Void> authSsoLogout(HttpServletRequest request) {
+    String origin = resolvePublicOrigin(request);
+    String returnTo = origin + "/#/pages/login/index?sso_logged_out=1";
+    String target = properties.resolvedSsoBaseUrl()
+        + "/logout?return_to="
+        + java.net.URLEncoder.encode(returnTo, StandardCharsets.UTF_8);
+    return ResponseEntity.status(302)
+        .header("Location", target)
         .header("Cache-Control", "no-store")
         .build();
   }
@@ -333,7 +391,21 @@ public class TianwenH5Controller {
     return "https://sports.kitspry.com";
   }
 
-  private String verifyKitsprySsoEmail(String ssoToken, String expectedOrigin) {
+  /** 统一认证断言解析结果，包含已校验邮箱、Google 昵称与头像地址。 */
+  private static final class SsoClaims {
+    final String email;
+    final String name;
+    final String picture;
+
+    SsoClaims(String email, String name, String picture) {
+      this.email = email;
+      this.name = name;
+      this.picture = picture;
+    }
+  }
+
+  /** 校验 auth.kitspry.com HMAC-SHA256 签名并提取邮箱、昵称与头像。 */
+  private SsoClaims verifyKitsprySsoClaims(String ssoToken, String expectedOrigin) {
     String secret = properties.resolvedSsoSharedSecret();
     if (secret.isEmpty() || ssoToken == null || !ssoToken.contains(".")) {
       return null;
@@ -377,7 +449,15 @@ public class TianwenH5Controller {
         }
       }
       String email = obj.getString("email");
-      return (email == null || email.isBlank()) ? null : email.trim().toLowerCase();
+      if (email == null || email.isBlank()) {
+        return null;
+      }
+      String name = obj.getString("name");
+      String picture = obj.getString("picture");
+      return new SsoClaims(
+          email.trim().toLowerCase(),
+          name == null ? "" : name.trim(),
+          picture == null ? "" : picture.trim());
     } catch (Exception e) {
       return null;
     }
@@ -540,6 +620,8 @@ public class TianwenH5Controller {
     Map<String, Object> m = new LinkedHashMap<>();
     m.put("id", user.getId());
     m.put("phone", user.getPhone());
+    m.put("nickname", user.getNickname() == null ? "" : user.getNickname().trim());
+    m.put("avatar", user.getAvatar() == null ? "" : user.getAvatar().trim());
     m.put("balance", user.getBalance());
     m.put(
         "freeViewsRemaining",
