@@ -150,6 +150,7 @@
             updated_at = NOW()
         WHERE mch_order_no = #{mchOrderNo}
           AND fulfilled = 0
+          AND status = 'PENDING'
     </update>
 
 </mapper>

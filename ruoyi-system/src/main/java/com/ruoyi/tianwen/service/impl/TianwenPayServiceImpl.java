@@ -325,6 +325,19 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             throw new ServiceException("签名校验失败");
         }
 
+        // 校验回调时间戳位于 ±5 分钟窗口内，防范历史回调报文重放
+        String tsRaw = trimToEmpty(payload.get("timestamp") == null ? null : String.valueOf(payload.get("timestamp")));
+        long tsMs;
+        try {
+            tsMs = Long.parseLong(tsRaw);
+        } catch (NumberFormatException ex) {
+            throw new ServiceException("回调时间戳格式无效");
+        }
+        if (Math.abs(System.currentTimeMillis() - tsMs) > 5L * 60L * 1000L) {
+            log.warn("星汇支付 Webhook 时间戳超窗: mchOrderNo={}, ts={}", payload.get("mchOrderNo"), tsMs);
+            throw new ServiceException("回调时间戳已失效");
+        }
+
         String event = trimToEmpty(payload.get("event") == null ? null : String.valueOf(payload.get("event")));
         String mchOrderNo = trimToEmpty(payload.get("mchOrderNo") == null ? null : String.valueOf(payload.get("mchOrderNo")));
         if (mchOrderNo.isEmpty()) {
@@ -623,6 +636,41 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             String coin,
             String actualAmount,
             String txHash) {
+
+        // 校验结算币种为受支持稳定币，防止以非稳定币回调冒充美元到账
+        String normalizedCoin = trimToEmpty(coin).toUpperCase();
+        if (!"USDT".equals(normalizedCoin) && !"USDC".equals(normalizedCoin)) {
+            log.warn("拒绝非稳定币订单履约: mchOrderNo={}, coin={}", order.getMchOrderNo(), coin);
+            throw new ServiceException("支付币种不匹配");
+        }
+
+        // 校验实收金额覆盖订单应付金额（允许 0.0045 微小精度误差），防止少付获取全额权益
+        BigDecimal expectedAmt = order.getUsdAmount();
+        String expectedRaw = trimToNull(order.getExpectedAmount());
+        if (expectedRaw != null) {
+            try {
+                BigDecimal parsedExpected = new BigDecimal(expectedRaw);
+                if (parsedExpected.compareTo(BigDecimal.ZERO) > 0) {
+                    expectedAmt = parsedExpected;
+                }
+            } catch (NumberFormatException ignored) {
+                // 保留 usdAmount 作为应付基准
+            }
+        }
+        if (expectedAmt != null && expectedAmt.compareTo(BigDecimal.ZERO) > 0) {
+            BigDecimal actualAmt;
+            try {
+                actualAmt = new BigDecimal(trimToEmpty(actualAmount));
+            } catch (NumberFormatException ex) {
+                log.warn("拒绝无实收金额的订单履约: mchOrderNo={}, actualAmount={}", order.getMchOrderNo(), actualAmount);
+                throw new ServiceException("实付金额格式无效");
+            }
+            if (actualAmt.add(new BigDecimal("0.0045")).compareTo(expectedAmt) < 0) {
+                log.warn("拦截少付订单履约: mchOrderNo={}, expected={}, actual={}",
+                        order.getMchOrderNo(), expectedAmt, actualAmt);
+                throw new ServiceException("实付金额不足，拒绝履约");
+            }
+        }
 
         int updated = payOrderMapper.markPaidAndFulfill(
                 order.getMchOrderNo(),
