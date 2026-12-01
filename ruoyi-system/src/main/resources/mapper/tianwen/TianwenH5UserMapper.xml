@@ -77,6 +77,21 @@
           AND free_views_remaining &gt; 0
     </update>
 
+    <update id="addBalance">
+        UPDATE tw_h5_user
+        SET balance = COALESCE(balance, 0) + #{delta},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="deductBalance">
+        UPDATE tw_h5_user
+        SET balance = balance - #{amount},
+            updated_at = NOW()
+        WHERE id = #{id}
+          AND COALESCE(balance, 0) &gt;= #{amount}
+    </update>
+
     <update id="updateVip">
         UPDATE tw_h5_user
         SET vip_level = #{vipLevel},
@@ -122,4 +137,19 @@
         VALUES (#{userId}, #{balanceDelta}, #{freeViewsDelta}, #{balanceAfter}, #{freeViewsAfter}, #{remark},
                 #{adminUsername}, NOW())
     </insert>
+
+    <select id="selectAccountLogs" resultType="java.util.LinkedHashMap">
+        SELECT id,
+               balance_delta AS balanceDelta,
+               free_views_delta AS freeViewsDelta,
+               balance_after AS balanceAfter,
+               free_views_after AS freeViewsAfter,
+               remark,
+               admin_username AS source,
+               DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS createdAt
+        FROM tw_h5_account_log
+        WHERE user_id = #{userId}
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
 </mapper>

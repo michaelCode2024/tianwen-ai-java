@@ -43,6 +43,42 @@ public interface TianwenH5UserMapper {
     int decrementFreeView(Long id);
 
     /**
+     * 原子增加用户 U 钱包余额。
+     *
+     * @param id 用户 ID
+     * @param delta 增加金额（正数）
+     * @return 受影响行数
+     */
+    int addBalance(
+            @Param("id") Long id,
+            @Param("delta") BigDecimal delta
+    );
+
+    /**
+     * 原子扣减用户 U 钱包余额，仅当当前余额大于等于扣减金额时生效。
+     *
+     * @param id 用户 ID
+     * @param amount 扣减金额
+     * @return 受影响行数；返回 0 表示余额不足或用户不存在
+     */
+    int deductBalance(
+            @Param("id") Long id,
+            @Param("amount") BigDecimal amount
+    );
+
+    /**
+     * 查询指定用户的最近账户资金与权益变动流水。
+     *
+     * @param userId 用户 ID
+     * @param limit 返回条数上限
+     * @return 流水记录列表
+     */
+    List<Map<String, Object>> selectAccountLogs(
+            @Param("userId") Long userId,
+            @Param("limit") int limit
+    );
+
+    /**
      * 为第三阶段管理后台预留。
      * 当前也可以直接从SQL测试会员。
      */

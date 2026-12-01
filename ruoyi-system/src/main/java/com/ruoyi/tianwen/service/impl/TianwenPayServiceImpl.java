@@ -7,10 +7,14 @@ import com.ruoyi.tianwen.config.TianwenPayProperties;
 import com.ruoyi.tianwen.domain.TianwenH5User;
 import com.ruoyi.tianwen.domain.TianwenPayOrder;
 import com.ruoyi.tianwen.domain.TianwenVipLevel;
+import com.ruoyi.tianwen.domain.TianwenWithdrawOrder;
+import com.ruoyi.tianwen.dto.BalancePayRequest;
 import com.ruoyi.tianwen.dto.CreatePayOrderRequest;
+import com.ruoyi.tianwen.dto.WithdrawRequest;
 import com.ruoyi.tianwen.mapper.TianwenH5UserMapper;
 import com.ruoyi.tianwen.mapper.TianwenPayOrderMapper;
 import com.ruoyi.tianwen.mapper.TianwenUnlockMapper;
+import com.ruoyi.tianwen.mapper.TianwenWithdrawMapper;
 import com.ruoyi.tianwen.service.ITianwenPayService;
 import com.ruoyi.tianwen.service.ITianwenUserService;
 import com.ruoyi.tianwen.util.TianwenMerchantSignUtil;
@@ -50,6 +54,16 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             "auto", "tron", "arb", "bsc", "base", "polygon", "solana", "eth", "op"
     );
     private static final Set<String> ALLOWED_COINS = Set.of("USDT", "USDC");
+    private static final Map<String, BigDecimal> WITHDRAW_FEES = Map.of(
+            "tron", new BigDecimal("1.0"),
+            "arb", new BigDecimal("0.1"),
+            "bsc", new BigDecimal("0.3")
+    );
+    private static final BigDecimal MIN_TOPUP_USD = new BigDecimal("5");
+    private static final BigDecimal MIN_WITHDRAW_USD = new BigDecimal("10");
+    private static final BigDecimal USD_TO_CNY_RATE = new BigDecimal("7.20");
+    private static final String TRON_ADDRESS_REGEX = "^T[1-9A-HJ-NP-Za-km-z]{33}$";
+    private static final String EVM_ADDRESS_REGEX = "^0x[a-fA-F0-9]{40}$";
 
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10))
@@ -59,6 +73,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     private final TianwenPayOrderMapper payOrderMapper;
     private final TianwenH5UserMapper userMapper;
     private final TianwenUnlockMapper unlockMapper;
+    private final TianwenWithdrawMapper withdrawMapper;
     private final ITianwenUserService userService;
 
     public TianwenPayServiceImpl(
@@ -66,11 +81,13 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             TianwenPayOrderMapper payOrderMapper,
             TianwenH5UserMapper userMapper,
             TianwenUnlockMapper unlockMapper,
+            TianwenWithdrawMapper withdrawMapper,
             ITianwenUserService userService) {
         this.payProperties = payProperties;
         this.payOrderMapper = payOrderMapper;
         this.userMapper = userMapper;
         this.unlockMapper = unlockMapper;
+        this.withdrawMapper = withdrawMapper;
         this.userService = userService;
     }
 
@@ -80,6 +97,11 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             payOrderMapper.ensureTable();
         } catch (Exception e) {
             log.warn("自动检查或创建 tw_h5_pay_order 表失败，稍后可在数据库手动执行 SQL: {}", e.getMessage());
+        }
+        try {
+            withdrawMapper.ensureTable();
+        } catch (Exception e) {
+            log.warn("自动检查或创建 tw_h5_withdraw_order 表失败，稍后可在数据库手动执行 SQL: {}", e.getMessage());
         }
     }
 
@@ -140,7 +162,13 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         String chainKey = normalizeChain(req == null ? null : req.getChainKey());
         String coin = normalizeCoin(req == null ? null : req.getCoin());
 
-        PlanSpec spec = resolvePlanSpec(planCode, req == null ? null : req.getRecommendationId(), user, lang);
+        PlanSpec spec = resolvePlanSpec(
+                planCode,
+                req == null ? null : req.getRecommendationId(),
+                user,
+                lang,
+                req == null ? null : req.getAmountUsd()
+        );
         String mchOrderNo = generateMchOrderNo();
 
         TianwenPayOrder order = new TianwenPayOrder();
@@ -321,6 +349,240 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         return "SUCCESS";
     }
 
+    /**
+     * 使用 U 钱包余额秒付解锁单场推荐或开通会员，免除链上矿工费并即时履约。
+     *
+     * @param bearerToken 用户登录凭证
+     * @param req 秒付请求参数
+     * @return 包含已完成订单与最新用户信息的结果集合
+     */
+    @Override
+    @Transactional
+    public Map<String, Object> balancePay(String bearerToken, BalancePayRequest req) {
+        TianwenH5User user = userService.currentUser(bearerToken);
+        if (user == null) {
+            throw new ServiceException("请先登录 / Please sign in first");
+        }
+        String lang = normalizeLang(req == null ? null : req.getLang());
+        boolean en = "en".equals(lang);
+        String planCode = req == null || req.getPlanCode() == null
+                ? ""
+                : req.getPlanCode().trim().toLowerCase(Locale.ROOT);
+        if (planCode.startsWith("topup_")) {
+            throw new ServiceException(en ? "Wallet top-up cannot be paid by balance" : "U钱包储值不支持使用余额支付");
+        }
+
+        PlanSpec spec = resolvePlanSpec(planCode, req == null ? null : req.getRecommendationId(), user, lang, null);
+        int deducted = userMapper.deductBalance(user.getId(), spec.usdAmount);
+        if (deducted <= 0) {
+            throw new ServiceException(en ? "Insufficient wallet balance, please top up first" : "U钱包余额不足，请先储值");
+        }
+
+        String mchOrderNo = generateMchOrderNo();
+        TianwenPayOrder order = new TianwenPayOrder();
+        order.setMchOrderNo(mchOrderNo);
+        order.setUserId(user.getId());
+        order.setOrderType(spec.orderType);
+        order.setPlanCode(spec.planCode);
+        order.setTitle(spec.title);
+        order.setRecommendationId(spec.recommendationId);
+        order.setVipLevel(spec.vipLevel);
+        order.setVipDays(spec.vipDays);
+        order.setUsdAmount(spec.usdAmount);
+        order.setCnyAmount(spec.cnyAmount);
+        order.setChainKey("wallet");
+        order.setCoin("USDT");
+        order.setExpectedAmount(formatDecimal(spec.usdAmount));
+        order.setActualAmount(formatDecimal(spec.usdAmount));
+        order.setStatus("PENDING");
+        order.setFulfilled(0);
+        order.setExpireAt(System.currentTimeMillis());
+
+        payOrderMapper.insert(order);
+        payOrderMapper.markPaidAndFulfill(
+                mchOrderNo,
+                "WALLET-" + mchOrderNo,
+                "wallet",
+                "USDT",
+                formatDecimal(spec.usdAmount),
+                null
+        );
+
+        fulfillBusinessBenefit(user.getId(), spec.orderType, spec.planCode, spec.recommendationId,
+                spec.vipLevel, spec.vipDays, spec.usdAmount, spec.cnyAmount, mchOrderNo);
+
+        TianwenH5User freshUser = userMapper.selectById(user.getId());
+        recordAccountLogQuietly(
+                user.getId(),
+                spec.usdAmount.negate(),
+                0,
+                freshUser,
+                "U钱包余额秒付:" + spec.planCode + "(" + mchOrderNo + ")",
+                "wallet_pay"
+        );
+        userService.evictUserCacheById(user.getId());
+
+        TianwenPayOrder savedOrder = payOrderMapper.selectByMchOrderNo(mchOrderNo);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("code", 200);
+        out.put("msg", en ? "Balance payment completed" : "余额秒付成功");
+        out.put("order", formatOrderDto(savedOrder != null ? savedOrder : order, lang));
+        out.put("user", userService.buildPublicUser(freshUser != null ? freshUser : user));
+        return out;
+    }
+
+    /**
+     * 获取当前用户的 U 钱包余额、各链提现手续费以及最近资金流水与提现记录。
+     *
+     * @param bearerToken 用户登录凭证
+     * @return U 钱包资产与记录详情
+     */
+    @Override
+    public Map<String, Object> getWallet(String bearerToken) {
+        TianwenH5User user = userService.currentUser(bearerToken);
+        if (user == null) {
+            throw new ServiceException("请先登录 / Please sign in first");
+        }
+        TianwenH5User fresh = userMapper.selectById(user.getId());
+        TianwenH5User target = fresh != null ? fresh : user;
+
+        BigDecimal balance = target.getBalance() == null ? BigDecimal.ZERO : target.getBalance();
+        Integer freeViews = target.getFreeViewsRemaining() == null ? 0 : target.getFreeViewsRemaining();
+
+        List<Map<String, Object>> accountLogs = new ArrayList<>();
+        try {
+            List<Map<String, Object>> rows = userMapper.selectAccountLogs(target.getId(), 20);
+            if (rows != null) {
+                accountLogs = rows;
+            }
+        } catch (Exception e) {
+            log.debug("查询账户流水跳过: {}", e.getMessage());
+        }
+
+        List<Map<String, Object>> withdrawOrders = new ArrayList<>();
+        try {
+            List<TianwenWithdrawOrder> rows = withdrawMapper.selectByUser(target.getId(), 20);
+            if (rows != null) {
+                for (TianwenWithdrawOrder row : rows) {
+                    withdrawOrders.add(formatWithdrawDto(row));
+                }
+            }
+        } catch (Exception e) {
+            log.debug("查询提现记录跳过: {}", e.getMessage());
+        }
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("code", 200);
+        out.put("balance", formatDecimal(balance));
+        out.put("freeViewsRemaining", freeViews);
+        out.put("minWithdrawAmount", formatDecimal(MIN_WITHDRAW_USD));
+        out.put("withdrawFees", new LinkedHashMap<>(WITHDRAW_FEES));
+        out.put("accountLogs", accountLogs);
+        out.put("withdrawOrders", withdrawOrders);
+        out.put("user", userService.buildPublicUser(target));
+        return out;
+    }
+
+    /**
+     * 提交 U 钱包链上提现申请，校验金额、网络与链上地址格式并原子扣减余额。
+     *
+     * @param bearerToken 用户登录凭证
+     * @param req 提现申请请求参数
+     * @return 提现单详情与最新用户信息
+     */
+    @Override
+    @Transactional
+    public Map<String, Object> withdraw(String bearerToken, WithdrawRequest req) {
+        TianwenH5User user = userService.currentUser(bearerToken);
+        if (user == null) {
+            throw new ServiceException("请先登录 / Please sign in first");
+        }
+        String lang = normalizeLang(req == null ? null : req.getLang());
+        boolean en = "en".equals(lang);
+
+        String chainKey = trimToEmpty(req == null ? null : req.getChainKey()).toLowerCase(Locale.ROOT);
+        BigDecimal fee = WITHDRAW_FEES.get(chainKey);
+        if (fee == null) {
+            throw new ServiceException(en ? "Unsupported withdraw network (tron/arb/bsc only)" : "仅支持 TRC20 / Arbitrum / BSC 提现网络");
+        }
+
+        String coin = normalizeCoin(req == null ? null : req.getCoin());
+        String toAddress = trimToEmpty(req == null ? null : req.getToAddress());
+        if (!isValidWithdrawAddress(chainKey, toAddress)) {
+            throw new ServiceException(en ? "Invalid destination wallet address format" : "收款钱包地址格式不正确，请核对所选网络");
+        }
+
+        BigDecimal rawAmount = req == null ? null : req.getAmount();
+        if (rawAmount == null || rawAmount.compareTo(MIN_WITHDRAW_USD) < 0) {
+            throw new ServiceException(en ? "Minimum withdraw amount is 10 USDT" : "单笔提现最低 10 U");
+        }
+        BigDecimal amount = rawAmount.setScale(2, RoundingMode.DOWN);
+        if (amount.compareTo(MIN_WITHDRAW_USD) < 0) {
+            throw new ServiceException(en ? "Minimum withdraw amount is 10 USDT" : "单笔提现最低 10 U");
+        }
+
+        int deducted = userMapper.deductBalance(user.getId(), amount);
+        if (deducted <= 0) {
+            throw new ServiceException(en ? "Insufficient withdrawable balance" : "可提现余额不足");
+        }
+
+        BigDecimal netAmount = amount.subtract(fee).max(BigDecimal.ZERO);
+        String withdrawNo = generateWithdrawNo();
+
+        TianwenWithdrawOrder order = new TianwenWithdrawOrder();
+        order.setWithdrawNo(withdrawNo);
+        order.setUserId(user.getId());
+        order.setChainKey(chainKey);
+        order.setCoin(coin);
+        order.setToAddress(toAddress);
+        order.setAmount(amount);
+        order.setFee(fee);
+        order.setNetAmount(netAmount);
+        order.setStatus("PENDING_AUDIT");
+        withdrawMapper.insert(order);
+
+        TianwenH5User freshUser = userMapper.selectById(user.getId());
+        recordAccountLogQuietly(
+                user.getId(),
+                amount.negate(),
+                0,
+                freshUser,
+                "U钱包提现申请(" + chainKey.toUpperCase(Locale.ROOT) + "):" + withdrawNo,
+                "wallet_withdraw"
+        );
+        userService.evictUserCacheById(user.getId());
+
+        TianwenWithdrawOrder saved = withdrawMapper.selectByWithdrawNo(withdrawNo);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("code", 200);
+        out.put("msg", en ? "Withdraw request submitted for audit" : "提现申请已提交，等待审核打款");
+        out.put("withdraw", formatWithdrawDto(saved != null ? saved : order));
+        out.put("user", userService.buildPublicUser(freshUser != null ? freshUser : user));
+        return out;
+    }
+
+    /**
+     * 校验提现地址是否符合目标链的地址规范（TRON Base58 或 EVM 十六进制地址）。
+     *
+     * @param chainKey 链标识（tron、arb、bsc）
+     * @param toAddress 待校验的链上地址
+     * @return 格式合法返回 true，否则返回 false
+     */
+    public static boolean isValidWithdrawAddress(String chainKey, String toAddress) {
+        String chain = trimToEmpty(chainKey).toLowerCase(Locale.ROOT);
+        String addr = trimToEmpty(toAddress);
+        if (addr.isEmpty()) {
+            return false;
+        }
+        if ("tron".equals(chain)) {
+            return addr.matches(TRON_ADDRESS_REGEX);
+        }
+        if ("arb".equals(chain) || "bsc".equals(chain)) {
+            return addr.matches(EVM_ADDRESS_REGEX);
+        }
+        return false;
+    }
+
     private void syncOrderWithGateway(TianwenPayOrder order) {
         try {
             Map<String, Object> query = new LinkedHashMap<>();
@@ -344,7 +606,17 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
     }
 
-    private void fulfillOrder(
+    /**
+     * 幂等履约链上支付订单，支持单场解锁、会员开通与 U 钱包储值（含赠送解锁券与 VIP 权益）。
+     *
+     * @param order 支付订单实体
+     * @param gatewayOrderNo 网关订单号
+     * @param chainKey 实际支付链
+     * @param coin 实际支付币种
+     * @param actualAmount 实际到账金额
+     * @param txHash 链上交易哈希
+     */
+    void fulfillOrder(
             TianwenPayOrder order,
             String gatewayOrderNo,
             String chainKey,
@@ -365,55 +637,135 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
 
         Long userId = order.getUserId();
-        if ("unlock".equalsIgnoreCase(order.getOrderType())) {
-            String recId = trimToEmpty(order.getRecommendationId());
-            if (!recId.isEmpty()) {
-                BigDecimal amt = order.getCnyAmount() != null ? order.getCnyAmount() : order.getUsdAmount();
-                unlockMapper.insertIgnore(userId, recId, "paid", amt == null ? BigDecimal.ZERO : amt);
-            }
-        } else if ("member".equalsIgnoreCase(order.getOrderType())) {
-            TianwenH5User user = userMapper.selectById(userId);
-            if (user != null) {
-                LocalDateTime now = LocalDateTime.now();
-                TianwenVipLevel curLevel = TianwenVipLevel.of(user.getVipLevel());
-                boolean curActive = curLevel != TianwenVipLevel.NORMAL
-                        && (user.getVipExpireAt() == null || user.getVipExpireAt().isAfter(now));
-
-                int buyLevel = order.getVipLevel() == null ? 1 : Math.max(1, order.getVipLevel());
-                int targetLevel = curActive ? Math.max(curLevel.getLevel(), buyLevel) : buyLevel;
-                int addDays = order.getVipDays() != null && order.getVipDays() > 0 ? order.getVipDays() : 30;
-
-                LocalDateTime startAt = (curActive && user.getVipStartAt() != null) ? user.getVipStartAt() : now;
-                LocalDateTime baseExpire = (curActive && user.getVipExpireAt() != null && user.getVipExpireAt().isAfter(now))
-                        ? user.getVipExpireAt()
-                        : now;
-                LocalDateTime newExpire = (curActive && user.getVipExpireAt() == null)
-                        ? null
-                        : baseExpire.plusDays(addDays);
-
-                userMapper.updateVip(userId, targetLevel, startAt, newExpire);
-
-                try {
-                    BigDecimal bal = user.getBalance() == null ? BigDecimal.ZERO : user.getBalance();
-                    Integer fv = user.getFreeViewsRemaining() == null ? 0 : user.getFreeViewsRemaining();
-                    userMapper.insertAccountLog(
-                            userId,
-                            BigDecimal.ZERO,
-                            0,
-                            bal,
-                            fv,
-                            "NexaVault链上开通会员:" + order.getPlanCode() + "(" + order.getMchOrderNo() + ")",
-                            "system_pay"
-                    );
-                } catch (Exception logErr) {
-                    log.debug("写入会员账户日志跳过: {}", logErr.getMessage());
-                }
-            }
-        }
+        fulfillBusinessBenefit(
+                userId,
+                order.getOrderType(),
+                order.getPlanCode(),
+                order.getRecommendationId(),
+                order.getVipLevel() == null ? 0 : order.getVipLevel(),
+                order.getVipDays() == null ? 0 : order.getVipDays(),
+                order.getUsdAmount(),
+                order.getCnyAmount(),
+                order.getMchOrderNo()
+        );
 
         userService.evictUserCacheById(userId);
         log.info("星汇链上订单履约成功: mchOrderNo={}, userId={}, type={}, plan={}",
                 order.getMchOrderNo(), userId, order.getOrderType(), order.getPlanCode());
+    }
+
+    /**
+     * 根据订单类型执行业务履约：单场推荐解锁、会员开通/续期或 U 钱包储值入账。
+     */
+    private void fulfillBusinessBenefit(
+            Long userId,
+            String orderType,
+            String planCode,
+            String recommendationId,
+            int vipLevel,
+            int vipDays,
+            BigDecimal usdAmount,
+            BigDecimal cnyAmount,
+            String mchOrderNo) {
+
+        if ("unlock".equalsIgnoreCase(orderType)) {
+            String recId = trimToEmpty(recommendationId);
+            if (!recId.isEmpty()) {
+                BigDecimal amt = cnyAmount != null ? cnyAmount : usdAmount;
+                unlockMapper.insertIgnore(userId, recId, "paid", amt == null ? BigDecimal.ZERO : amt);
+            }
+            return;
+        }
+
+        if ("member".equalsIgnoreCase(orderType)) {
+            grantVipMembership(userId, Math.max(1, vipLevel), vipDays > 0 ? vipDays : 30);
+            TianwenH5User freshUser = userMapper.selectById(userId);
+            recordAccountLogQuietly(
+                    userId,
+                    BigDecimal.ZERO,
+                    0,
+                    freshUser,
+                    "NexaVault链上开通会员:" + planCode + "(" + mchOrderNo + ")",
+                    "system_pay"
+            );
+            return;
+        }
+
+        if ("wallet_topup".equalsIgnoreCase(orderType)) {
+            BigDecimal topupAmt = usdAmount == null ? BigDecimal.ZERO : usdAmount;
+            if (topupAmt.compareTo(BigDecimal.ZERO) > 0) {
+                userMapper.addBalance(userId, topupAmt);
+            }
+
+            int bonusFreeViews = 0;
+            if ("topup_30".equalsIgnoreCase(planCode)) {
+                bonusFreeViews = 1;
+            } else if ("topup_50".equalsIgnoreCase(planCode)) {
+                bonusFreeViews = 3;
+            }
+            if (bonusFreeViews > 0) {
+                userMapper.addFreeViews(userId, bonusFreeViews);
+            }
+            if ("topup_100".equalsIgnoreCase(planCode)) {
+                grantVipMembership(userId, 1, vipDays > 0 ? vipDays : 30);
+            }
+
+            TianwenH5User freshUser = userMapper.selectById(userId);
+            recordAccountLogQuietly(
+                    userId,
+                    topupAmt,
+                    bonusFreeViews,
+                    freshUser,
+                    "U钱包链上储值:" + planCode + "(" + mchOrderNo + ")",
+                    "system_pay"
+            );
+        }
+    }
+
+    /**
+     * 为用户开通或顺延指定等级与天数的会员权益。
+     */
+    private void grantVipMembership(Long userId, int buyLevel, int addDays) {
+        TianwenH5User user = userMapper.selectById(userId);
+        if (user == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        TianwenVipLevel curLevel = TianwenVipLevel.of(user.getVipLevel());
+        boolean curActive = curLevel != TianwenVipLevel.NORMAL
+                && (user.getVipExpireAt() == null || user.getVipExpireAt().isAfter(now));
+
+        int targetLevel = curActive ? Math.max(curLevel.getLevel(), buyLevel) : buyLevel;
+        int safeDays = addDays > 0 ? addDays : 30;
+
+        LocalDateTime startAt = (curActive && user.getVipStartAt() != null) ? user.getVipStartAt() : now;
+        LocalDateTime baseExpire = (curActive && user.getVipExpireAt() != null && user.getVipExpireAt().isAfter(now))
+                ? user.getVipExpireAt()
+                : now;
+        LocalDateTime newExpire = (curActive && user.getVipExpireAt() == null)
+                ? null
+                : baseExpire.plusDays(safeDays);
+
+        userMapper.updateVip(userId, targetLevel, startAt, newExpire);
+    }
+
+    /**
+     * 写入账户资金与权益变动日志，异常时降级记录调试日志而不中断主流程。
+     */
+    private void recordAccountLogQuietly(
+            Long userId,
+            BigDecimal balanceDelta,
+            int freeViewsDelta,
+            TianwenH5User freshUser,
+            String remark,
+            String source) {
+        try {
+            BigDecimal bal = (freshUser == null || freshUser.getBalance() == null) ? BigDecimal.ZERO : freshUser.getBalance();
+            Integer fv = (freshUser == null || freshUser.getFreeViewsRemaining() == null) ? 0 : freshUser.getFreeViewsRemaining();
+            userMapper.insertAccountLog(userId, balanceDelta, freeViewsDelta, bal, fv, remark, source);
+        } catch (Exception logErr) {
+            log.debug("写入账户日志跳过: {}", logErr.getMessage());
+        }
     }
 
     private JSONObject callGatewayPost(String path, Map<String, Object> body) {
@@ -502,7 +854,18 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
     }
 
-    private PlanSpec resolvePlanSpec(String planCode, String recommendationId, TianwenH5User user, String lang) {
+    /**
+     * 解析套餐编码对应的订单规格，涵盖单场解锁、会员订阅与 U 钱包储值档位。
+     *
+     * @param planCode 套餐编码
+     * @param recommendationId 单场解锁关联的推荐 ID
+     * @param user 当前登录用户
+     * @param lang 客户端语言
+     * @param customAmountUsd 自定义储值金额（仅 topup_custom 使用，最低 5 U）
+     * @return 解析后的套餐规格
+     */
+    private PlanSpec resolvePlanSpec(
+            String planCode, String recommendationId, TianwenH5User user, String lang, BigDecimal customAmountUsd) {
         boolean en = "en".equals(lang);
         switch (planCode) {
             case "unlock": {
@@ -549,9 +912,63 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                         parsePositiveDecimal(payProperties.getSupremeUsdAmount(), "139.00"),
                         parsePositiveDecimal(payProperties.getSupremeCnyAmount(), "998.00")
                 );
+            case "topup_10":
+                return buildTopupSpec("topup_10", new BigDecimal("10.00"), 0, 0,
+                        en ? "U Wallet Top-up 10 USDT" : "U钱包储值 10U");
+            case "topup_30":
+                return buildTopupSpec("topup_30", new BigDecimal("30.00"), 0, 0,
+                        en ? "U Wallet Top-up 30 USDT (+1 Free Unlock)" : "U钱包储值 30U（赠1次免费解锁）");
+            case "topup_50":
+                return buildTopupSpec("topup_50", new BigDecimal("50.00"), 0, 0,
+                        en ? "U Wallet Top-up 50 USDT (+3 Free Unlocks)" : "U钱包储值 50U（赠3次免费解锁）");
+            case "topup_100":
+                return buildTopupSpec("topup_100", new BigDecimal("100.00"), 1, 30,
+                        en ? "U Wallet Top-up 100 USDT (+30D VIP)" : "U钱包储值 100U（直升30天VIP）");
+            case "topup_custom": {
+                if (customAmountUsd == null || customAmountUsd.compareTo(MIN_TOPUP_USD) < 0) {
+                    throw new ServiceException(en ? "Minimum custom top-up is 5 USDT" : "自定义储值金额最低 5 U");
+                }
+                BigDecimal usd = customAmountUsd.setScale(2, RoundingMode.HALF_UP);
+                return buildTopupSpec("topup_custom", usd, 0, 0,
+                        en ? ("U Wallet Top-up " + formatDecimal(usd) + " USDT") : ("U钱包自定义储值 " + formatDecimal(usd) + "U"));
+            }
             default:
                 throw new ServiceException(en ? "Unsupported planCode" : "不支持的套餐类型");
         }
+    }
+
+    /**
+     * 构造 U 钱包储值套餐规格并按参考汇率换算人民币展示金额。
+     */
+    private PlanSpec buildTopupSpec(String planCode, BigDecimal usdAmount, int vipLevel, int vipDays, String title) {
+        BigDecimal cnyAmount = usdAmount.multiply(USD_TO_CNY_RATE).setScale(2, RoundingMode.HALF_UP);
+        return new PlanSpec("wallet_topup", planCode, title, null, vipLevel, vipDays, usdAmount, cnyAmount);
+    }
+
+    /**
+     * 将提现订单实体格式化为前端展示的 JSON 结构。
+     */
+    private Map<String, Object> formatWithdrawDto(TianwenWithdrawOrder w) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("withdrawNo", w.getWithdrawNo());
+        m.put("chainKey", w.getChainKey());
+        m.put("coin", w.getCoin());
+        m.put("toAddress", w.getToAddress());
+        m.put("amount", formatDecimal(w.getAmount()));
+        m.put("fee", formatDecimal(w.getFee()));
+        m.put("netAmount", formatDecimal(w.getNetAmount()));
+        m.put("status", w.getStatus());
+        m.put("txHash", w.getTxHash());
+        m.put("remark", w.getRemark());
+        m.put("createdAt", w.getCreatedAt() == null ? null : w.getCreatedAt().format(ISO_FMT));
+        return m;
+    }
+
+    /**
+     * 生成唯一提现单号（TWW 前缀 + 时间戳 + 随机十六进制）。
+     */
+    private static String generateWithdrawNo() {
+        return "TWW" + LocalDateTime.now().format(ORDER_TS) + randomHex(3).toUpperCase(Locale.ROOT);
     }
 
     private Map<String, Object> formatOrderDto(TianwenPayOrder o, String lang) {

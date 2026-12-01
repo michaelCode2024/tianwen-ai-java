@@ -2,7 +2,9 @@ package com.ruoyi.web.controller.tianwen;
 
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.tianwen.dto.BalancePayRequest;
 import com.ruoyi.tianwen.dto.CreatePayOrderRequest;
+import com.ruoyi.tianwen.dto.WithdrawRequest;
 import com.ruoyi.tianwen.service.ITianwenPayService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
@@ -65,6 +67,45 @@ public class TianwenPayController {
         } catch (ServiceException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(e.getMessage());
         }
+    }
+
+    /**
+     * 使用 U 钱包余额秒付购买会员或解锁推荐。
+     *
+     * @param body 秒付请求体
+     * @param request HTTP 请求对象
+     * @return 订单与最新用户信息
+     */
+    @PostMapping("/balance-pay")
+    public Map<String, Object> balancePay(
+            @RequestBody BalancePayRequest body,
+            HttpServletRequest request) {
+        return payService.balancePay(readToken(request), body);
+    }
+
+    /**
+     * 获取当前用户的 U 钱包资产概况、提现费率与最近记录。
+     *
+     * @param request HTTP 请求对象
+     * @return U 钱包详情
+     */
+    @GetMapping("/wallet")
+    public Map<String, Object> wallet(HttpServletRequest request) {
+        return payService.getWallet(readToken(request));
+    }
+
+    /**
+     * 提交 U 钱包链上提现申请。
+     *
+     * @param body 提现申请请求体
+     * @param request HTTP 请求对象
+     * @return 提现单信息与最新余额
+     */
+    @PostMapping("/withdraw")
+    public Map<String, Object> withdraw(
+            @RequestBody WithdrawRequest body,
+            HttpServletRequest request) {
+        return payService.withdraw(readToken(request), body);
     }
 
     private String readToken(HttpServletRequest request) {
