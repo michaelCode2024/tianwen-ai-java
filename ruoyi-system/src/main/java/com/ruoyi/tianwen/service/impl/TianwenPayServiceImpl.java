@@ -657,6 +657,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 // 保留 usdAmount 作为应付基准
             }
         }
+        BigDecimal parsedActualAmt = null;
         if (expectedAmt != null && expectedAmt.compareTo(BigDecimal.ZERO) > 0) {
             BigDecimal actualAmt;
             try {
@@ -670,6 +671,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                         order.getMchOrderNo(), expectedAmt, actualAmt);
                 throw new ServiceException("实付金额不足，拒绝履约");
             }
+            parsedActualAmt = actualAmt;
         }
 
         int updated = payOrderMapper.markPaidAndFulfill(
@@ -685,6 +687,13 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
 
         Long userId = order.getUserId();
+        // U 钱包储值订单支持多充实收全额入余额，多付部分自动留存账户供下次使用
+        BigDecimal effectiveUsd = order.getUsdAmount();
+        if ("wallet_topup".equalsIgnoreCase(order.getOrderType())
+                && parsedActualAmt != null
+                && (effectiveUsd == null || parsedActualAmt.compareTo(effectiveUsd) > 0)) {
+            effectiveUsd = parsedActualAmt;
+        }
         fulfillBusinessBenefit(
                 userId,
                 order.getOrderType(),
@@ -692,7 +701,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 order.getRecommendationId(),
                 order.getVipLevel() == null ? 0 : order.getVipLevel(),
                 order.getVipDays() == null ? 0 : order.getVipDays(),
-                order.getUsdAmount(),
+                effectiveUsd,
                 order.getCnyAmount(),
                 order.getMchOrderNo()
         );
