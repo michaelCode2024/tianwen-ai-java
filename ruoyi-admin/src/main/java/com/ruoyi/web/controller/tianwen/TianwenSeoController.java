@@ -3,6 +3,8 @@ package com.ruoyi.web.controller.tianwen;
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.tianwen.service.ITianwenAnalyticsService;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
+import com.ruoyi.tianwen.util.TianwenSportsDict;
+import com.ruoyi.tianwen.util.TianwenSportsDict.LeagueHubSpec;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -55,6 +57,8 @@ public class TianwenSeoController {
             + "Allow: /\n"
             + "Allow: /predictions/\n"
             + "Allow: /zh/predictions/\n"
+            + "Allow: /methodology/\n"
+            + "Allow: /zh/methodology/\n"
             + "Allow: /match/\n"
             + "Allow: /zh/match/\n"
             + "Disallow: /api/h5/admin/\n"
@@ -75,16 +79,21 @@ public class TianwenSeoController {
     String origin = resolveOrigin(req);
     String today = LocalDate.now(SHANGHAI_ZONE).toString();
 
-    List<String[]> hubs =
-        List.of(
-            new String[] {"/predictions/", "/zh/predictions/", "1.0", "hourly"},
-            new String[] {"/predictions/football/", "/zh/predictions/football/", "0.9", "hourly"},
-            new String[] {
-              "/predictions/basketball/", "/zh/predictions/basketball/", "0.9", "hourly"
-            },
-            new String[] {
-              "/predictions/track-record/", "/zh/predictions/track-record/", "0.8", "daily"
-            });
+    List<String[]> hubs = new ArrayList<>();
+    hubs.add(new String[] {"/predictions/", "/zh/predictions/", "1.0", "hourly"});
+    hubs.add(new String[] {"/predictions/football/", "/zh/predictions/football/", "0.9", "hourly"});
+    hubs.add(new String[] {"/predictions/basketball/", "/zh/predictions/basketball/", "0.9", "hourly"});
+    hubs.add(new String[] {"/predictions/track-record/", "/zh/predictions/track-record/", "0.8", "daily"});
+    hubs.add(new String[] {"/predictions/methodology/", "/zh/predictions/methodology/", "0.8", "weekly"});
+    for (LeagueHubSpec leagueHub : TianwenSportsDict.getLeagueHubs()) {
+      hubs.add(
+          new String[] {
+            "/predictions/" + leagueHub.slug() + "/",
+            "/zh/predictions/" + leagueHub.slug() + "/",
+            "0.85",
+            "hourly"
+          });
+    }
 
     StringBuilder sb = new StringBuilder(16384);
     sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -101,9 +110,11 @@ public class TianwenSeoController {
     for (Map<String, Object> row : recent) {
       String id = str(row.get("id")).trim();
       if (id.isEmpty() || !seenIds.add(id)) continue;
-      String encId = urlSeg(id);
-      String enPath = "/match/" + encId;
-      String zhPath = "/zh/match/" + encId;
+      TianwenSportsDict.enrichBilingualFields(row);
+      String slug = def(row.get("seo_slug"), urlSeg(id));
+      String encSlug = urlSeg(slug);
+      String enPath = "/match/" + encSlug;
+      String zhPath = "/zh/match/" + encSlug;
       String lastMod = extractDateOnly(str(row.get("match_time")), today);
       appendBilingualUrl(sb, origin, enPath, zhPath, lastMod, "daily", "0.7");
       appendBilingualUrl(sb, origin, zhPath, enPath, lastMod, "daily", "0.7");
@@ -169,6 +180,62 @@ public class TianwenSeoController {
       produces = "text/html;charset=UTF-8")
   public ResponseEntity<String> hubRecordZh(HttpServletRequest req) {
     return renderHubPage(req, "zh", "record");
+  }
+
+  /** 常青核心联赛专题页（英文）。 */
+  @GetMapping(
+      value = {
+        "/predictions/{leagueSlug:(?:premier-league|champions-league|la-liga|serie-a|bundesliga|nba)}",
+        "/predictions/{leagueSlug:(?:premier-league|champions-league|la-liga|serie-a|bundesliga|nba)}/"
+      },
+      produces = "text/html;charset=UTF-8")
+  public ResponseEntity<String> hubLeagueEn(
+      @PathVariable("leagueSlug") String leagueSlug, HttpServletRequest req) {
+    return renderLeagueHubPage(req, "en", leagueSlug);
+  }
+
+  /** 常青核心联赛专题页（中文）。 */
+  @GetMapping(
+      value = {
+        "/zh/predictions/{leagueSlug:(?:premier-league|champions-league|la-liga|serie-a|bundesliga|nba)}",
+        "/zh/predictions/{leagueSlug:(?:premier-league|champions-league|la-liga|serie-a|bundesliga|nba)}/"
+      },
+      produces = "text/html;charset=UTF-8")
+  public ResponseEntity<String> hubLeagueZh(
+      @PathVariable("leagueSlug") String leagueSlug, HttpServletRequest req) {
+    return renderLeagueHubPage(req, "zh", leagueSlug);
+  }
+
+  /** 独立实盘统计与量化方法说明页（英文，不对真人跳转）。 */
+  @GetMapping(
+      value = {"/predictions/methodology", "/predictions/methodology/"},
+      produces = "text/html;charset=UTF-8")
+  public ResponseEntity<String> methodologyEn(HttpServletRequest req) {
+    return renderMethodologyPage(req, "en");
+  }
+
+  /** 独立实盘统计与量化方法说明页（中文，不对真人跳转）。 */
+  @GetMapping(
+      value = {"/zh/predictions/methodology", "/zh/predictions/methodology/"},
+      produces = "text/html;charset=UTF-8")
+  public ResponseEntity<String> methodologyZh(HttpServletRequest req) {
+    return renderMethodologyPage(req, "zh");
+  }
+
+  /** 兼容短路径 /methodology -> 301 规范化至 /predictions/methodology/。 */
+  @GetMapping(value = {"/methodology", "/methodology/"})
+  public ResponseEntity<String> methodologyShortEn(HttpServletRequest req) {
+    return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+        .header("Location", resolveOrigin(req) + "/predictions/methodology/")
+        .build();
+  }
+
+  /** 兼容短路径 /zh/methodology -> 301 规范化至 /zh/predictions/methodology/。 */
+  @GetMapping(value = {"/zh/methodology", "/zh/methodology/"})
+  public ResponseEntity<String> methodologyShortZh(HttpServletRequest req) {
+    return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+        .header("Location", resolveOrigin(req) + "/zh/predictions/methodology/")
+        .build();
   }
 
   @GetMapping(
@@ -362,6 +429,18 @@ public class TianwenSeoController {
         en ? "/predictions/track-record/" : "/zh/predictions/track-record/",
         en ? "30D Track Record" : "30日核验战绩",
         "record".equals(category));
+    appendTabLink(
+        body,
+        en ? "/predictions/methodology/" : "/zh/predictions/methodology/",
+        en ? "Methodology" : "统计方法",
+        false);
+    for (LeagueHubSpec lh : TianwenSportsDict.getLeagueHubs()) {
+      appendTabLink(
+          body,
+          (en ? "/predictions/" : "/zh/predictions/") + lh.slug() + "/",
+          en ? lh.enName() : lh.zhName(),
+          false);
+    }
     body.append("</nav></div></section>");
 
     // Stats KPI Bar
@@ -461,6 +540,341 @@ public class TianwenSeoController {
   }
 
   // ---------------------------------------------------------------------------
+  // Evergreen League Hub & Methodology Rendering
+  // ---------------------------------------------------------------------------
+
+  /**
+   * 渲染 6 大常青核心联赛专题页（英超、欧冠、西甲、意甲、德甲、NBA）。
+   *
+   * @param req HTTP 请求对象
+   * @param lang 语种（en 或 zh）
+   * @param leagueSlug 联赛路由标识
+   * @return 完整双语专题页 HTML 或 301 尾斜杠规范跳转响应
+   */
+  @SuppressWarnings("unchecked")
+  private ResponseEntity<String> renderLeagueHubPage(
+      HttpServletRequest req, String lang, String leagueSlug) {
+    LeagueHubSpec hub = TianwenSportsDict.findLeagueHub(leagueSlug);
+    if (hub == null) {
+      return renderHubPage(req, lang, "all");
+    }
+    boolean en = "en".equals(lang);
+    String origin = resolveOrigin(req);
+    String enPath = "/predictions/" + hub.slug() + "/";
+    String zhPath = "/zh/predictions/" + hub.slug() + "/";
+    String selfPath = en ? enPath : zhPath;
+    if (req != null && req.getRequestURI() != null && !req.getRequestURI().endsWith("/")) {
+      return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+          .header("Location", origin + selfPath)
+          .build();
+    }
+
+    String title = en ? hub.enTitle() : hub.zhTitle();
+    String desc = en ? hub.enDesc() : hub.zhDesc();
+    String h1 =
+        en
+            ? (hub.enName() + " AI Predictions & Match Probabilities")
+            : (hub.zhName() + "赛事 AI 量化预测与实盘复盘");
+    String lead = desc;
+
+    Map<String, Object> perf = safePerformance("90", "30");
+    Map<String, Object> overview =
+        perf.get("overview") instanceof Map
+            ? (Map<String, Object>) perf.get("overview")
+            : Collections.emptyMap();
+
+    List<Map<String, Object>> leagueRows = collectLeagueMatches(hub, 40);
+    List<Map<String, Object>> upcoming = new ArrayList<>();
+    List<Map<String, Object>> settled = new ArrayList<>();
+    for (Map<String, Object> r : leagueRows) {
+      String st = str(r.get("result_status"));
+      if ("0".equals(st) || st.isEmpty()) {
+        upcoming.add(r);
+      } else if (!"9".equals(st)) {
+        settled.add(r);
+      }
+    }
+
+    String canonical = origin + selfPath;
+    String altEn = origin + enPath;
+    String altZh = origin + zhPath;
+    String appTarget =
+        (en ? "/?lang=en" : "/?lang=zh")
+            + "&sport="
+            + hub.sport()
+            + "&league="
+            + hub.slug()
+            + "#/pages/recommend/index";
+
+    StringBuilder body = new StringBuilder(24576);
+    body.append("<section class=\"hero\"><div class=\"wrap\">");
+    body.append("<div class=\"breadcrumb\"><a href=\"")
+        .append(en ? "/predictions/" : "/zh/predictions/")
+        .append("\">")
+        .append(en ? "All Predictions" : "赛事预测汇总")
+        .append("</a><span>/</span><span>")
+        .append(esc(en ? hub.enName() : hub.zhName()))
+        .append("</span></div>");
+    body.append("<span class=\"badge\">")
+        .append(
+            en
+                ? ("Evergreen League Hub · " + esc(hub.enName()))
+                : ("常青联赛专页 · " + esc(hub.zhName())))
+        .append("</span>");
+    body.append("<h1>").append(esc(h1)).append("</h1>");
+    body.append("<p class=\"lead\">").append(esc(lead)).append("</p>");
+    body.append("<div class=\"cta-row\">");
+    body.append("<a class=\"btn btn-primary\" href=\"")
+        .append(esc(appTarget))
+        .append("\">")
+        .append(
+            en
+                ? ("Open " + esc(hub.enName()) + " Picks in Web App ›")
+                : ("在天问 H5 查看" + esc(hub.zhName()) + "实时推荐 ›"))
+        .append("</a>");
+    body.append("<a class=\"btn btn-outline\" href=\"")
+        .append(en ? "/predictions/methodology/" : "/zh/predictions/methodology/")
+        .append("\">")
+        .append(en ? "Audit & Model Methodology" : "查看实盘统计方法说明")
+        .append("</a></div>");
+
+    body.append("<nav class=\"sub-tabs\" aria-label=\"Categories\">");
+    appendTabLink(body, en ? "/predictions/" : "/zh/predictions/", en ? "All Sports" : "全部赛事", false);
+    for (LeagueHubSpec lh : TianwenSportsDict.getLeagueHubs()) {
+      appendTabLink(
+          body,
+          (en ? "/predictions/" : "/zh/predictions/") + lh.slug() + "/",
+          en ? lh.enName() : lh.zhName(),
+          lh.slug().equals(hub.slug()));
+    }
+    appendTabLink(
+        body,
+        en ? "/predictions/methodology/" : "/zh/predictions/methodology/",
+        en ? "Methodology" : "统计方法",
+        false);
+    body.append("</nav></div></section>");
+
+    int settledCnt = toInt(overview.get("settled"));
+    int hitCnt = toInt(overview.get("hit"));
+    body.append("<section class=\"sec white\"><div class=\"wrap\"><div class=\"kpi-grid\">");
+    appendKpi(
+        body,
+        settledCnt > 0 ? formatPercent(overview.get("hit_rate")) : "-",
+        en ? "30D Platform 90+ Hit Rate" : "平台近30日高分命中率");
+    appendKpi(
+        body,
+        settledCnt > 0 ? (hitCnt + " / " + settledCnt) : "-",
+        en ? "Won / Settled (All Leagues)" : "全网已结算命中场次");
+    appendKpi(
+        body,
+        String.valueOf(upcoming.size()),
+        en ? (hub.enName() + " Upcoming") : (hub.zhName() + " 待开赛"));
+    appendKpi(
+        body,
+        String.valueOf(settled.size()),
+        en ? (hub.enName() + " Verified Reports") : (hub.zhName() + " 公开复盘"));
+    body.append("</div></div></section>");
+
+    body.append("<section class=\"sec\"><div class=\"wrap\"><h2>")
+        .append(
+            en
+                ? ("Upcoming " + esc(hub.enName()) + " Fixtures")
+                : ("待开赛 " + esc(hub.zhName()) + " 量化赛程"))
+        .append("</h2>");
+    if (upcoming.isEmpty()) {
+      body.append("<div class=\"empty-card\">")
+          .append(
+              en
+                  ? ("No upcoming "
+                      + esc(hub.enName())
+                      + " fixtures are queued in the current window. Review verified historical results below or launch the live app.")
+                  : ("当前窗口暂无待开赛 " + esc(hub.zhName()) + " 场次，可先查阅下方公开历史复盘或进入 H5 应用刷新最新赛程。"))
+          .append("</div>");
+    } else {
+      appendMatchTable(body, upcoming.subList(0, Math.min(20, upcoming.size())), en, true);
+    }
+    body.append("</div></section>");
+
+    body.append("<section class=\"sec white\"><div class=\"wrap\"><h2>")
+        .append(
+            en
+                ? ("Recently Settled " + esc(hub.enName()) + " Verification Ledger")
+                : ("近期 " + esc(hub.zhName()) + " 公开完场复盘"))
+        .append("</h2>");
+    if (settled.isEmpty()) {
+      body.append("<div class=\"empty-card\">")
+          .append(
+              en
+                  ? "Historical match archives refresh automatically as fixtures settle."
+                  : "赛果结算后将自动归档至本专页。")
+          .append("</div>");
+    } else {
+      appendMatchTable(body, settled.subList(0, Math.min(25, settled.size())), en, false);
+    }
+    body.append("</div></section>");
+
+    appendB2bSection(body, en);
+
+    String jsonLd =
+        "{\"@context\":\"https://schema.org\",\"@graph\":["
+            + "{\"@type\":\"CollectionPage\",\"name\":\""
+            + jsonEsc(title)
+            + "\",\"description\":\""
+            + jsonEsc(desc)
+            + "\",\"url\":\""
+            + jsonEsc(canonical)
+            + "\"},"
+            + "{\"@type\":\"FAQPage\",\"mainEntity\":["
+            + "{\"@type\":\"Question\",\"name\":\""
+            + jsonEsc(
+                en
+                    ? ("How are " + hub.enName() + " AI predictions generated?")
+                    : (hub.zhName() + " AI 量化评分是如何生成的？"))
+            + "\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\""
+            + jsonEsc(
+                en
+                    ? "Each fixture combines Jiebao fundamental Poisson modeling and Nami market-line velocity into a 0-100 confidence rating prior to kickoff."
+                    : "每场赛前综合捷报泊松基本面推演与纳米高频盘赔动量，生成 0-100 分量化置信度评级并在开赛前锁定时间戳。")
+            + "\"}}"
+            + "]}]}";
+
+    String html =
+        wrapLayout(
+            en, title, desc, canonical, altEn, altZh, jsonLd, body.toString(), appTarget, false);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
+        .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(2)).cachePublic())
+        .body(html);
+  }
+
+  /**
+   * 渲染独立的实盘统计与量化方法说明页（向真人访客直接展示完整文档，不执行跳转）。
+   *
+   * @param req HTTP 请求对象
+   * @param lang 语种（en 或 zh）
+   * @return 完整 HTML 页面
+   */
+  @SuppressWarnings("unchecked")
+  private ResponseEntity<String> renderMethodologyPage(HttpServletRequest req, String lang) {
+    boolean en = "en".equals(lang);
+    String origin = resolveOrigin(req);
+    String enPath = "/predictions/methodology/";
+    String zhPath = "/zh/predictions/methodology/";
+    String selfPath = en ? enPath : zhPath;
+    if (req != null && req.getRequestURI() != null && !req.getRequestURI().endsWith("/")) {
+      return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+          .header("Location", origin + selfPath)
+          .build();
+    }
+
+    String title =
+        en
+            ? "Quantitative Methodology & Track Record Audit | Tianwen Sports"
+            : "实盘战绩统计口径与双引擎量化方法说明 | 天问体育";
+    String desc =
+        en
+            ? "How Tianwen Sports calculates 0-100 AI confidence scores, locks pre-match timestamps (minute <= 0), converts Hong Kong odds, and audits 30-day win/push/loss records."
+            : "公开说明天问体育 0-100 AI 指数计算框架、赛前时间戳锁定（recommend_minute <= 0）、亚盘/港盘赔率换算规则及近 30 日实盘全赢/半赢/走水/未中审计口径。";
+
+    Map<String, Object> perf = safePerformance("90", "30");
+    Map<String, Object> overview =
+        perf.get("overview") instanceof Map
+            ? (Map<String, Object>) perf.get("overview")
+            : Collections.emptyMap();
+    int settledCnt = toInt(overview.get("settled"));
+    int hitCnt = toInt(overview.get("hit"));
+
+    StringBuilder body = new StringBuilder(20480);
+    body.append("<section class=\"hero\"><div class=\"wrap\">");
+    body.append("<div class=\"breadcrumb\"><a href=\"")
+        .append(en ? "/predictions/" : "/zh/predictions/")
+        .append("\">")
+        .append(en ? "All Predictions" : "赛事预测汇总")
+        .append("</a><span>/</span><span>")
+        .append(en ? "Methodology & Audit" : "实盘统计方法")
+        .append("</span></div>");
+    body.append("<span class=\"badge\">")
+        .append(en ? "Open Quantitative Audit Specification" : "公开量化审计与统计口径规范")
+        .append("</span>");
+    body.append("<h1>")
+        .append(en ? "Track Record Audit & Quantitative Methodology" : "天问体育 AI 量化模型与实盘战绩统计方法说明")
+        .append("</h1>");
+    body.append("<p class=\"lead\">").append(esc(desc)).append("</p>");
+    body.append("<div class=\"cta-row\">");
+    body.append("<a class=\"btn btn-primary\" href=\"")
+        .append(en ? "/?lang=en#/pages/stats/index" : "/?lang=zh#/pages/stats/index")
+        .append("\">")
+        .append(en ? "Open Live 30-Day Stats in App ›" : "进入 H5 查看近30日实时战绩榜 ›")
+        .append("</a>");
+    body.append("<a class=\"btn btn-outline\" href=\"")
+        .append(en ? "/predictions/track-record/" : "/zh/predictions/track-record/")
+        .append("\">")
+        .append(en ? "Browse Verified Match Ledger" : "查看公开完场复盘账本")
+        .append("</a></div></div></section>");
+
+    body.append("<section class=\"sec white\"><div class=\"wrap\"><h2>")
+        .append(en ? "Live 30-Day Audit Snapshot (90+ AI Score)" : "当前 30 日高分实盘审计快照（AI ≥ 90）")
+        .append("</h2><div class=\"kpi-grid\">");
+    appendKpi(body, settledCnt > 0 ? formatPercent(overview.get("hit_rate")) : "-", en ? "30D Verified Hit Rate" : "近30日核验命中率");
+    appendKpi(body, settledCnt > 0 ? (hitCnt + " / " + settledCnt) : "-", en ? "Won / Settled Fixtures" : "命中 / 已结算总场次");
+    appendKpi(body, "minute <= 0", en ? "Pre-Match Timestamp Lock" : "赛前入库锁定门禁");
+    appendKpi(body, "1.0 + HK Odds", en ? "Decimal Odds Standardization" : "港盘转欧赔标准公式");
+    body.append("</div></div></section>");
+
+    body.append("<section class=\"sec\"><div class=\"wrap\">");
+    body.append("<div class=\"poisson-card\" style=\"margin-top:0;padding-top:0;border-top:none\"><h2>")
+        .append(en ? "1. Dual-Engine Modeling & Bayesian Calibration" : "一、双量化引擎建模与贝叶斯收缩校准")
+        .append("</h2><p style=\"color:#334155\">")
+        .append(
+            en
+                ? "Jiebao AI evaluates team xG baselines, Poisson goal distributions, rest intervals, and home/away splits. Nami AI tracks multi-bookmaker line velocity and implied probability drift. Small-sample historical buckets are shrunk toward market-implied baselines via (decided * emp_prob + 30 * baseline) / (decided + 30) to prevent overfitting."
+                : "「捷报模型」侧重球队 xG 基本面、泊松分布进球期望、赛程体能与主客场攻防差；「纳米模型」实时追踪多家机构盘赔移动速度与隐含概率偏离。针对样本量较小的评分区间，系统统一采用贝叶斯收缩公式 (decided * emp_prob + 30 * baseline) / (decided + 30) 向市场隐含基准回归，避免小样本虚高。")
+        .append("</p></div>");
+
+    body.append("<div class=\"poisson-card\"><h2>")
+        .append(en ? "2. Pre-Match Lock & Anti-Retroactive Integrity" : "二、赛前锁定与防事后篡改机制")
+        .append("</h2><p style=\"color:#334155\">")
+        .append(
+            en
+                ? "Every public pre-match track record audit strictly filters is_latest = 1, primary recommendation role, and recommend_minute <= 0. Once a fixture kicks off, the locked pick direction, handicap line, and reference odds cannot be edited or deleted, and settlement outcomes (Full Win, Half Win, Push, Half Loss, Full Loss) are written automatically from official final scores."
+                : "公开战绩审计严格限定主推版本（is_latest = 1 且 recommend_minute <= 0）。比赛开球后，赛前锁定的推荐方向、盘口与参考水位均不可事后改写或删除；终场哨响后由结算任务按官方完场比分自动写入全赢、半赢、走水、半输、全输状态并开放复盘。")
+        .append("</p></div>");
+
+    body.append("<div class=\"poisson-card\"><h2>")
+        .append(en ? "3. Handicap Sign & Settlement Definitions" : "三、盘口视角与结算口径说明")
+        .append("</h2><p style=\"color:#334155\">")
+        .append(
+            en
+                ? "All Asian Handicap lines are stored from the Home team perspective (+0.5 means Home +0.5; -0.5 means Home -0.5). 1X2 markets use decimal odds directly, while Asian Handicap and Over/Under Hong Kong odds convert to decimal via 1.0 + odds. Void or postponed matches (status 9) are excluded from win-rate denominators."
+                : "所有亚盘盘口均以主队视角存储（如 -0.5 代表主让半球，+0.5 代表主受让半球）。欧赔直接采用十进制小数赔率，亚盘与大小球香港盘通过 1.0 + odds 换算为标准十进制赔率。推迟或作废赛事（状态码 9）不计入胜率分母。")
+        .append("</p></div>");
+    body.append("</div></section>");
+
+    appendB2bSection(body, en);
+
+    String canonical = origin + selfPath;
+    String altEn = origin + enPath;
+    String altZh = origin + zhPath;
+    String jsonLd =
+        "{\"@context\":\"https://schema.org\",\"@type\":\"TechArticle\","
+            + "\"headline\":\""
+            + jsonEsc(title)
+            + "\",\"description\":\""
+            + jsonEsc(desc)
+            + "\",\"url\":\""
+            + jsonEsc(canonical)
+            + "\",\"author\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\"}}";
+
+    String html =
+        wrapLayout(
+            en, title, desc, canonical, altEn, altZh, jsonLd, body.toString(), null, false);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
+        .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(10)).cachePublic())
+        .body(html);
+  }
+
+  // ---------------------------------------------------------------------------
   // Single Match Detail Rendering
   // ---------------------------------------------------------------------------
 
@@ -469,10 +883,11 @@ public class TianwenSeoController {
       HttpServletRequest req, String lang, String rawId) {
     boolean en = "en".equals(lang);
     String origin = resolveOrigin(req);
-    String id = rawId == null ? "" : rawId.trim();
-    if (req != null && req.getRequestURI() != null && req.getRequestURI().endsWith("/") && !id.isEmpty()) {
+    String rawSeg = rawId == null ? "" : rawId.trim();
+    String id = TianwenSportsDict.extractRecIdFromSlug(rawSeg);
+    if (req != null && req.getRequestURI() != null && req.getRequestURI().endsWith("/") && !rawSeg.isEmpty()) {
       return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
-          .header("Location", origin + (en ? "/match/" : "/zh/match/") + urlSeg(id))
+          .header("Location", origin + (en ? "/match/" : "/zh/match/") + urlSeg(rawSeg))
           .build();
     }
 
@@ -508,15 +923,30 @@ public class TianwenSeoController {
                   + "\">"
                   + (en ? "Back to All Predictions" : "返回赛事预测汇总")
                   + "</a></div></div></div></section>",
-              (en ? "/?lang=en" : "/?lang=zh") + "#/pages/recommend/index");
+              (en ? "/?lang=en" : "/?lang=zh") + "#/pages/recommend/index",
+              true);
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
           .body(notFoundHtml);
     }
 
-    String home = def(item.get("home_team"), "-");
-    String away = def(item.get("guest_team"), "-");
-    String league = def(item.get("league_name"), en ? "Featured Match" : "焦点赛事");
+    TianwenSportsDict.enrichBilingualFields(item);
+    boolean indexable = TianwenSportsDict.isIndexableFixture(item);
+    String canonicalSlug = def(item.get("seo_slug"), urlSeg(id));
+    if (!rawSeg.equals(canonicalSlug) && !canonicalSlug.isEmpty()) {
+      String qs = req != null && req.getQueryString() != null && !req.getQueryString().isBlank()
+          ? "?" + req.getQueryString()
+          : "";
+      return ResponseEntity.status(HttpStatus.MOVED_PERMANENTLY)
+          .header("Location", origin + (en ? "/match/" : "/zh/match/") + urlSeg(canonicalSlug) + qs)
+          .build();
+    }
+
+    String home = en ? def(item.get("home_team_en"), def(item.get("home_team"), "Home")) : def(item.get("home_team"), "-");
+    String away = en ? def(item.get("guest_team_en"), def(item.get("guest_team"), "Away")) : def(item.get("guest_team"), "-");
+    String league = en
+        ? def(item.get("league_name_en"), "Featured Match")
+        : def(item.get("league_name"), "焦点赛事");
     String matchTime = def(item.get("match_time"), "-");
     String rate = formatDecimal(item.get("rate"), 1);
     String modelCode = str(item.get("model")).toLowerCase();
@@ -527,11 +957,11 @@ public class TianwenSeoController {
     boolean locked = Boolean.TRUE.equals(item.get("locked"));
     String actualScore = def(item.get("actualScore"), def(item.get("actual_score"), ""));
     String resultText = translateStatus(str(item.get("result_status")), en);
-    String marketLabel = translateMarket(str(item.get("market")), en);
+    String marketLabel = TianwenSportsDict.translateMarket(str(item.get("market")), en);
 
-    String encId = urlSeg(id);
-    String enPath = "/match/" + encId;
-    String zhPath = "/zh/match/" + encId;
+    String encSlug = urlSeg(canonicalSlug);
+    String enPath = "/match/" + encSlug;
+    String zhPath = "/zh/match/" + encSlug;
     String canonical = origin + (en ? enPath : zhPath);
     String altEn = origin + enPath;
     String altZh = origin + zhPath;
@@ -573,7 +1003,7 @@ public class TianwenSeoController {
                 + " 分，查看泊松比分推演、盘口演进与完场实盘核验。");
 
     String appDeepLink =
-        (en ? "/?lang=en" : "/?lang=zh") + "#/pages/detail/index?id=" + encId;
+        (en ? "/?lang=en" : "/?lang=zh") + "#/pages/detail/index?id=" + urlSeg(id);
 
     StringBuilder body = new StringBuilder(16384);
     body.append("<section class=\"hero\"><div class=\"wrap\">");
@@ -669,8 +1099,10 @@ public class TianwenSeoController {
           .append("</a>");
       body.append("</div></div>");
     } else {
-      String direction = def(item.get("direction"), def(item.get("recommend"), "-"));
-      String handicap = str(item.get("handicap")).trim();
+      String direction = TianwenSportsDict.translateDirection(
+          def(item.get("direction"), def(item.get("recommend"), "")),
+          str(item.get("handicap")).trim(),
+          en);
       String odds = formatDecimal(item.get("odds"), 2);
       body.append("<div class=\"signal-grid\">");
       appendSignalItem(body, en ? "Model Engine" : "分析模型", modelName);
@@ -678,7 +1110,7 @@ public class TianwenSeoController {
       appendSignalItem(
           body,
           en ? "AI Pick Direction" : "AI 推荐方向",
-          direction + (handicap.isEmpty() ? "" : " (" + handicap + ")"));
+          direction);
       appendSignalItem(body, en ? "Reference Odds" : "参考水位", "-".equals(odds) ? "-" : "@" + odds);
       appendSignalItem(body, en ? "AI Confidence" : "AI 置信度指数", rate + " / 100");
       appendSignalItem(body, en ? "Settlement Status" : "实盘结算状态", resultText);
@@ -694,27 +1126,27 @@ public class TianwenSeoController {
       boolean aiLocked = Boolean.TRUE.equals(aiAnalysis.get("locked"));
       String teaser =
           en
-              ? def(aiAnalysis.get("teaserEn"), str(aiAnalysis.get("teaserZh")))
+              ? safeEnText(aiAnalysis.get("teaserEn"))
               : def(aiAnalysis.get("teaserZh"), str(aiAnalysis.get("teaserEn")));
       String headline =
           en
-              ? def(aiAnalysis.get("headlineEn"), str(aiAnalysis.get("headlineZh")))
+              ? safeEnText(aiAnalysis.get("headlineEn"))
               : def(aiAnalysis.get("headlineZh"), str(aiAnalysis.get("headlineEn")));
       String summary =
           en
-              ? def(aiAnalysis.get("summaryEn"), str(aiAnalysis.get("summaryZh")))
+              ? safeEnText(aiAnalysis.get("summaryEn"))
               : def(aiAnalysis.get("summaryZh"), str(aiAnalysis.get("summaryEn")));
       String dualModel =
           en
-              ? def(aiAnalysis.get("dualModelEn"), str(aiAnalysis.get("dualModelZh")))
+              ? safeEnText(aiAnalysis.get("dualModelEn"))
               : def(aiAnalysis.get("dualModelZh"), str(aiAnalysis.get("dualModelEn")));
       String lineFlow =
           en
-              ? def(aiAnalysis.get("lineFlowEn"), str(aiAnalysis.get("lineFlowZh")))
+              ? safeEnText(aiAnalysis.get("lineFlowEn"))
               : def(aiAnalysis.get("lineFlowZh"), str(aiAnalysis.get("lineFlowEn")));
       String review =
           en
-              ? def(aiAnalysis.get("postMatchReviewEn"), str(aiAnalysis.get("postMatchReviewZh")))
+              ? safeEnText(aiAnalysis.get("postMatchReviewEn"))
               : def(aiAnalysis.get("postMatchReviewZh"), str(aiAnalysis.get("postMatchReviewEn")));
 
       if (!aiLocked && (!headline.isEmpty() || !summary.isEmpty() || !review.isEmpty())) {
@@ -803,7 +1235,7 @@ public class TianwenSeoController {
         body.append("<tr><td>")
             .append(esc(def(h.get("create_time"), "-")))
             .append("</td><td>")
-            .append(esc(def(h.get("stage"), en ? "Pre-Match" : "赛前")))
+            .append(esc(TianwenSportsDict.translateMarket(def(h.get("stage"), "赛前"), en)))
             .append("</td><td>")
             .append(esc(str(h.get("model")).toLowerCase().contains("nami") ? "Nami AI" : "Jiebao AI"))
             .append("</td><td>")
@@ -843,7 +1275,8 @@ public class TianwenSeoController {
             altZh,
             jsonLd,
             body.toString(),
-            buildHumanAppUrl(en, null, id));
+            buildHumanAppUrl(en, null, id),
+            !indexable);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(3)).cachePublic())
@@ -902,10 +1335,46 @@ public class TianwenSeoController {
     if (row == null || target.size() >= maxRows) return;
     String id = str(row.get("id")).trim();
     if (id.isEmpty() || !seen.add(id)) return;
+    if (!TianwenSportsDict.isIndexableFixture(row)) return;
     boolean basket = isBasketball(row);
     if ("football".equals(sport) && basket) return;
     if ("basketball".equals(sport) && !basket) return;
+    TianwenSportsDict.enrichBilingualFields(row);
     target.add(row);
+  }
+
+  /** 按核心联赛专页规格扩大分页窗口拉取对应联赛的待开赛与历史复盘赛事。 */
+  @SuppressWarnings("unchecked")
+  private List<Map<String, Object>> collectLeagueMatches(LeagueHubSpec hub, int maxRows) {
+    List<Map<String, Object>> matched = new ArrayList<>();
+    Set<String> seen = new LinkedHashSet<>();
+    for (String model : List.of("jiebao", "nami")) {
+      for (int page = 1; page <= 4 && matched.size() < maxRows; page++) {
+        try {
+          Map<String, String> q = new LinkedHashMap<>();
+          q.put("model", model);
+          q.put("min_rate", "80");
+          q.put("sport", hub.sport());
+          q.put("page", String.valueOf(page));
+          q.put("page_size", "50");
+          Map<String, Object> res = recommendationService.list(q, null);
+          if (res == null || !(res.get("items") instanceof List)) break;
+          List<Map<String, Object>> items = (List<Map<String, Object>>) res.get("items");
+          if (items.isEmpty()) break;
+          for (Map<String, Object> r : items) {
+            if (r == null || matched.size() >= maxRows) break;
+            String id = str(r.get("id")).trim();
+            if (id.isEmpty() || !seen.add(id)) continue;
+            if (!TianwenSportsDict.matchesLeagueHub(str(r.get("league_name")), hub)) continue;
+            TianwenSportsDict.enrichBilingualFields(r);
+            matched.add(r);
+          }
+        } catch (Exception ignored) {
+          break;
+        }
+      }
+    }
+    return matched;
   }
 
   private boolean isBasketball(Map<String, Object> row) {
@@ -943,10 +1412,13 @@ public class TianwenSeoController {
     sb.append("</tr></thead><tbody>");
 
     for (Map<String, Object> r : rows) {
+      TianwenSportsDict.enrichBilingualFields(r);
       String id = str(r.get("id")).trim();
-      String detailHref = (en ? "/match/" : "/zh/match/") + urlSeg(id);
-      String home = def(r.get("home_team"), "-");
-      String away = def(r.get("guest_team"), "-");
+      String slug = def(r.get("seo_slug"), urlSeg(id));
+      String detailHref = (en ? "/match/" : "/zh/match/") + urlSeg(slug);
+      String home = en ? def(r.get("home_team_en"), def(r.get("home_team"), "Home")) : def(r.get("home_team"), "-");
+      String away = en ? def(r.get("guest_team_en"), def(r.get("guest_team"), "Away")) : def(r.get("guest_team"), "-");
+      String leagueTxt = en ? def(r.get("league_name_en"), "League") : def(r.get("league_name"), "-");
       String score = def(r.get("actualScore"), def(r.get("actual_score"), ""));
       boolean locked = Boolean.TRUE.equals(r.get("locked"));
       String st = str(r.get("result_status"));
@@ -956,7 +1428,7 @@ public class TianwenSeoController {
       sb.append("<tr>");
       sb.append("<td class=\"mono\">").append(esc(shortTime(str(r.get("match_time"))))).append("</td>");
       sb.append("<td><span class=\"pill-soft\">")
-          .append(esc(def(r.get("league_name"), "-")))
+          .append(esc(leagueTxt))
           .append("</span></td>");
       sb.append("<td><a class=\"fixture-link\" href=\"")
           .append(esc(detailHref))
@@ -975,12 +1447,13 @@ public class TianwenSeoController {
             .append(en ? "Pre-Match Protected" : "赛前方向保护中")
             .append("</span></td>");
       } else {
-        String dir = def(r.get("direction"), def(r.get("recommend"), ""));
+        String rawDir = def(r.get("direction"), def(r.get("recommend"), ""));
+        String dir = TianwenSportsDict.translateDirection(rawDir, "", en);
         sb.append("<td><span class=\"")
             .append(isWin ? "win-tag" : "settled-tag")
             .append("\">")
             .append(esc(statusTxt))
-            .append(dir.isEmpty() ? "" : " · " + esc(dir))
+            .append(dir.isEmpty() || "-".equals(dir) ? "" : " · " + esc(dir))
             .append("</span></td>");
       }
       sb.append("<td><a class=\"link-btn\" href=\"")
@@ -1068,6 +1541,21 @@ public class TianwenSeoController {
       String jsonLd,
       String mainHtml,
       String humanAppTarget) {
+    return wrapLayout(
+        en, title, desc, canonical, altEn, altZh, jsonLd, mainHtml, humanAppTarget, false);
+  }
+
+  private String wrapLayout(
+      boolean en,
+      String title,
+      String desc,
+      String canonical,
+      String altEn,
+      String altZh,
+      String jsonLd,
+      String mainHtml,
+      String humanAppTarget,
+      boolean noindex) {
     String htmlLang = en ? "en" : "zh-CN";
     StringBuilder sb = new StringBuilder(32768);
     sb.append("<!DOCTYPE html>\n<html lang=\"").append(htmlLang).append("\">\n<head>\n");
@@ -1075,6 +1563,9 @@ public class TianwenSeoController {
     sb.append("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n");
     sb.append("  <title>").append(esc(title)).append("</title>\n");
     sb.append("  <meta name=\"description\" content=\"").append(esc(desc)).append("\">\n");
+    if (noindex) {
+      sb.append("  <meta name=\"robots\" content=\"noindex, follow\">\n");
+    }
     sb.append("  <link rel=\"canonical\" href=\"").append(esc(canonical)).append("\">\n");
     sb.append("  <link rel=\"alternate\" hreflang=\"en\" href=\"").append(esc(altEn)).append("\">\n");
     sb.append("  <link rel=\"alternate\" hreflang=\"zh-CN\" href=\"").append(esc(altZh)).append("\">\n");
@@ -1106,6 +1597,8 @@ public class TianwenSeoController {
     sb.append("      <a class=\"suite-tag\" href=\"").append(PARENT_BRAND_URL).append(en ? "/" : "/zh/").append("\">by KitSpry</a>");
     sb.append("    </div>");
     sb.append("    <nav class=\"nav-links\">");
+    sb.append("      <a class=\"pill-link\" href=\"").append(en ? "/predictions/methodology/" : "/zh/predictions/methodology/").append("\">")
+        .append(en ? "Methodology" : "统计方法").append("</a>");
     sb.append("      <a class=\"pill-link\" href=\"").append(en ? "/?lang=en" : "/?lang=zh").append("\">")
         .append(en ? "Interactive App" : "进入 H5 应用").append("</a>");
     sb.append("      <a class=\"pill-link\" href=\"").append(PARENT_BRAND_URL).append(en ? "/" : "/zh/").append("\">")
@@ -1142,7 +1635,11 @@ public class TianwenSeoController {
     sb.append("    <div class=\"footer-row\">");
     sb.append("      <span>© ").append(LocalDate.now(SHANGHAI_ZONE).getYear()).append(" Tianwen Sports · Part of <a href=\"")
         .append(PARENT_BRAND_URL).append("\" style=\"color:#2563eb;font-weight:600\">KitSpry Cloud</a></span>");
-    sb.append("      <span><a href=\"/sitemap.xml\">Sitemap</a> · <a href=\"").append(PARENT_BRAND_URL).append("/#contact\">Contact & B2B</a></span>");
+    sb.append("      <span><a href=\"/sitemap.xml\">Sitemap</a> · <a href=\"")
+        .append(en ? "/predictions/methodology/" : "/zh/predictions/methodology/")
+        .append("\">")
+        .append(en ? "Methodology" : "统计方法")
+        .append("</a> · <a href=\"").append(PARENT_BRAND_URL).append("/#contact\">Contact & B2B</a></span>");
     sb.append("    </div>");
     sb.append("  </div></footer>\n");
     sb.append("  <script>\n")
@@ -1368,6 +1865,12 @@ public class TianwenSeoController {
 
   private static String urlSeg(String s) {
     return java.net.URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+  }
+
+  private static String safeEnText(Object o) {
+    String s = str(o).trim();
+    if (s.isEmpty() || TianwenSportsDict.containsCjk(s)) return "";
+    return s;
   }
 
   private static String str(Object o) {

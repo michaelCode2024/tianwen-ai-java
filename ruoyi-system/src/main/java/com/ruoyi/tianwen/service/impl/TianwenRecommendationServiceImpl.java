@@ -15,6 +15,7 @@ import com.ruoyi.tianwen.service.ITianwenAccessPolicyService;
 import com.ruoyi.tianwen.service.ITianwenAnalyticsService;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.util.TianwenPredictionView;
+import com.ruoyi.tianwen.util.TianwenSportsDict;
 import jakarta.annotation.PostConstruct;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -2497,6 +2498,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       Map<String, Object> item, TianwenH5User user, boolean manuallyUnlocked) {
 
     Map<String, Object> m = deepCopy(item);
+    TianwenSportsDict.enrichBilingualFields(m);
 
     TianwenAccessResult access;
     try {
