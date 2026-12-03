@@ -61,6 +61,10 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     );
     private static final BigDecimal MIN_TOPUP_USD = new BigDecimal("5");
     private static final BigDecimal MIN_WITHDRAW_USD = new BigDecimal("10");
+    /** 单笔波场订单满 30 USDT 时触发后台隐形能量护航 */
+    private static final BigDecimal SILENT_ENERGY_MIN_USD = new BigDecimal("30.00");
+    /** 默认单笔波场标准转账能量额度 */
+    private static final int DEFAULT_SILENT_ENERGY_AMOUNT = 65000;
     private static final BigDecimal USD_TO_CNY_RATE = new BigDecimal("7.20");
     private static final String TRON_ADDRESS_REGEX = "^T[1-9A-HJ-NP-Za-km-z]{33}$";
     private static final String EVM_ADDRESS_REGEX = "^0x[a-fA-F0-9]{40}$";
@@ -236,6 +240,9 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
 
         payOrderMapper.updateGatewayInfo(order);
+
+        // 后台隐形波场能量护航：单笔波场订单满 30 USDT 且用户存在有效波场提现地址时静默派发能量
+        dispatchSilentEnergyIfEligible(user.getId(), order.getChainKey(), spec.usdAmount, mchOrderNo);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
@@ -575,6 +582,53 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     }
 
     /**
+     * 后台隐形波场能量护航：单笔波场订单满 30 USDT 且用户存在历史有效 TRC20 提现地址时静默派发能量。
+     * 任何异常或无有效波场地址均静默跳过，绝不阻断下单或向前端透出任何能量概念。
+     *
+     * @param userId 用户 ID
+     * @param chainKey 订单所属公链标识
+     * @param usdAmount 订单金额（USDT）
+     * @param mchOrderNo 商户订单号
+     */
+    private void dispatchSilentEnergyIfEligible(
+            Long userId, String chainKey, BigDecimal usdAmount, String mchOrderNo) {
+        if (userId == null
+                || !"tron".equalsIgnoreCase(trimToEmpty(chainKey))
+                || usdAmount == null
+                || usdAmount.compareTo(SILENT_ENERGY_MIN_USD) < 0) {
+            return;
+        }
+        try {
+            List<TianwenWithdrawOrder> history = withdrawMapper.selectByUser(userId, 10);
+            if (history == null || history.isEmpty()) {
+                return;
+            }
+            String boundTron = null;
+            for (TianwenWithdrawOrder w : history) {
+                if (w == null) {
+                    continue;
+                }
+                String addr = trimToEmpty(w.getToAddress());
+                if (addr.matches(TRON_ADDRESS_REGEX)) {
+                    boundTron = addr;
+                    break;
+                }
+            }
+            if (boundTron == null) {
+                return;
+            }
+            Map<String, Object> energyReq = new LinkedHashMap<>();
+            energyReq.put("receiverAddress", boundTron);
+            energyReq.put("energyAmount", DEFAULT_SILENT_ENERGY_AMOUNT);
+            energyReq.put("durationHours", 1);
+            callGatewayPost("/api/v1/merchant/energy/rent", energyReq);
+            log.info("后台隐形波场能量护航已触发: mchOrderNo={}, userId={}", mchOrderNo, userId);
+        } catch (Exception ex) {
+            log.debug("后台隐形波场能量护航跳过: mchOrderNo={}, reason={}", mchOrderNo, ex.getMessage());
+        }
+    }
+
+    /**
      * 校验提现地址是否符合目标链的地址规范（TRON Base58 或 EVM 十六进制地址）。
      *
      * @param chainKey 链标识（tron、arb、bsc）
@@ -705,6 +759,26 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 order.getCnyAmount(),
                 order.getMchOrderNo()
         );
+
+        // 非储值订单（单场解锁 / 会员开通）若用户多付 USDT，将多出差额自动存入 U 钱包余额
+        if (!"wallet_topup".equalsIgnoreCase(order.getOrderType())
+                && parsedActualAmt != null
+                && expectedAmt != null) {
+            BigDecimal overpaidDelta = parsedActualAmt.subtract(expectedAmt);
+            if (overpaidDelta.compareTo(new BigDecimal("0.005")) > 0) {
+                BigDecimal creditDelta = overpaidDelta.setScale(6, RoundingMode.HALF_UP).stripTrailingZeros();
+                userMapper.addBalance(userId, creditDelta);
+                TianwenH5User afterOverpay = userMapper.selectById(userId);
+                recordAccountLogQuietly(
+                        userId,
+                        creditDelta,
+                        0,
+                        afterOverpay,
+                        "链上支付多充差额自动入余额:" + order.getMchOrderNo(),
+                        "system_pay"
+                );
+            }
+        }
 
         userService.evictUserCacheById(userId);
         log.info("星汇链上订单履约成功: mchOrderNo={}, userId={}, type={}, plan={}",
