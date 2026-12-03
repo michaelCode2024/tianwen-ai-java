@@ -444,7 +444,16 @@ public class TianwenSeoController {
             + "/\"}}";
 
     String html =
-        wrapLayout(en, title, desc, canonical, altEn, altZh, jsonLd, body.toString());
+        wrapLayout(
+            en,
+            title,
+            desc,
+            canonical,
+            altEn,
+            altZh,
+            jsonLd,
+            body.toString(),
+            buildHumanAppUrl(en, category, null));
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(2)).cachePublic())
@@ -498,7 +507,8 @@ public class TianwenSeoController {
                   + (en ? "/predictions/" : "/zh/predictions/")
                   + "\">"
                   + (en ? "Back to All Predictions" : "返回赛事预测汇总")
-                  + "</a></div></div></div></section>");
+                  + "</a></div></div></div></section>",
+              (en ? "/?lang=en" : "/?lang=zh") + "#/pages/recommend/index");
       return ResponseEntity.status(HttpStatus.NOT_FOUND)
           .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
           .body(notFoundHtml);
@@ -823,7 +833,17 @@ public class TianwenSeoController {
     String jsonLd =
         buildMatchJsonLd(item, home, away, league, matchTime, desc, canonical, origin, en);
 
-    String html = wrapLayout(en, title, desc, canonical, altEn, altZh, jsonLd, body.toString());
+    String html =
+        wrapLayout(
+            en,
+            title,
+            desc,
+            canonical,
+            altEn,
+            altZh,
+            jsonLd,
+            body.toString(),
+            buildHumanAppUrl(en, null, id));
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(3)).cachePublic())
@@ -1001,6 +1021,31 @@ public class TianwenSeoController {
     sb.append("</div></div></div></section>");
   }
 
+  /**
+   * 根据当前 SEO 页面语种、栏目分类或赛事编号，生成真人访客直达新版红金 H5 的站内相对路径。
+   *
+   * @param en 是否为英文页面
+   * @param category 聚合栏目分类（football、basketball、record 或 all）
+   * @param matchId 单场赛事编号；非空时优先跳转至该场次详情页
+   * @return 以 {@code /} 开头的站内相对目标地址
+   */
+  private String buildHumanAppUrl(boolean en, String category, String matchId) {
+    String langPrefix = en ? "/?lang=en" : "/?lang=zh";
+    if (matchId != null && !matchId.trim().isEmpty()) {
+      return langPrefix + "#/pages/detail/index?id=" + urlSeg(matchId.trim());
+    }
+    if ("football".equals(category)) {
+      return langPrefix + "&sport=football#/pages/recommend/index";
+    }
+    if ("basketball".equals(category)) {
+      return langPrefix + "&sport=basketball#/pages/recommend/index";
+    }
+    if ("record".equals(category)) {
+      return langPrefix + "#/pages/stats/index";
+    }
+    return langPrefix + "#/pages/home/index";
+  }
+
   private String wrapLayout(
       boolean en,
       String title,
@@ -1010,6 +1055,19 @@ public class TianwenSeoController {
       String altZh,
       String jsonLd,
       String mainHtml) {
+    return wrapLayout(en, title, desc, canonical, altEn, altZh, jsonLd, mainHtml, null);
+  }
+
+  private String wrapLayout(
+      boolean en,
+      String title,
+      String desc,
+      String canonical,
+      String altEn,
+      String altZh,
+      String jsonLd,
+      String mainHtml,
+      String humanAppTarget) {
     String htmlLang = en ? "en" : "zh-CN";
     StringBuilder sb = new StringBuilder(32768);
     sb.append("<!DOCTYPE html>\n<html lang=\"").append(htmlLang).append("\">\n<head>\n");
@@ -1032,6 +1090,12 @@ public class TianwenSeoController {
     if (jsonLd != null && !jsonLd.isEmpty()) {
       sb.append("  <script type=\"application/ld+json\">").append(jsonLd).append("</script>\n");
     }
+    if (humanAppTarget != null && humanAppTarget.startsWith("/")) {
+      String safeTarget = jsSingleQuoteEsc(humanAppTarget);
+      sb.append("  <script>(function(){try{var q=window.location.search||'';if(/[?&](seo|noredirect)=1\\b/i.test(q))return;var ua=navigator.userAgent||'';var isBot=/bot|crawl|spider|slurp|bingpreview|mediapartners|adsbot|apis-google|googleother|google-extended|google-inspectiontool|storebot-google|gptbot|chatgpt|oai-searchbot|perplexity|claudebot|anthropic|applebot|duckduckbot|yandex|baiduspider|bytespider|facebookexternalhit|facebot|twitterbot|telegrambot|discordbot|linkedinbot|whatsapp|slackbot|pinterest|embedly|quora|headlesschrome|lighthouse/i.test(ua);if(!isBot){window.location.replace('")
+          .append(safeTarget)
+          .append("');}}catch(e){}})();</script>\n");
+    }
     sb.append("  <style>").append(SEO_CSS).append("</style>\n");
     sb.append("</head>\n<body>\n");
     sb.append("  <header class=\"topbar\"><div class=\"wrap nav\">");
@@ -1046,8 +1110,25 @@ public class TianwenSeoController {
         .append(en ? "Interactive App" : "进入 H5 应用").append("</a>");
     sb.append("      <a class=\"pill-link\" href=\"").append(PARENT_BRAND_URL).append(en ? "/" : "/zh/").append("\">")
         .append(en ? "KitSpry Suite" : "企业产品官网").append("</a>");
-    sb.append("      <a class=\"pill-link").append(en ? " active" : "").append("\" href=\"").append(esc(altEn)).append("\">EN</a>");
-    sb.append("      <a class=\"pill-link").append(!en ? " active" : "").append("\" href=\"").append(esc(altZh)).append("\">中文</a>");
+    sb.append("      <details class=\"ks-lang-dd\" data-lang-dd>");
+    sb.append("<summary class=\"ks-lang-trigger\" aria-label=\"").append(en ? "Switch language" : "切换界面语言").append("\">");
+    sb.append("<svg class=\"ks-lang-globe\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"M2.5 12h19\"/><path d=\"M12 2.5a14.5 14.5 0 0 1 0 19 14.5 14.5 0 0 1 0-19Z\"/></svg>");
+    sb.append("<span>").append(en ? "English" : "中文 (简体)").append("</span>");
+    sb.append("<svg class=\"ks-lang-chev\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5.5 7.5 10 12l4.5-4.5\"/></svg>");
+    sb.append("</summary>");
+    sb.append("<div class=\"ks-lang-menu\" role=\"menu\">");
+    sb.append("<a class=\"ks-lang-item").append(!en ? " is-active" : "").append("\" role=\"menuitemradio\" aria-checked=\"").append(!en ? "true" : "false").append("\" href=\"").append(esc(altZh)).append("\">");
+    sb.append("<span class=\"ks-lang-left\"><span>简体中文</span><span class=\"ks-lang-code\">ZH</span></span>");
+    if (!en) {
+      sb.append("<svg class=\"ks-lang-check\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 10.5 8.2 14.2 15.5 6.8\"/></svg>");
+    }
+    sb.append("</a>");
+    sb.append("<a class=\"ks-lang-item").append(en ? " is-active" : "").append("\" role=\"menuitemradio\" aria-checked=\"").append(en ? "true" : "false").append("\" href=\"").append(esc(altEn)).append("\">");
+    sb.append("<span class=\"ks-lang-left\"><span>English</span><span class=\"ks-lang-code\">EN</span></span>");
+    if (en) {
+      sb.append("<svg class=\"ks-lang-check\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 10.5 8.2 14.2 15.5 6.8\"/></svg>");
+    }
+    sb.append("</a></div></details>");
     sb.append("    </nav>");
     sb.append("  </div></header>\n");
     sb.append("  <main>").append(mainHtml).append("</main>\n");
@@ -1076,6 +1157,12 @@ public class TianwenSeoController {
         .append("    window.openKitSpryChat = function() {\n")
         .append("      if (window.TongYu && window.TongYu.widget) { window.TongYu.widget.open(); }\n")
         .append("    };\n")
+        .append("    document.addEventListener('click', function(ev) {\n")
+        .append("      document.querySelectorAll('details[data-lang-dd][open]').forEach(function(dd) { if (!dd.contains(ev.target)) dd.removeAttribute('open'); });\n")
+        .append("    });\n")
+        .append("    document.addEventListener('keydown', function(ev) {\n")
+        .append("      if (ev.key === 'Escape') { document.querySelectorAll('details[data-lang-dd][open]').forEach(function(dd) { dd.removeAttribute('open'); }); }\n")
+        .append("    });\n")
         .append("  </script>\n")
         .append("  <script src=\"").append(CHAT_ENDPOINT).append("/widget.js\" async></script>\n");
     sb.append("</body>\n</html>");
@@ -1094,6 +1181,20 @@ public class TianwenSeoController {
           + ".nav-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}"
           + ".pill-link{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2)}"
           + ".pill-link.active,.pill-link:hover{border-color:var(--blue);color:var(--blue);background:#eff6ff}"
+          + ".ks-lang-dd{position:relative;display:inline-block}"
+          + ".ks-lang-trigger{list-style:none;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 11px 0 9px;border-radius:999px;background:#fff;border:1px solid #e2e7ff;color:#131b2e;font-size:13px;font-weight:600;cursor:pointer;user-select:none;box-shadow:0 2px 8px rgba(19,27,46,.05);transition:border-color .18s,box-shadow .18s,background .18s;white-space:nowrap}"
+          + ".ks-lang-trigger::-webkit-details-marker{display:none}"
+          + ".ks-lang-trigger:hover{border-color:#93b4fd;background:#faf8ff;box-shadow:0 4px 12px rgba(37,99,235,.10)}"
+          + ".ks-lang-dd[open] .ks-lang-trigger{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}"
+          + ".ks-lang-globe{width:15px;height:15px;color:#2563eb;flex-shrink:0}"
+          + ".ks-lang-chev{width:13px;height:13px;color:#64748b;transition:transform .2s;flex-shrink:0}"
+          + ".ks-lang-dd[open] .ks-lang-chev{transform:rotate(180deg);color:#2563eb}"
+          + ".ks-lang-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:80;min-width:190px;padding:6px;border-radius:14px;background:#fff;border:1px solid #e2e7ff;box-shadow:0 14px 36px rgba(19,27,46,.12),0 2px 6px rgba(19,27,46,.04);display:flex;flex-direction:column;gap:2px}"
+          + ".ks-lang-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;border-radius:10px;color:#131b2e;font-size:13.5px;font-weight:500;transition:background .15s,color .15s}"
+          + ".ks-lang-item:hover{background:#f4f6ff}.ks-lang-item.is-active{background:#eef2ff;color:#1d4ed8;font-weight:700}"
+          + ".ks-lang-left{display:inline-flex;align-items:center;gap:8px}"
+          + ".ks-lang-code{font-size:11px;font-weight:600;letter-spacing:.04em;color:#94a3b8}.ks-lang-item.is-active .ks-lang-code{color:#3b82f6}"
+          + ".ks-lang-check{width:15px;height:15px;color:#2563eb;flex-shrink:0}"
           + ".hero{padding:48px 0 36px;background:radial-gradient(640px 280px at 85% 10%,rgba(37,99,235,.09),transparent 70%),linear-gradient(180deg,#ffffff,#f5f8fc)}"
           + ".breadcrumb{display:flex;gap:8px;font-size:13px;color:var(--muted);margin-bottom:14px}.breadcrumb a{color:var(--blue);font-weight:600}"
           + ".badge{display:inline-block;padding:5px 13px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:700}"
@@ -1396,5 +1497,20 @@ public class TianwenSeoController {
   private static String jsonEsc(String s) {
     if (s == null) return "";
     return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", "");
+  }
+
+  /**
+   * 对嵌入单引号 JavaScript 字符串字面量的站内路径进行安全转义。
+   *
+   * @param s 原始路径字符串
+   * @return 转义反斜杠、单引号及换行符后的安全字符串
+   */
+  private static String jsSingleQuoteEsc(String s) {
+    if (s == null) return "";
+    return s.replace("\\", "\\\\")
+        .replace("'", "\\'")
+        .replace("<", "\\x3c")
+        .replace("\n", "")
+        .replace("\r", "");
   }
 }
