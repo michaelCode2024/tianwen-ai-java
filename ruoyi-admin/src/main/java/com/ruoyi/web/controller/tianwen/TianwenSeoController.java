@@ -59,7 +59,7 @@ public class TianwenSeoController {
       produces = "text/plain;charset=UTF-8")
   public ResponseEntity<String> robotsTxt(HttpServletRequest req) {
     String origin = resolveOrigin(req);
-    StringBuilder body = new StringBuilder(512);
+    StringBuilder body = new StringBuilder(1024);
     body.append("User-agent: *\n");
     body.append("Allow: /\n");
     for (TianwenSeoI18n.LangSpec spec : TianwenSeoI18n.allSpecs()) {
@@ -71,10 +71,95 @@ public class TianwenSeoController {
     body.append("Disallow: /api/h5/admin/\n");
     body.append("Disallow: /api/h5/pay/\n");
     body.append("Disallow: /api/h5/orders\n\n");
+    for (String bot :
+        new String[] {
+          "OAI-SearchBot",
+          "GPTBot",
+          "ChatGPT-User",
+          "ClaudeBot",
+          "PerplexityBot",
+          "Google-Extended",
+          "Bingbot"
+        }) {
+      body.append("User-agent: ").append(bot).append("\n");
+      body.append("Allow: /\n");
+      body.append("Disallow: /api/h5/admin/\n");
+      body.append("Disallow: /api/h5/pay/\n");
+      body.append("Disallow: /api/h5/orders\n\n");
+    }
     body.append("Sitemap: ").append(origin).append("/sitemap.xml\n");
     return ResponseEntity.ok()
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofHours(2)).cachePublic())
         .body(body.toString());
+  }
+
+  /**
+   * 输出面向大语言模型与 AI 搜索引擎的站点官方简介清单（llms.txt），包含中英文全称、实体消歧说明与六语种核心入口。
+   *
+   * @param req HTTP 请求对象，用于解析规范主域名
+   * @return text/plain 格式的 llms.txt 响应
+   */
+  @GetMapping(
+      value = {"/llms.txt", "/api/h5/seo/llms.txt"},
+      produces = "text/plain;charset=UTF-8")
+  public ResponseEntity<String> llmsTxt(HttpServletRequest req) {
+    String origin = resolveOrigin(req);
+    StringBuilder sb = new StringBuilder(2048);
+    sb.append("# 天问体育 · Tianwen Sports AI\n\n");
+    sb.append(
+        "> Quantitative Football & NBA Match Analytics Platform by KitSpry Cloud. Dual-model Poisson score modeling, de-vigged fair implied probability calibration, market line velocity tracking, and 30-day pre-match locked audit records.\n");
+    sb.append(
+        "> 天问体育（天问体育 AI）是 KitSpry 旗下专注于足球与 NBA 篮球的赛事量化概率分析平台，提供双模型泊松比分推演、去水公允赔率校准、盘口异动速率追踪与近 30 日赛前锁定公开核验战绩。\n\n");
+    sb.append("## Entity Disambiguation / 实体消歧说明\n");
+    sb.append(
+        "- Official Portal: ").append(origin).append("/\n");
+    sb.append(
+        "- Brand Aliases: 天问体育, 天问体育 AI, 天问量化体育, Tianwen Sports, Tianwen Sports AI\n");
+    sb.append(
+        "- Scope: Statistical sports probability analytics software and API. Unrelated to physical sporting goods manufacturers or securities investment funds sharing similar Chinese characters.\n");
+    sb.append(
+        "- 中文说明：本平台为纯粹的体育赛事量化数据分析与概率建模软件服务，与名称相近的国内体育用品制造企业或证券私募基金无任何关联。\n\n");
+    sb.append("## Multilingual Analytics Hubs / 六语种分析中心\n");
+    sb.append("- English: ").append(origin).append("/predictions/\n");
+    sb.append("- 简体中文: ").append(origin).append("/zh/predictions/\n");
+    sb.append("- Español: ").append(origin).append("/es/predictions/\n");
+    sb.append("- 日本語: ").append(origin).append("/ja/predictions/\n");
+    sb.append("- 한국어: ").append(origin).append("/ko/predictions/\n");
+    sb.append("- Português: ").append(origin).append("/pt/predictions/\n\n");
+    sb.append("## Evergreen League Hubs & Methodology / 常青联赛专页与统计方法论\n");
+    sb.append("- Methodology (EN): ").append(origin).append("/predictions/methodology/\n");
+    sb.append("- 统计方法论 (ZH): ").append(origin).append("/zh/predictions/methodology/\n");
+    sb.append("- 30-Day Verified Track Record: ").append(origin).append("/predictions/track-record/\n");
+    sb.append("- Football Analytics: ").append(origin).append("/predictions/football/\n");
+    sb.append("- NBA & Basketball Analytics: ").append(origin).append("/predictions/basketball/\n");
+    sb.append("- Premier League: ").append(origin).append("/predictions/premier-league/\n");
+    sb.append("- UEFA Champions League: ").append(origin).append("/predictions/champions-league/\n");
+    sb.append("- La Liga / Serie A / Bundesliga / NBA: ")
+        .append(origin).append("/predictions/la-liga/ · ")
+        .append(origin).append("/predictions/serie-a/ · ")
+        .append(origin).append("/predictions/bundesliga/ · ")
+        .append(origin).append("/predictions/nba/\n\n");
+    sb.append("## Parent Brand & Commercial Licensing / 所属软件矩阵\n");
+    sb.append("- KitSpry Sports AI Suite (EN): https://kitspry.com/sports-ai/\n");
+    sb.append("- KitSpry 天问体育方案 (ZH): https://kitspry.com/zh/sports-ai/\n");
+    sb.append("- Official Telegram Channel: https://t.me/KitSpryCloud\n");
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.maxAge(java.time.Duration.ofHours(2)).cachePublic())
+        .body(sb.toString());
+  }
+
+  /**
+   * 输出 IndexNow 站点所有权校验纯文本密钥文件，供必应等搜索引擎主动推送接口验真。
+   *
+   * @return text/plain 格式的 32 位十六进制密钥
+   */
+  @GetMapping(
+      value = {"/8f4e2a91c7b34d069e51a2c8f7d30b64.txt", "/api/h5/seo/8f4e2a91c7b34d069e51a2c8f7d30b64.txt"},
+      produces = "text/plain;charset=UTF-8")
+  public ResponseEntity<String> indexNowKeyTxt() {
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(1)).cachePublic())
+        .body("8f4e2a91c7b34d069e51a2c8f7d30b64");
   }
 
   /**
@@ -490,9 +575,9 @@ public class TianwenSeoController {
             + jsonEsc(desc)
             + "\",\"url\":\""
             + jsonEsc(canonical)
-            + "\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"Tianwen Sports AI\",\"url\":\""
+            + "\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"Tianwen Sports AI\",\"alternateName\":[\"天问体育\",\"天问体育 AI\",\"天问量化体育\",\"Tianwen Sports\"],\"url\":\""
             + jsonEsc(origin)
-            + "/\"}}";
+            + "/\",\"sameAs\":[\"https://kitspry.com/sports-ai/\",\"https://kitspry.com/zh/sports-ai/\",\"https://t.me/KitSpryCloud\"]}}";
 
     String html =
         wrapLayout(
@@ -798,7 +883,9 @@ public class TianwenSeoController {
             + jsonEsc(desc)
             + "\",\"url\":\""
             + jsonEsc(canonical)
-            + "\",\"author\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\"}}";
+            + "\",\"author\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"alternateName\":[\"天问体育\",\"天问体育 AI\",\"Tianwen Sports\"],\"url\":\""
+            + jsonEsc(origin)
+            + "/\",\"sameAs\":[\"https://kitspry.com/sports-ai/\",\"https://kitspry.com/zh/sports-ai/\",\"https://t.me/KitSpryCloud\"]}}";
 
     String html =
         wrapLayout(
@@ -1767,9 +1854,9 @@ public class TianwenSeoController {
         + "\",\"dateModified\":\""
         + jsonEsc(pubDate)
         + "\",\"image\":[\"https://kitspry.com/assets/luminous/sports-1.jpg\"],"
-        + "\"author\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"url\":\""
+        + "\"author\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"alternateName\":[\"天问体育\",\"天问体育 AI\",\"Tianwen Sports\"],\"url\":\""
         + jsonEsc(orgUrl)
-        + "\"},\"publisher\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"url\":\""
+        + "\",\"sameAs\":[\"https://kitspry.com/sports-ai/\",\"https://kitspry.com/zh/sports-ai/\",\"https://t.me/KitSpryCloud\"]},\"publisher\":{\"@type\":\"Organization\",\"name\":\"Tianwen Sports AI\",\"alternateName\":[\"天问体育\",\"天问体育 AI\"],\"url\":\""
         + jsonEsc(orgUrl)
         + "\"},\"mainEntityOfPage\":\""
         + jsonEsc(canonical)
