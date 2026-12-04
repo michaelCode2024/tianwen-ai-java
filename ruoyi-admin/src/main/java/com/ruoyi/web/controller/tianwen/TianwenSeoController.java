@@ -107,9 +107,9 @@ public class TianwenSeoController {
     StringBuilder sb = new StringBuilder(2048);
     sb.append("# 天问体育 · Tianwen Sports AI\n\n");
     sb.append(
-        "> Quantitative Football & NBA Match Analytics Platform by KitSpry Cloud. Dual-model Poisson score modeling, de-vigged fair implied probability calibration, market line velocity tracking, and 30-day pre-match locked audit records.\n");
+        "> Sports Match Analytics Portal. Pre-match dual-model (Jiebao & Nami) confidence ratings, bookmaker odds & implied probability comparison, and 30-day raw settled hit-rate records.\n");
     sb.append(
-        "> 天问体育（天问体育 AI）是 KitSpry 旗下专注于足球与 NBA 篮球的赛事量化概率分析平台，提供双模型泊松比分推演、去水公允赔率校准、盘口异动速率追踪与近 30 日赛前锁定公开核验战绩。\n\n");
+        "> 天问体育（天问体育 AI）专注于足球与 NBA 篮球的赛前双模型（捷报与纳米）评分汇总、机构盘口赔率与隐含概率对比，以及近 30 日赛前锁定公开核验战绩。\n\n");
     sb.append("## Entity Disambiguation / 实体消歧说明\n");
     sb.append(
         "- Official Portal: ").append(origin).append("/\n");
@@ -564,9 +564,6 @@ public class TianwenSeoController {
     }
     body.append("</div></section>");
 
-    // B2B Partnership Banner
-    appendB2bSection(body, lang);
-
     String jsonLd =
         "{\"@context\":\"https://schema.org\",\"@type\":\"CollectionPage\","
             + "\"name\":\""
@@ -757,8 +754,6 @@ public class TianwenSeoController {
     }
     body.append("</div></section>");
 
-    appendB2bSection(body, lang);
-
     String jsonLd =
         "{\"@context\":\"https://schema.org\",\"@graph\":["
             + "{\"@type\":\"CollectionPage\",\"name\":\""
@@ -871,8 +866,6 @@ public class TianwenSeoController {
         .append(esc(TianwenSeoI18n.tx(lang, "method.s3.p")))
         .append("</p></div>");
     body.append("</div></section>");
-
-    appendB2bSection(body, lang);
 
     String canonical = origin + selfPath;
     String jsonLd =
@@ -1227,8 +1220,6 @@ public class TianwenSeoController {
         .append("</a>");
     body.append("</div></div></section>");
 
-    appendB2bSection(body, lang);
-
     String jsonLd =
         buildMatchJsonLd(item, home, away, league, matchTime, desc, canonical, origin, lang);
 
@@ -1443,34 +1434,6 @@ public class TianwenSeoController {
   }
 
   /**
-   * 渲染页面底部 KitSpry 商务合作与白标部署卡片。
-   *
-   * @param sb HTML 字符串构建器
-   * @param lang 语种代码
-   */
-  private void appendB2bSection(StringBuilder sb, String lang) {
-    sb.append("<section class=\"sec b2b-sec\"><div class=\"wrap\"><div class=\"b2b-card\">");
-    sb.append("<div><span class=\"badge\">KitSpry Cloud · Managed B2B Deployment</span>");
-    sb.append("<h2 style=\"margin-top:10px\">")
-        .append(esc(TianwenSeoI18n.tx(lang, "b2b.h2")))
-        .append("</h2>");
-    sb.append("<p style=\"color:#475569;margin:8px 0 0;max-width:720px\">")
-        .append(esc(TianwenSeoI18n.tx(lang, "b2b.p")))
-        .append("</p></div>");
-    sb.append("<div class=\"cta-row\" style=\"margin-top:18px\">");
-    sb.append("<a class=\"btn btn-primary\" href=\"")
-        .append(PARENT_BRAND_URL)
-        .append(TianwenSeoI18n.brandPathPrefix(lang))
-        .append("\">")
-        .append(esc(TianwenSeoI18n.tx(lang, "b2b.ctaSuite")))
-        .append("</a>");
-    sb.append("<button type=\"button\" class=\"btn btn-outline\" onclick=\"window.openKitSpryChat && window.openKitSpryChat()\">")
-        .append(esc(TianwenSeoI18n.tx(lang, "b2b.ctaChat")))
-        .append("</button>");
-    sb.append("</div></div></div></section>");
-  }
-
-  /**
    * 根据当前 SEO 页面语种、栏目分类或赛事编号，生成真人访客直达新版红金 H5 的站内相对路径。
    *
    * @param rawLang 语种代码（en / zh / es / ja / ko / pt）
@@ -1551,12 +1514,13 @@ public class TianwenSeoController {
           .append(safeTarget)
           .append("');}}catch(e){}})();</script>\n");
     }
+    sb.append("  <link rel=\"icon\" href=\"/favicon.ico?v=20261204e\" />\n");
     sb.append("  <style>").append(SEO_CSS).append("</style>\n");
     sb.append("</head>\n<body>\n");
     sb.append("  <header class=\"topbar\"><div class=\"wrap nav\">");
     sb.append("    <div class=\"brand-group\">");
     sb.append("      <a class=\"brand\" href=\"").append(TianwenSeoI18n.localizePath(lang, "/predictions/")).append("\">");
-    sb.append("        <span class=\"logo\">TW</span><span>").append(esc(TianwenSeoI18n.tx(lang, "brand.name"))).append("</span>");
+    sb.append("        <img class=\"logo\" src=\"/static/brand/logo-icon.png?v=20261204e\" alt=\"TW\" /><span>").append(esc(TianwenSeoI18n.tx(lang, "brand.name"))).append("</span>");
     sb.append("      </a>");
     sb.append("      <a class=\"suite-tag\" href=\"").append(PARENT_BRAND_URL).append(TianwenSeoI18n.brandPathPrefix(lang)).append("\">by KitSpry</a>");
     sb.append("    </div>");
@@ -1593,7 +1557,9 @@ public class TianwenSeoController {
         .append("      inboxKey: '").append(CHAT_INBOX_KEY).append("',\n")
         .append("      title: '").append(jsSingleQuoteEsc(TianwenSeoI18n.tx(lang, "chat.title"))).append("',\n")
         .append("      subtitle: '").append(jsSingleQuoteEsc(TianwenSeoI18n.tx(lang, "chat.subtitle"))).append("',\n")
-        .append("      primaryColor: '#2563EB',\n")
+        .append("      primaryColor: '#E51C23',\n")
+        .append("      logoUrl: '").append(origin).append("/static/brand/logo-icon.png?v=20261204e',\n")
+        .append("      avatarUrl: '").append(origin).append("/static/brand/logo-icon.png?v=20261204e',\n")
         .append("      locale: '").append(spec.chatLocale()).append("'\n")
         .append("    };\n")
         .append("    window.openKitSpryChat = function() {\n")
@@ -1618,7 +1584,7 @@ public class TianwenSeoController {
           + ".topbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}"
           + ".nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:8px 0}"
           + ".brand-group{display:flex;align-items:center;gap:10px}.brand{display:inline-flex;align-items:center;gap:9px;font-weight:800;font-size:18px}"
-          + ".logo{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:13px;font-weight:900}"
+          + ".logo{display:block;width:32px;height:32px;border-radius:9px;object-fit:cover}"
           + ".suite-tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eff6ff;color:#1d4ed8}"
           + ".nav-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}"
           + ".pill-link{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2)}"

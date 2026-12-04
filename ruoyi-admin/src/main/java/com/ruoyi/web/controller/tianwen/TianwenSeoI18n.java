@@ -569,19 +569,19 @@ public final class TianwenSeoI18n {
         "소수 배당 표준 환산식",
         "Padronização de Odds Decimais");
     put("method.s1.h2",
-        "1. Dual-Engine Modeling & Bayesian Calibration",
-        "一、双量化引擎建模与贝叶斯收缩校准",
-        "1. Modelado de Doble Motor y Calibración Bayesiana",
-        "1. デュアルエンジン分析とベイズ収縮キャリブレーション",
-        "1. 듀얼 엔진 모델링 및 베이지안 보정",
-        "1. Modelagem de Motor Duplo e Calibração Bayesiana");
+        "1. Dual-Model Confidence & Odds Comparison",
+        "一、双模型评分与赔率隐含概率对比",
+        "1. Confianza de Doble Modelo y Comparación de Cuotas",
+        "1. デュアルモデル指数とオッズ暗黙確率の比較",
+        "1. 듀얼 모델 신뢰 지수 및 배당 내재 확률 비교",
+        "1. Confiança de Motor Duplo e Comparação de Odds");
     put("method.s1.p",
-        "Jiebao AI evaluates team xG baselines, Poisson goal distributions, rest intervals, and home/away splits. Nami AI tracks multi-bookmaker line velocity and implied probability drift. Small-sample historical buckets are shrunk toward market-implied baselines via (decided * emp_prob + 30 * baseline) / (decided + 30) to prevent overfitting.",
-        "「捷报模型」侧重球队 xG 基本面、泊松分布进球期望、赛程体能与主客场攻防差；「纳米模型」实时追踪多家机构盘赔移动速度与隐含概率偏离。针对样本量较小的评分区间，系统统一采用贝叶斯收缩公式 (decided * emp_prob + 30 * baseline) / (decided + 30) 向市场隐含基准回归，避免小样本虚高。",
-        "Jiebao AI evalúa líneas base xG, distribuciones Poisson de goles, descansos y rendimiento local/visitante. Nami AI rastrea la velocidad de cuotas en múltiples casas y la deriva de probabilidad implícita. Los tramos con muestra reducida se ajustan mediante (decided * emp_prob + 30 * baseline) / (decided + 30) para evitar sobreajuste.",
-        "Jiebao AIはxG指標、ポアソン得点分布、休養間隔、ホーム/アウェイ成績を評価します。Nami AIは複数ブックメーカーのオッズ変動速度と暗黙確率の乖離を追跡します。小標本区間には (decided * emp_prob + 30 * baseline) / (decided + 30) のベイズ収縮を適用し過学習を防ぎます。",
-        "Jiebao AI는 팀 xG 기준선, 푸아송 득점 분포, 휴식 일정, 홈/원정 편차를 평가합니다. Nami AI는 다수 북메이커의 배당 이동 속도와 내재 확률 괴리를 추적합니다. 소표본 구간에는 (decided * emp_prob + 30 * baseline) / (decided + 30) 베이지안 수축을 적용해 과적합을 방지합니다.",
-        "O Jiebao AI avalia métricas xG, distribuições de Poisson, intervalos de descanso e desempenho casa/fora. O Nami AI monitora a velocidade das linhas em várias casas e o desvio de probabilidade implícita. Faixas de amostra pequena passam por contração bayesiana via (decided * emp_prob + 30 * baseline) / (decided + 30).");
+        "Tianwen aggregates pre-match confidence ratings from the Jiebao and Nami models, converts bookmaker odds into decimal format and market-implied probabilities, and publishes raw 30-day settled hit rates computed directly as SUM(hit) / SUM(settled).",
+        "天问体育汇总「捷报」与「纳米」双模型赛前推荐评分，将机构盘口统一折算为十进制赔率与市场隐含概率，并按近 30 日已完场赛果直接统计原始命中率（SUM(hit) / SUM(settled)）。",
+        "Tianwen reúne las puntuaciones de confianza pre-partido de los modelos Jiebao y Nami, convierte las cuotas a formato decimal y probabilidad implícita de mercado, y publica tasas de acierto reales de 30 días calculadas directamente como SUM(hit) / SUM(settled).",
+        "TianwenはJiebaoとNamiの2モデルの試合前信頼スコアを集計し、ブックメーカーのオッズをデシマル形式と市場暗黙確率に換算したうえで、直近30日の確定勝率をSUM(hit) / SUM(settled)でそのまま公開します。",
+        "Tianwen은 Jiebao와 Nami 두 모델의 경기 전 신뢰 점수를 집계하고 북메이커 배당을 소수 배당과 시장 내재 확률로 환산하며, 최근 30일 정산 적중률을 SUM(hit) / SUM(settled)로 직접 산출해 공개합니다.",
+        "O Tianwen reúne as pontuações de confiança pré-jogo dos modelos Jiebao e Nami, converte as odds em formato decimal e probabilidade implícita de mercado e publica a taxa real de acerto em 30 dias calculada diretamente como SUM(hit) / SUM(settled).");
     put("method.s2.h2",
         "2. Pre-Match Lock & Anti-Retroactive Integrity",
         "二、赛前锁定与防事后篡改机制",
@@ -724,35 +724,7 @@ public final class TianwenSeoI18n {
         "더 많은 경기 보기",
         "Ver Mais Jogos");
 
-    // B2B & Footer & Chat
-    put("b2b.h2",
-        "Launch Your Own Branded Sports Analytics Portal or Live Support",
-        "需要同款 AI 体育预测系统或私有化在线客服？支持按年托管与代部署合作",
-        "Lance Su Propio Portal Deportivo de IA o Soporte en Vivo",
-        "自社ブランドのAIスポーツ分析ポータル・オンラインサポートを構築",
-        "자체 브랜드 AI 스포츠 분석 포털 및 라이브 고객지원 구축",
-        "Lance Seu Próprio Portal Esportivo de IA ou Suporte ao Vivo");
-    put("b2b.p",
-        "Part of the KitSpry Software Suite. We deploy turnkey white-label sports analytics platforms, Go/Flutter AI live-chat systems (KeenChat), and non-custodial multi-chain payment gateways on annual managed plans.",
-        "天问体育隶属 KitSpry 企业软件矩阵。我们面向海外频道主、体育社群与跨境团队提供白标独立站代部署、通语 AI 客服系统及多链免托管收银系统年度技术托管合作，免开发维护，开箱即用。",
-        "Parte de KitSpry Software Suite. Desplegamos plataformas deportivas marca blanca llave en mano, sistemas de chat en vivo con IA (KeenChat) y pasarelas de pago multicadena sin custodia con planes anuales gestionados.",
-        "KitSpry ソフトウェアスイートの一員として、ホワイトラベル型AIスポーツ分析サイト、AIライブチャット（KeenChat）、ノンカストディアル決済ゲートウェイを年間マネージドプランで導入支援します。",
-        "KitSpry 소프트웨어 스위트의 일원으로 화이트라벨 스포츠 분석 플랫폼, AI 라이브 채팅(KeenChat), 비수탁 멀티체인 결제 게이트웨이를 연간 매니지드 플랜으로 턴키 구축합니다.",
-        "Parte da Suíte KitSpry. Implantamos plataformas esportivas white-label prontas para uso, chat ao vivo com IA (KeenChat) e gateways de pagamento multicadeia sem custódia em planos anuais gerenciados.");
-    put("b2b.ctaSuite",
-        "Explore KitSpry Product Suite ›",
-        "查看 KitSpry 全部可合作产品官网 ›",
-        "Explorar Suite KitSpry ›",
-        "KitSpry 製品スイートを見る ›",
-        "KitSpry 제품 스위트 살펴보기 ›",
-        "Explorar Suíte KitSpry ›");
-    put("b2b.ctaChat",
-        "Chat with Partnership Advisor",
-        "在线咨询代部署与年费合作",
-        "Consultar con Asesor Comercial",
-        "導入・提携アドバイザーに相談",
-        "파트너십 담당자와 상담",
-        "Falar com Consultor Comercial");
+    // Footer & Chat
     put("footer.disclaimer",
         "Disclaimer: For statistical & informational purposes only. No guaranteed outcomes. Tianwen Sports AI provides quantitative match modeling and historical performance auditing without wagering services.",
         "免责声明：本平台全部数据与模型评分仅作为客观体育统计与量化信息参考（For statistical & informational purposes only. No guaranteed outcomes.），不提供任何代投与博彩服务。",

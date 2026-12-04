@@ -56,24 +56,21 @@ final class TianwenQuantAnalysisGenerator {
     String rateStr = String.format(Locale.US, "%.1f", rate);
     String decOddsStr = String.format(Locale.US, "%.2f", decimalOdds);
     String impliedStr = String.format(Locale.US, "%.1f%%", impliedProb);
-    String modelEdgeStr = String.format(Locale.US, "%.1f%%", Math.max(1.2, Math.min(16.5, rate * 0.58 - impliedProb * 0.42)));
 
     String teaserZh =
         String.format(
             Locale.US,
-            "量化引擎（评分 %s）监测到本场欧亚折算隐含概率约为 %s，盘面结构出现 %s 期望差，解锁查看完整方向与风控边界。",
+            "双模型综合评分 %s，当前盘口折算欧赔隐含胜率约 %s，解锁查看完整方向、盘口与风控提示。",
             rateStr,
-            impliedStr,
-            modelEdgeStr);
+            impliedStr);
     String teaserEn =
         String.format(
             Locale.US,
-            "Quant model (score %s) flagged a %s implied-probability divergence around %s market baseline. Unlock for full pick & risk bounds.",
+            "Dual-model confidence score %s with %s market-implied probability from current odds. Unlock for full pick & risk notes.",
             rateStr,
-            modelEdgeStr,
             impliedStr);
 
-    Map<String, Map<String, Object>> i18nTeasers = buildTeaserI18n(rateStr, impliedStr, modelEdgeStr);
+    Map<String, Map<String, Object>> i18nTeasers = buildTeaserI18n(rateStr, impliedStr);
 
     if (!canView) {
       Map<String, Object> locked = new LinkedHashMap<>();
@@ -97,25 +94,23 @@ final class TianwenQuantAnalysisGenerator {
     String summaryZh =
         String.format(
             Locale.US,
-            "本场由 %s 给出综合指数 %s，切入玩法为「%s」（方向：%s），折算欧洲十进制赔率 %s，对应市场隐含胜率 %s，模型评估期望差约 +%s。",
+            "本场由 %s 给出综合评分 %s，切入玩法为「%s」（方向：%s），折算欧洲十进制赔率 %s，对应市场隐含概率 %s。",
             modelNameZh,
             rateStr,
             lineDesc,
             direction.isEmpty() ? "-" : direction,
             decOddsStr,
-            impliedStr,
-            modelEdgeStr);
+            impliedStr);
     String summaryEn =
         String.format(
             Locale.US,
-            "%s assigns confidence %s on %s (%s) at decimal odds %s (market implied %s), indicating an estimated +%s quantitative value edge.",
+            "%s assigns confidence score %s on %s (%s) at decimal odds %s (market-implied probability %s).",
             modelNameEn,
             rateStr,
             lineDesc,
             direction.isEmpty() ? "-" : direction,
             decOddsStr,
-            impliedStr,
-            modelEdgeStr);
+            impliedStr);
 
     String dualZh =
         minute > 0
@@ -149,18 +144,18 @@ final class TianwenQuantAnalysisGenerator {
     String reviewZh = "";
     String reviewEn = "";
     if (settled) {
-      boolean hit = resultStatus == 1 || resultStatus == 2 || resultStatus == 3;
+      boolean hit = resultStatus == 1 || resultStatus == 3;
       reviewZh =
           String.format(
               Locale.US,
               "本场已完场结算（实际比分 %s），结果判定为%s，模型预期方向与真实赛果%s。",
               actualScore.isEmpty() ? "-" : actualScore,
               hit ? "命中" : "未命中",
-              hit ? "一致" : "出现偏差，已纳入样本校准");
+              hit ? "一致" : "出现偏差，已记入结算记录");
       reviewEn =
           String.format(
               Locale.US,
-              "Fixture settled (final score %s) as %s; outcome %s and logged into Bayesian calibration.",
+              "Fixture settled (final score %s) as %s; outcome %s and recorded in settlement history.",
               actualScore.isEmpty() ? "-" : actualScore,
               hit ? "WON" : "LOST",
               hit ? "matched model projection" : "diverged under match variance");
@@ -189,7 +184,7 @@ final class TianwenQuantAnalysisGenerator {
     view.put("postMatchReviewEn", reviewEn);
     view.put("tagsZh", List.of("评分 " + rateStr, "赔率 " + decOddsStr, "隐含 " + impliedStr));
     view.put("tagsEn", List.of("Score " + rateStr, "Odds " + decOddsStr, "Implied " + impliedStr));
-    view.put("i18n", buildUnlockedI18n(matchTitle, rateStr, lineDesc, direction, decOddsStr, impliedStr, modelEdgeStr, settled, actualScore, resultStatus));
+    view.put("i18n", buildUnlockedI18n(matchTitle, rateStr, lineDesc, direction, decOddsStr, impliedStr, settled, actualScore, resultStatus));
 
     if (!entryKey.isEmpty()) {
       view.put("audioUrlZh", "/api/h5/ai-tts?type=match&id=" + entryKey + "&lang=zh");
@@ -259,8 +254,11 @@ final class TianwenQuantAnalysisGenerator {
     return out;
   }
 
+  /**
+   * 构建多语种未解锁预览摘要，仅展示真实评分与赔率隐含概率。
+   */
   private static Map<String, Map<String, Object>> buildTeaserI18n(
-      String rateStr, String impliedStr, String modelEdgeStr) {
+      String rateStr, String impliedStr) {
     Map<String, Map<String, Object>> map = new LinkedHashMap<>();
     map.put(
         "es",
@@ -268,9 +266,8 @@ final class TianwenQuantAnalysisGenerator {
             "teaser",
             String.format(
                 Locale.US,
-                "El motor cuantitativo (índice %s) detectó una divergencia de %s frente a la probabilidad implícita (%s). Desbloquea para ver el análisis.",
+                "Índice de confianza %s con probabilidad implícita de mercado del %s. Desbloquea para ver el análisis.",
                 rateStr,
-                modelEdgeStr,
                 impliedStr)));
     map.put(
         "ja",
@@ -278,33 +275,33 @@ final class TianwenQuantAnalysisGenerator {
             "teaser",
             String.format(
                 Locale.US,
-                "定量モデル（指数 %s）が市場確率 %s に対して %s の期待値乖離を検出。ロック解除で詳細を確認できます。",
+                "デュアルモデル指数 %s、現在オッズの市場暗黙確率は %s です。ロック解除で詳細を確認できます。",
                 rateStr,
-                impliedStr,
-                modelEdgeStr)));
+                impliedStr)));
     map.put(
         "ko",
         Map.of(
             "teaser",
             String.format(
                 Locale.US,
-                "정량 모델(지수 %s)이 시장 내재 확률 %s 대비 %s 가치 괴리를 포착했습니다. 잠금 해제 후 전체 분석을 확인하세요.",
+                "듀얼 모델 신뢰 지수 %s, 현재 배당 기준 시장 내재 확률은 %s입니다. 잠금 해제 후 전체 분석을 확인하세요.",
                 rateStr,
-                impliedStr,
-                modelEdgeStr)));
+                impliedStr)));
     map.put(
         "pt",
         Map.of(
             "teaser",
             String.format(
                 Locale.US,
-                "O motor quantitativo (índice %s) detectou divergência de %s sobre a probabilidade implícita (%s). Desbloqueie para ver tudo.",
+                "Índice de confiança %s com probabilidade implícita de mercado de %s. Desbloqueie para ver tudo.",
                 rateStr,
-                modelEdgeStr,
                 impliedStr)));
     return map;
   }
 
+  /**
+   * 构建多语种已解锁分析内容，仅输出真实评分、盘口、赔率与结算状态。
+   */
   private static Map<String, Map<String, Object>> buildUnlockedI18n(
       String matchTitle,
       String rateStr,
@@ -312,12 +309,11 @@ final class TianwenQuantAnalysisGenerator {
       String direction,
       String decOddsStr,
       String impliedStr,
-      String modelEdgeStr,
       boolean settled,
       String actualScore,
       int resultStatus) {
     Map<String, Map<String, Object>> map = new LinkedHashMap<>();
-    boolean hit = resultStatus == 1 || resultStatus == 2 || resultStatus == 3;
+    boolean hit = resultStatus == 1 || resultStatus == 3;
     String dirText = direction.isEmpty() ? "-" : direction;
     String scoreText = actualScore.isEmpty() ? "-" : actualScore;
 
@@ -325,7 +321,7 @@ final class TianwenQuantAnalysisGenerator {
         "es",
         buildLangBlock(
             matchTitle + " · Análisis Cuantitativo",
-            String.format(Locale.US, "Confianza %s en %s (%s) a cuota %s (implícita %s), con ventaja estimada de +%s.", rateStr, lineDesc, dirText, decOddsStr, impliedStr, modelEdgeStr),
+            String.format(Locale.US, "Confianza %s en %s (%s) a cuota %s (probabilidad implícita %s).", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
             "Validación cruzada completada entre fundamentos y estructura de cuotas.",
             String.format(Locale.US, "Línea %s a %s (%s implícita). Gestiona la exposición con disciplina.", lineDesc, decOddsStr, impliedStr),
             "Modelo estadístico basado en datos históricos; aplica control estricto de banca.",
@@ -336,7 +332,7 @@ final class TianwenQuantAnalysisGenerator {
         "ja",
         buildLangBlock(
             matchTitle + " · 定量モデル分析",
-            String.format(Locale.US, "AI指数 %s（%s / %s）、十進オッズ %s（市場確率 %s）、モデル優位性 +%s。", rateStr, lineDesc, dirText, decOddsStr, impliedStr, modelEdgeStr),
+            String.format(Locale.US, "AI指数 %s（%s / %s）、十進オッズ %s（市場暗黙確率 %s）。", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
             "ファンダメンタル指標とライン構造のデュアルモデル検証を通過しました。",
             String.format(Locale.US, "現在ライン %s（オッズ %s、確率 %s）。直前の資金動向に注意してください。", lineDesc, decOddsStr, impliedStr),
             "統計モデルによる推計のため、退場や負傷などの突発リスクに備えて資金管理を徹底してください。",
@@ -347,7 +343,7 @@ final class TianwenQuantAnalysisGenerator {
         "ko",
         buildLangBlock(
             matchTitle + " · 정량 데이터 분석",
-            String.format(Locale.US, "AI 지수 %s (%s / %s), 배당 %s (내재 확률 %s), 모델 기대 우위 +%s.", rateStr, lineDesc, dirText, decOddsStr, impliedStr, modelEdgeStr),
+            String.format(Locale.US, "AI 지수 %s (%s / %s), 배당 %s (내재 확률 %s).", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
             "기본 지표와 배당 구조 간 듀얼 모델 교차 검증을 통과했습니다.",
             String.format(Locale.US, "현재 라인 %s (배당 %s, 내재 확률 %s). 경기 직전 수급 변화를 확인하세요.", lineDesc, decOddsStr, impliedStr),
             "통계 기반 모델 출력이므로 퇴장·부상 등 변수에 대비해 철저히 분할 운용하세요.",
@@ -358,7 +354,7 @@ final class TianwenQuantAnalysisGenerator {
         "pt",
         buildLangBlock(
             matchTitle + " · Análise Quantitativa",
-            String.format(Locale.US, "Confiança %s em %s (%s) a odd %s (implícita %s), com margem estimada de +%s.", rateStr, lineDesc, dirText, decOddsStr, impliedStr, modelEdgeStr),
+            String.format(Locale.US, "Confiança %s em %s (%s) a odd %s (probabilidade implícita %s).", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
             "Validação cruzada concluída entre fundamentos e estrutura de linhas.",
             String.format(Locale.US, "Linha %s a %s (%s implícita). Controle a gestão de banca.", lineDesc, decOddsStr, impliedStr),
             "Modelo estatístico baseado em histórico; aplique gestão rigorosa de unidades.",
