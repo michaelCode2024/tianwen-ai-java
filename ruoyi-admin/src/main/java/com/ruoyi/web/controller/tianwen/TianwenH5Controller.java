@@ -136,6 +136,82 @@ public class TianwenH5Controller {
         .body(new FileSystemResource(file));
   }
 
+  /**
+   * 免费 6 语种自然语音按需合成接口（优先复用本地 Edge TTS 缓存；未安装时返回 204 交由前端原生语音朗读）。
+   *
+   * @param type 播报类型（briefing 或 match）
+   * @param id 赛事或分析缓存键
+   * @param lang 目标语种（zh / en / es / ja / ko / pt）
+   * @return 音频流或 204 无内容
+   */
+  @GetMapping("/ai-tts")
+  public ResponseEntity<Resource> getFreeTts(
+      @RequestParam(value = "type", defaultValue = "briefing") String type,
+      @RequestParam(value = "id", required = false) String id,
+      @RequestParam(value = "lang", defaultValue = "zh") String lang) {
+    String cleanLang = lang == null ? "zh" : lang.trim().toLowerCase();
+    String text = "";
+    String cacheKey = "briefing";
+    if ("briefing".equalsIgnoreCase(type)) {
+      Map<String, Object> b = aiAnalysisService.getPublicDailyBriefing();
+      if (b != null) {
+        text = extractBriefingSpeech(b, cleanLang);
+        cacheKey = "briefing_" + String.valueOf(b.getOrDefault("date", "today"));
+      }
+    } else if (id != null && !id.trim().isEmpty()) {
+      cacheKey = "match_" + id.trim();
+      Map<String, Object> detail = recommendationService.detail(id.trim(), Map.of(), null);
+      Object itemObj = detail != null ? detail.get("item") : null;
+      if (itemObj instanceof Map<?, ?> itemMap) {
+        Object aiObj = itemMap.get("aiAnalysis");
+        if (aiObj instanceof Map<?, ?> aiMap && !Boolean.TRUE.equals(aiMap.get("locked"))) {
+          text = extractMatchSpeech(aiMap, cleanLang);
+        }
+      }
+    }
+    if (text.isEmpty()) {
+      return ResponseEntity.noContent().build();
+    }
+    Path file = aiAnalysisService.synthesizeFreeTtsAudio(text, cacheKey, cleanLang);
+    if (file == null) {
+      return ResponseEntity.noContent().build();
+    }
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType("audio/mpeg"))
+        .cacheControl(CacheControl.maxAge(3, TimeUnit.DAYS).cachePublic())
+        .body(new FileSystemResource(file));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static String extractBriefingSpeech(Map<String, Object> b, String lang) {
+    if (!"zh".equals(lang) && !"en".equals(lang) && b.get("i18n") instanceof Map<?, ?> i18n) {
+      Object sub = i18n.get(lang);
+      if (sub instanceof Map<?, ?> m) {
+        String h = String.valueOf(m.get("headline") == null ? "" : m.get("headline")).trim();
+        String s = String.valueOf(m.get("summary") == null ? "" : m.get("summary")).trim();
+        if (!s.isEmpty()) return h.isEmpty() ? s : (h + ". " + s);
+      }
+    }
+    String h = String.valueOf(b.get("zh".equals(lang) ? "headlineZh" : "headlineEn") == null ? "" : b.get("zh".equals(lang) ? "headlineZh" : "headlineEn")).trim();
+    String s = String.valueOf(b.get("zh".equals(lang) ? "summaryZh" : "summaryEn") == null ? "" : b.get("zh".equals(lang) ? "summaryZh" : "summaryEn")).trim();
+    return h.isEmpty() ? s : (h + "。" + s);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static String extractMatchSpeech(Map<?, ?> ai, String lang) {
+    if (!"zh".equals(lang) && !"en".equals(lang) && ai.get("i18n") instanceof Map<?, ?> i18n) {
+      Object sub = i18n.get(lang);
+      if (sub instanceof Map<?, ?> m) {
+        String h = String.valueOf(m.get("headline") == null ? "" : m.get("headline")).trim();
+        String s = String.valueOf(m.get("summary") == null ? "" : m.get("summary")).trim();
+        if (!s.isEmpty()) return h.isEmpty() ? s : (h + ". " + s);
+      }
+    }
+    String h = String.valueOf(ai.get("zh".equals(lang) ? "headlineZh" : "headlineEn") == null ? "" : ai.get("zh".equals(lang) ? "headlineZh" : "headlineEn")).trim();
+    String s = String.valueOf(ai.get("zh".equals(lang) ? "summaryZh" : "summaryEn") == null ? "" : ai.get("zh".equals(lang) ? "summaryZh" : "summaryEn")).trim();
+    return h.isEmpty() ? s : (h + "。" + s);
+  }
+
   /** 查询当前已发布的每日焦点赛事轮播海报清单（供客户端排查及每日生图脚本去重）。 */
   @GetMapping("/hero-posters")
   public Map<String, Object> listHeroPosters() {

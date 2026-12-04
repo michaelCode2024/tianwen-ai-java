@@ -202,7 +202,10 @@ public class TianwenAiAnalysisService {
     AnalysisSnapshot snapshot = currentSnapshot();
     Map<String, Object> meta = findMeta(snapshot, rawRow);
     if (meta == null) {
-      return null;
+      String fallbackKey =
+          buildEntryKey(
+              str(rawRow.get("model")), str(rawRow.get("match_id")), str(rawRow.get("id")));
+      return TianwenQuantAnalysisGenerator.buildDetailView(rawRow, fallbackKey, canView);
     }
 
     Map<String, Object> full = readEntryFile(snapshot.dir, meta);
@@ -546,10 +549,88 @@ public class TianwenAiAnalysisService {
 
   public Map<String, Object> getPublicDailyBriefing() {
     AnalysisSnapshot snapshot = currentSnapshot();
-    if (snapshot.briefing == null || snapshot.briefing.isEmpty()) {
-      return null;
+    String today = LocalDate.now(SHANGHAI_ZONE).toString();
+    if (snapshot.briefing == null
+        || snapshot.briefing.isEmpty()
+        || !today.equals(str(snapshot.briefing.get("date")))) {
+      return TianwenQuantAnalysisGenerator.buildDailyBriefing();
     }
     return toPublicBriefing(snapshot.briefing);
+  }
+
+  /**
+   * 使用免费 Edge 神经网络语音按需合成或读取本地缓存的 6 语种播报音频流。
+   *
+   * @param text 待朗读文本
+   * @param cacheKey 缓存文件前缀键
+   * @param lang 目标语种（zh/en/es/ja/ko/pt）
+   * @return 合成成功返回音频文件路径；环境未就绪或失败返回 null（交由前端原生语音兜底）
+   */
+  public Path synthesizeFreeTtsAudio(String text, String cacheKey, String lang) {
+    String cleanText = trim(text);
+    if (cleanText.isEmpty()) {
+      return null;
+    }
+    String safeLang = normalizeTtsLang(lang);
+    String fileName = "tts_" + safeKey(cacheKey) + "_" + safeLang + ".mp3";
+    if (!SAFE_AUDIO_NAME.matcher(fileName).matches()) {
+      return null;
+    }
+    Path audioDir = resolveAnalysisDir().resolve("audio").normalize();
+    Path target = audioDir.resolve(fileName).normalize();
+    if (!target.startsWith(audioDir)) {
+      return null;
+    }
+    if (Files.isRegularFile(target)) {
+      try {
+        if (Files.size(target) > 512) {
+          return target;
+        }
+      } catch (IOException ignored) {
+      }
+    }
+    String voice =
+        switch (safeLang) {
+          case "en" -> "en-US-AriaNeural";
+          case "es" -> "es-ES-ElviraNeural";
+          case "ja" -> "ja-JP-NanamiNeural";
+          case "ko" -> "ko-KR-SunHiNeural";
+          case "pt" -> "pt-BR-FranciscaNeural";
+          default -> "zh-CN-XiaoxiaoNeural";
+        };
+    try {
+      Files.createDirectories(audioDir);
+      Path tmp = audioDir.resolve(fileName + ".tmp.mp3");
+      String clipped = cleanText.length() > 600 ? cleanText.substring(0, 600) : cleanText;
+      ProcessBuilder pb =
+          new ProcessBuilder(
+              "python3", "-m", "edge_tts", "--voice", voice, "--text", clipped, "--write-media", tmp.toString());
+      pb.redirectErrorStream(true);
+      Process p = pb.start();
+      boolean finished = p.waitFor(12, java.util.concurrent.TimeUnit.SECONDS);
+      if (!finished) {
+        p.destroyForcibly();
+        deleteQuietly(tmp);
+        return null;
+      }
+      if (p.exitValue() == 0 && Files.isRegularFile(tmp) && Files.size(tmp) > 512) {
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+        return target;
+      }
+      deleteQuietly(tmp);
+    } catch (Exception ignored) {
+    }
+    return null;
+  }
+
+  private static String normalizeTtsLang(String raw) {
+    String s = trim(raw).toLowerCase(Locale.ROOT);
+    if (s.startsWith("en")) return "en";
+    if (s.startsWith("es")) return "es";
+    if (s.startsWith("ja")) return "ja";
+    if (s.startsWith("ko")) return "ko";
+    if (s.startsWith("pt")) return "pt";
+    return "zh";
   }
 
   public Map<String, Object> saveAudio(

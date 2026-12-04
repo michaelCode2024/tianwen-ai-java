@@ -1251,6 +1251,69 @@ public final class TianwenSeoI18n {
   }
 
   /**
+   * 返回目标语种在当前页面语言下的次级译名，用于语言下拉菜单双标注防误切。
+   *
+   * @param activeLang 当前激活的页面语种代码
+   * @param targetLang 菜单项对应的目标语种代码
+   * @return 次级译名；与母语相同时返回空串
+   */
+  private static String secondaryLangName(String activeLang, String targetLang) {
+    if (activeLang != null && activeLang.equals(targetLang)) {
+      return "";
+    }
+    return switch (activeLang == null ? "en" : activeLang) {
+      case "zh" -> switch (targetLang) {
+        case "en" -> "英语";
+        case "es" -> "西班牙语";
+        case "ja" -> "日语";
+        case "ko" -> "韩语";
+        case "pt" -> "葡萄牙语";
+        default -> "";
+      };
+      case "es" -> switch (targetLang) {
+        case "en" -> "Inglés";
+        case "zh" -> "Chino";
+        case "ja" -> "Japonés";
+        case "ko" -> "Coreano";
+        case "pt" -> "Portugués";
+        default -> "";
+      };
+      case "ja" -> switch (targetLang) {
+        case "en" -> "英語";
+        case "zh" -> "中国語";
+        case "es" -> "スペイン語";
+        case "ko" -> "韓国語";
+        case "pt" -> "ポルトガル語";
+        default -> "";
+      };
+      case "ko" -> switch (targetLang) {
+        case "en" -> "영어";
+        case "zh" -> "중국어";
+        case "es" -> "스페인어";
+        case "ja" -> "일본어";
+        case "pt" -> "포르투갈어";
+        default -> "";
+      };
+      case "pt" -> switch (targetLang) {
+        case "en" -> "Inglês";
+        case "zh" -> "Chinês";
+        case "es" -> "Espanhol";
+        case "ja" -> "Japonês";
+        case "ko" -> "Coreano";
+        default -> "";
+      };
+      default -> switch (targetLang) {
+        case "zh" -> "Chinese";
+        case "es" -> "Spanish";
+        case "ja" -> "Japanese";
+        case "ko" -> "Korean";
+        case "pt" -> "Portuguese";
+        default -> "";
+      };
+    };
+  }
+
+  /**
    * 渲染顶部 6 国旗悬浮下拉语言切换器 HTML。
    *
    * @param sb HTML 字符串构建器
@@ -1281,13 +1344,18 @@ public final class TianwenSeoI18n {
           .append("\" href=\"")
           .append(esc(href))
           .append("\">");
+      String secLabel = secondaryLangName(cur.code(), s.code());
       sb.append("<span class=\"ks-lang-left\">")
           .append(s.flagSvg())
           .append("<span>")
           .append(esc(s.nativeName()))
-          .append("</span><span class=\"ks-lang-code\">")
-          .append(s.shortTag())
-          .append("</span></span>");
+          .append("</span>");
+      if (!secLabel.isEmpty()) {
+        sb.append("<span class=\"ks-lang-code\">")
+            .append(esc(secLabel))
+            .append("</span>");
+      }
+      sb.append("</span>");
       if (active) {
         sb.append(
             "<svg class=\"ks-lang-check\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 10.5 8.2 14.2 15.5 6.8\"/></svg>");
