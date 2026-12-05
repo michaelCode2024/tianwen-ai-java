@@ -18,6 +18,10 @@ public class TianwenPayOrder {
     private Integer vipDays;
     private BigDecimal usdAmount;
     private BigDecimal cnyAmount;
+    /** 本单使用的抵扣积分数。 */
+    private Integer deductPoints;
+    /** 本单积分抵扣的 USD 金额。 */
+    private BigDecimal deductUsd;
     private String chainKey;
     private String coin;
     private String expectedAmount;

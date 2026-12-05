@@ -18,6 +18,8 @@ public class CreatePayOrderRequest {
     private String coin;
     /** 自定义储值金额（USD 等值，仅 topup_custom 使用）。 */
     private BigDecimal amountUsd;
+    /** 是否使用抵扣积分进行部分折扣（仅单场解锁与会员订单可用，不可全额免费抵扣）。 */
+    private Boolean usePoints;
     /** 客户端语言（zh 或 en）。 */
     private String lang;
 }

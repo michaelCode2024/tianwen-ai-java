@@ -142,6 +142,10 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 payProperties.getSupremeUsdAmount(), payProperties.getSupremeCnyAmount(),
                 "至尊VIP（月卡）", "Supreme VIP (30 Days)"));
         out.put("plans", plans);
+        out.put("pointsPerUsd", 100);
+        out.put("maxPointDiscountRatio", 0.50D);
+        out.put("checkinRewardPoints", 10);
+        out.put("minPayUsdAfterDiscount", "0.50");
         return out;
     }
 
@@ -173,6 +177,12 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 lang,
                 req == null ? null : req.getAmountUsd()
         );
+        DiscountedSpec discounted = applyPointDiscount(
+                user,
+                spec,
+                req != null && Boolean.TRUE.equals(req.getUsePoints()),
+                lang
+        );
         String mchOrderNo = generateMchOrderNo();
 
         TianwenPayOrder order = new TianwenPayOrder();
@@ -184,16 +194,21 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         order.setRecommendationId(spec.recommendationId);
         order.setVipLevel(spec.vipLevel);
         order.setVipDays(spec.vipDays);
-        order.setUsdAmount(spec.usdAmount);
-        order.setCnyAmount(spec.cnyAmount);
+        order.setUsdAmount(discounted.usdAmount);
+        order.setCnyAmount(discounted.cnyAmount);
+        order.setDeductPoints(discounted.deductPoints);
+        order.setDeductUsd(discounted.deductUsd);
         order.setChainKey(chainKey);
         order.setCoin(coin);
-        order.setExpectedAmount(formatDecimal(spec.usdAmount));
+        order.setExpectedAmount(formatDecimal(discounted.usdAmount));
         order.setStatus("PENDING");
         order.setFulfilled(0);
         order.setExpireAt(System.currentTimeMillis() + Math.max(300, payProperties.getExpireSeconds()) * 1000L);
 
         payOrderMapper.insert(order);
+        if (discounted.deductPoints > 0) {
+            userService.evictUserCacheById(user.getId());
+        }
 
         String notifyUrl = resolveNotifyUrl(requestOrigin);
         String returnUrl = resolveReturnUrl(requestOrigin, mchOrderNo, lang);
@@ -203,8 +218,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         payload.put("userId", String.valueOf(user.getId()));
         payload.put("chainKey", chainKey);
         payload.put("coin", coin);
-        payload.put("amount", formatDecimal(spec.usdAmount));
-        payload.put("cnyAmount", formatDecimal(spec.cnyAmount));
+        payload.put("amount", formatDecimal(discounted.usdAmount));
+        payload.put("cnyAmount", formatDecimal(discounted.cnyAmount));
         payload.put("title", spec.title);
         payload.put("allowChainSwitch", Boolean.TRUE);
         payload.put("expireSeconds", Math.max(300, payProperties.getExpireSeconds()));
@@ -393,7 +408,13 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
 
         PlanSpec spec = resolvePlanSpec(planCode, req == null ? null : req.getRecommendationId(), user, lang, null);
-        int deducted = userMapper.deductBalance(user.getId(), spec.usdAmount);
+        DiscountedSpec discounted = applyPointDiscount(
+                user,
+                spec,
+                req != null && Boolean.TRUE.equals(req.getUsePoints()),
+                lang
+        );
+        int deducted = userMapper.deductBalance(user.getId(), discounted.usdAmount);
         if (deducted <= 0) {
             throw new ServiceException(en ? "Insufficient wallet balance, please top up first" : "U钱包余额不足，请先储值");
         }
@@ -408,12 +429,14 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         order.setRecommendationId(spec.recommendationId);
         order.setVipLevel(spec.vipLevel);
         order.setVipDays(spec.vipDays);
-        order.setUsdAmount(spec.usdAmount);
-        order.setCnyAmount(spec.cnyAmount);
+        order.setUsdAmount(discounted.usdAmount);
+        order.setCnyAmount(discounted.cnyAmount);
+        order.setDeductPoints(discounted.deductPoints);
+        order.setDeductUsd(discounted.deductUsd);
         order.setChainKey("wallet");
         order.setCoin("USDT");
-        order.setExpectedAmount(formatDecimal(spec.usdAmount));
-        order.setActualAmount(formatDecimal(spec.usdAmount));
+        order.setExpectedAmount(formatDecimal(discounted.usdAmount));
+        order.setActualAmount(formatDecimal(discounted.usdAmount));
         order.setStatus("PENDING");
         order.setFulfilled(0);
         order.setExpireAt(System.currentTimeMillis());
@@ -424,17 +447,17 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 "WALLET-" + mchOrderNo,
                 "wallet",
                 "USDT",
-                formatDecimal(spec.usdAmount),
+                formatDecimal(discounted.usdAmount),
                 null
         );
 
         fulfillBusinessBenefit(user.getId(), spec.orderType, spec.planCode, spec.recommendationId,
-                spec.vipLevel, spec.vipDays, spec.usdAmount, spec.cnyAmount, mchOrderNo);
+                spec.vipLevel, spec.vipDays, discounted.usdAmount, discounted.cnyAmount, mchOrderNo);
 
         TianwenH5User freshUser = userMapper.selectById(user.getId());
         recordAccountLogQuietly(
                 user.getId(),
-                spec.usdAmount.negate(),
+                discounted.usdAmount.negate(),
                 0,
                 freshUser,
                 "U钱包余额秒付:" + spec.planCode + "(" + mchOrderNo + ")",
@@ -1114,6 +1137,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         m.put("vipDays", o.getVipDays());
         m.put("usdAmount", o.getUsdAmount() == null ? null : formatDecimal(o.getUsdAmount()));
         m.put("cnyAmount", o.getCnyAmount() == null ? null : formatDecimal(o.getCnyAmount()));
+        m.put("deductPoints", o.getDeductPoints() == null ? 0 : o.getDeductPoints());
+        m.put("deductUsd", o.getDeductUsd() == null ? "0" : formatDecimal(o.getDeductUsd()));
         m.put("chainKey", o.getChainKey());
         m.put("coin", o.getCoin());
         m.put("expectedAmount", o.getExpectedAmount());
@@ -1283,6 +1308,61 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     private static String nonEmptyOrDefault(String s, String def) {
         String t = trimToEmpty(s);
         return t.isEmpty() ? def : t;
+    }
+
+    /**
+     * 计算并原子扣减抵扣积分：仅对单场解锁与会员订单生效，最高抵扣订单原价的 50% 且折后实付不少于 0.50 USD。
+     *
+     * @param user 当前登录用户
+     * @param spec 原始套餐规格
+     * @param usePoints 是否启用积分抵扣
+     * @param lang 客户端语言
+     * @return 折算后的实付金额与扣减积分明细
+     */
+    private DiscountedSpec applyPointDiscount(TianwenH5User user, PlanSpec spec, boolean usePoints, String lang) {
+        if (!usePoints || (!"unlock".equalsIgnoreCase(spec.orderType) && !"member".equalsIgnoreCase(spec.orderType))) {
+            return new DiscountedSpec(spec.usdAmount, spec.cnyAmount, 0, BigDecimal.ZERO);
+        }
+        TianwenH5User fresh = userMapper.selectById(user.getId());
+        int availablePoints = (fresh != null && fresh.getDeductPoints() != null) ? fresh.getDeductPoints() : 0;
+        BigDecimal minPayUsd = new BigDecimal("0.50");
+        if (availablePoints <= 0 || spec.usdAmount.compareTo(minPayUsd) <= 0) {
+            return new DiscountedSpec(spec.usdAmount, spec.cnyAmount, 0, BigDecimal.ZERO);
+        }
+        BigDecimal halfCap = spec.usdAmount.multiply(new BigDecimal("0.50")).setScale(2, RoundingMode.DOWN);
+        BigDecimal floorCap = spec.usdAmount.subtract(minPayUsd);
+        BigDecimal maxDiscountUsd = halfCap.min(floorCap);
+        if (maxDiscountUsd.compareTo(BigDecimal.ZERO) <= 0) {
+            return new DiscountedSpec(spec.usdAmount, spec.cnyAmount, 0, BigDecimal.ZERO);
+        }
+        int maxPointsByOrder = maxDiscountUsd.multiply(BigDecimal.valueOf(100)).intValue();
+        int usedPoints = Math.min(availablePoints, maxPointsByOrder);
+        if (usedPoints <= 0) {
+            return new DiscountedSpec(spec.usdAmount, spec.cnyAmount, 0, BigDecimal.ZERO);
+        }
+        int updated = userMapper.deductPoints(user.getId(), usedPoints);
+        if (updated <= 0) {
+            boolean en = "en".equals(lang);
+            throw new ServiceException(en ? "Insufficient discount points, please refresh" : "抵扣积分不足，请刷新后重试");
+        }
+        BigDecimal discountUsd = BigDecimal.valueOf(usedPoints).divide(BigDecimal.valueOf(100), 2, RoundingMode.DOWN);
+        BigDecimal finalUsd = spec.usdAmount.subtract(discountUsd);
+        BigDecimal finalCny = spec.cnyAmount.multiply(finalUsd).divide(spec.usdAmount, 2, RoundingMode.HALF_UP);
+        return new DiscountedSpec(finalUsd, finalCny, usedPoints, discountUsd);
+    }
+
+    private static final class DiscountedSpec {
+        final BigDecimal usdAmount;
+        final BigDecimal cnyAmount;
+        final int deductPoints;
+        final BigDecimal deductUsd;
+
+        DiscountedSpec(BigDecimal usdAmount, BigDecimal cnyAmount, int deductPoints, BigDecimal deductUsd) {
+            this.usdAmount = usdAmount;
+            this.cnyAmount = cnyAmount;
+            this.deductPoints = deductPoints;
+            this.deductUsd = deductUsd;
+        }
     }
 
     private static final class PlanSpec {

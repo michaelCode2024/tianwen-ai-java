@@ -7,9 +7,12 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "tianwen.ai")
 public class TianwenAiProperties {
     private long sessionSeconds = 30L * 24 * 60 * 60;
-    private int freeViewCount = 3;
+    private int freeViewCount = 2;
     private int checkinRewardDays = 7;
-    private int checkinRewardFreeViews = 1;
+    private int checkinRewardFreeViews = 0;
+    private int checkinRewardPoints = 10;
+    private int pointsPerUsd = 100;
+    private double maxPointDiscountRatio = 0.50D;
     private double defaultMinRate = 90D;
     private String defaultModel = "jiebao";
     private String paidUnlockAmount = "9.90";
@@ -28,6 +31,9 @@ public class TianwenAiProperties {
     public int getFreeViewCount(){return freeViewCount;} public void setFreeViewCount(int v){freeViewCount=v;}
     public int getCheckinRewardDays(){return checkinRewardDays;} public void setCheckinRewardDays(int v){checkinRewardDays=v;}
     public int getCheckinRewardFreeViews(){return checkinRewardFreeViews;} public void setCheckinRewardFreeViews(int v){checkinRewardFreeViews=v;}
+    public int getCheckinRewardPoints(){return checkinRewardPoints;} public void setCheckinRewardPoints(int v){checkinRewardPoints=v;}
+    public int getPointsPerUsd(){return pointsPerUsd;} public void setPointsPerUsd(int v){pointsPerUsd=v;}
+    public double getMaxPointDiscountRatio(){return maxPointDiscountRatio;} public void setMaxPointDiscountRatio(double v){maxPointDiscountRatio=v;}
     public double getDefaultMinRate(){return defaultMinRate;} public void setDefaultMinRate(double v){defaultMinRate=v;}
     public String getDefaultModel(){return defaultModel;} public void setDefaultModel(String v){defaultModel=v;}
     public String getPaidUnlockAmount(){return paidUnlockAmount;} public void setPaidUnlockAmount(String v){paidUnlockAmount=v;}

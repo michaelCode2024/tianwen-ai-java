@@ -14,6 +14,10 @@ public interface ITianwenUserService {
     Map<String, Object> me(String bearerToken);
     Map<String, Object> checkin(String bearerToken);
     Map<String, Object> unlock(String bearerToken, String recommendationId, String unlockType);
+    /** 更新或首次设置独立登录密码（Google SSO 用户首次设置可免填旧密码）。 */
+    Map<String, Object> updatePassword(String bearerToken, String oldPassword, String newPassword);
+    /** 查询当前用户的已解锁赛事历史记录列表。 */
+    Map<String, Object> unlockedHistory(String bearerToken, int limit);
     Map<String, Object> adminUsers(String q, int page, int pageSize);
     Map<String, Object> adminAdjust(Long userId, BigDecimal balanceDelta, Integer freeViewsDelta, String remark, String adminUsername);
     void evictUserCacheById(Long userId);

@@ -15,6 +15,8 @@
         <result property="vipDays" column="vip_days"/>
         <result property="usdAmount" column="usd_amount"/>
         <result property="cnyAmount" column="cny_amount"/>
+        <result property="deductPoints" column="deduct_points"/>
+        <result property="deductUsd" column="deduct_usd"/>
         <result property="chainKey" column="chain_key"/>
         <result property="coin" column="coin"/>
         <result property="expectedAmount" column="expected_amount"/>
@@ -46,6 +48,8 @@
             vip_days INT NOT NULL DEFAULT 0,
             usd_amount DECIMAL(18,6) NOT NULL,
             cny_amount DECIMAL(18,2) DEFAULT NULL,
+            deduct_points INT NOT NULL DEFAULT 0,
+            deduct_usd DECIMAL(10,2) NOT NULL DEFAULT 0.00,
             chain_key VARCHAR(32) NOT NULL DEFAULT 'auto',
             coin VARCHAR(24) NOT NULL DEFAULT 'USDT',
             expected_amount VARCHAR(64) DEFAULT NULL,
@@ -71,12 +75,14 @@
         INSERT INTO tw_h5_pay_order(
             mch_order_no, gateway_order_no, user_id, order_type, plan_code, title,
             recommendation_id, vip_level, vip_days, usd_amount, cny_amount,
+            deduct_points, deduct_usd,
             chain_key, coin, expected_amount, pay_address, qr_content, deep_link,
             checkout_url, status, fulfilled, expire_at, created_at, updated_at
         )
         VALUES (
             #{mchOrderNo}, #{gatewayOrderNo}, #{userId}, #{orderType}, #{planCode}, #{title},
             #{recommendationId}, COALESCE(#{vipLevel}, 0), COALESCE(#{vipDays}, 0), #{usdAmount}, #{cnyAmount},
+            COALESCE(#{deductPoints}, 0), COALESCE(#{deductUsd}, 0),
             #{chainKey}, #{coin}, #{expectedAmount}, #{payAddress}, #{qrContent}, #{deepLink},
             #{checkoutUrl}, COALESCE(#{status}, 'PENDING'), COALESCE(#{fulfilled}, 0), #{expireAt}, NOW(), NOW()
         )

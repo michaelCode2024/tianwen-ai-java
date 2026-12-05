@@ -43,6 +43,28 @@
         </foreach>
     </select>
 
+    <select id="selectUnlockedHistory" resultType="java.util.LinkedHashMap">
+        SELECT u.id,
+               u.recommendation_id AS recommendationId,
+               u.unlock_type AS unlockType,
+               u.amount,
+               DATE_FORMAT(u.created_at, '%Y-%m-%d %H:%i:%s') AS createdAt,
+               r.model,
+               r.sport,
+               r.league_name AS leagueName,
+               r.home_team AS homeTeam,
+               r.guest_team AS guestTeam,
+               DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS matchTime,
+               r.rate,
+               r.result_status AS resultStatus
+        FROM tw_h5_recommend_unlock u
+        LEFT JOIN football_ai_recommend_record r
+            ON CAST(r.id AS CHAR) = u.recommendation_id
+        WHERE u.user_id = #{userId}
+        ORDER BY u.id DESC
+        LIMIT #{limit}
+    </select>
+
     <insert id="insert"
             parameterType="com.ruoyi.tianwen.domain.TianwenUnlock"
             useGeneratedKeys="true"

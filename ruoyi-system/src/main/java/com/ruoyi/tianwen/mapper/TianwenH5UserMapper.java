@@ -29,6 +29,20 @@ public interface TianwenH5UserMapper {
             @Param("salt") String salt
     );
 
+    /**
+     * 更新用户登录密码并清除自动生成密码标记。
+     *
+     * @param id 用户 ID
+     * @param passwordHash BCrypt 密码哈希
+     * @param salt 盐值（BCrypt 传空字符串）
+     * @return 受影响行数
+     */
+    int updatePasswordAndClearAuto(
+            @Param("id") Long id,
+            @Param("passwordHash") String passwordHash,
+            @Param("salt") String salt
+    );
+
     int updateAsset(
             @Param("id") Long id,
             @Param("balance") BigDecimal balance,
@@ -38,6 +52,30 @@ public interface TianwenH5UserMapper {
     int addFreeViews(
             @Param("id") Long id,
             @Param("delta") Integer delta
+    );
+
+    /**
+     * 原子增加用户抵扣积分余额。
+     *
+     * @param id 用户 ID
+     * @param delta 增加积分数（正数）
+     * @return 受影响行数
+     */
+    int addDeductPoints(
+            @Param("id") Long id,
+            @Param("delta") Integer delta
+    );
+
+    /**
+     * 原子扣减用户抵扣积分余额，仅当可用积分大于等于扣减值时生效。
+     *
+     * @param id 用户 ID
+     * @param points 扣减积分数
+     * @return 受影响行数；返回 0 表示积分不足
+     */
+    int deductPoints(
+            @Param("id") Long id,
+            @Param("points") Integer points
     );
 
     int decrementFreeView(Long id);

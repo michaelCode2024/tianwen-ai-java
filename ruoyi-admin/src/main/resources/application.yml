@@ -147,9 +147,12 @@ xss:
 tianwen:
   ai:
     session-seconds: 2592000
-    free-view-count: 3
+    free-view-count: 2
     checkin-reward-days: 7
-    checkin-reward-free-views: 1
+    checkin-reward-free-views: 0
+    checkin-reward-points: 10
+    points-per-usd: 100
+    max-point-discount-ratio: 0.50
     default-min-rate: 90
     default-model: jiebao
     paid-unlock-amount: '9.90'
