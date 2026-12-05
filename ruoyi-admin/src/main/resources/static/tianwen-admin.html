@@ -2,110 +2,603 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
   <title>天问 AI 分析后台</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23635BFF%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%237928CA%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2216%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpath%20d%3D%22M18%2042l9-10%208%207%2011-15%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%2224%22%20r%3D%223.5%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #f3f5f7;
-      --card: #fff;
-      --line: #e4e8ec;
-      --ink: #1b2430;
-      --muted: #6b7785;
-      --green: #0f9d58;
-      --red: #d93025;
-      --wait: #5f6b76;
+      --bg: #FAF8FF;
+      --surface: #FFFFFF;
+      --surface-soft: #F2F3FF;
+      --border: #E2E7FF;
+      --border-subtle: #EEF0FF;
+      --ink: #131B2E;
+      --ink-secondary: #475569;
+      --ink-muted: #64748B;
+      --indigo: #635BFF;
+      --indigo-dark: #5347EE;
+      --violet: #7928CA;
+      --gold: #D97706;
+      --emerald: #059669;
+      --emerald-bg: #ECFDF5;
+      --rose: #E11D48;
+      --rose-bg: #FFF1F2;
+      --slate-bg: #F1F5F9;
+      --shadow-card: 0 12px 32px -12px rgba(19, 27, 46, 0.07), 0 2px 6px rgba(99, 91, 255, 0.04);
+      --shadow-login: 0 24px 56px -14px rgba(99, 91, 255, 0.16), 0 8px 24px rgba(19, 27, 46, 0.06);
+      --font-sans: "Plus Jakarta Sans", "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", "PingFang SC", "Microsoft YaHei", "Yu Gothic", "Malgun Gothic", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; background: var(--bg); color: var(--ink); }
-    body { font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
-    .bar {
-      position: sticky; top: 0; z-index: 5;
-      background: #fff; border-bottom: 1px solid var(--line); padding: 12px 18px;
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { min-height: 100dvh; }
+    body {
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(at 10% 8%, rgba(99, 91, 255, 0.13) 0px, transparent 50%),
+        radial-gradient(at 90% 10%, rgba(0, 212, 255, 0.12) 0px, transparent 48%),
+        radial-gradient(at 52% 92%, rgba(121, 40, 202, 0.08) 0px, transparent 52%);
+      background-attachment: fixed;
+      color: var(--ink);
+      font-size: 13.5px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
     }
-    .bar-inner { max-width: 1280px; margin: 0 auto; }
-    h1 { margin: 0; font-size: 18px; }
-    .sub { margin: 4px 0 10px; color: var(--muted); }
-    .tools, .days, .stats, .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    .field { flex: 1; min-width: 160px; background: #f7f9fb; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
-    .field span { display: block; color: var(--muted); font-size: 11px; }
-    .field input { width: 100%; border: 0; outline: 0; background: transparent; font: inherit; }
-    button, .tab, .day, .filter {
-      border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; font: inherit;
+    .hide { display: none !important; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+    /* 未登录极简居中门禁 */
+    .auth-gate {
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
     }
-    button.primary { background: #111827; color: #fff; border-color: #111827; font-weight: 700; }
-    .tab.on, .day.on, .filter.on { background: #111827; color: #fff; border-color: #111827; }
-    .stat { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 88px; }
-    .stat b { display: block; font-size: 18px; }
-    .stat span { color: var(--muted); font-size: 12px; }
-    .wrap { max-width: 1280px; margin: 0 auto; padding: 12px 18px 40px; }
-    .table-wrap { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: auto; }
-    table { width: 100%; border-collapse: collapse; min-width: 980px; }
-    th { position: sticky; top: 0; background: #f8fafc; text-align: left; color: var(--muted); font-weight: 600; padding: 10px; border-bottom: 1px solid var(--line); }
-    td { padding: 10px; border-bottom: 1px solid #eef1f4; vertical-align: top; }
-    tr { cursor: pointer; }
-    tr:hover { background: #f7fbf8; }
-    tr.on { background: #eef7f1; }
-    .teams { font-weight: 700; }
-    .league { color: var(--muted); font-size: 12px; }
-    .score { font-weight: 800; font-variant-numeric: tabular-nums; }
+    .auth-card {
+      width: 100%;
+      max-width: 400px;
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 34px 28px 30px;
+      box-shadow: var(--shadow-login);
+      text-align: center;
+    }
+    .brand-emblem {
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
+      margin: 0 auto 16px;
+      background: linear-gradient(135deg, #635BFF 0%, #5347EE 52%, #7928CA 100%);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 26px -8px rgba(99, 91, 255, 0.48), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+    }
+    .brand-emblem.sm {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .auth-title {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      margin-bottom: 22px;
+    }
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: left;
+    }
+    .auth-field label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-bottom: 6px;
+    }
+    .auth-input {
+      width: 100%;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FAF8FF;
+      color: var(--ink);
+      font-size: 14px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+    .auth-input:focus {
+      background: #FFFFFF;
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
+    }
+    .btn-primary {
+      height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #635BFF 0%, #5347EE 50%, #7928CA 100%);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 10px 24px -8px rgba(99, 91, 255, 0.48);
+      transition: transform 0.14s ease, filter 0.16s ease, opacity 0.16s ease;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .auth-err {
+      min-height: 20px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--rose);
+      text-align: center;
+    }
+
+    /* 登录后 Luminous 磨砂吸顶顶栏 */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .topbar-brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .topbar-title {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--surface-soft);
+      padding: 3.5px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.16s ease;
+    }
+    .seg-btn.on {
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      color: #FFFFFF;
+      box-shadow: 0 4px 12px -4px rgba(99, 91, 255, 0.45);
+    }
+    .btn-ghost {
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+    .btn-ghost:hover:not(:disabled) {
+      border-color: #A5B4FC;
+      background: #FAF8FF;
+      color: var(--indigo);
+    }
+    .btn-ghost.danger:hover {
+      border-color: #FECDD3;
+      background: var(--rose-bg);
+      color: var(--rose);
+    }
+    .btn-ghost:disabled { opacity: 0.58; cursor: not-allowed; }
+    @keyframes ksSpin { to { transform: rotate(360deg); } }
+    .spin-ico { width: 14px; height: 14px; display: block; }
+    .btn-ghost.is-loading .spin-ico { animation: ksSpin 0.72s linear infinite; color: var(--indigo); }
+
+    /* 主容器 */
+    .main-wrap {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 22px 24px 56px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .toolbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .search-box {
+      position: relative;
+      flex: 1;
+      min-width: 220px;
+      max-width: 340px;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 15px;
+      height: 15px;
+      color: var(--ink-muted);
+      pointer-events: none;
+    }
+    .search-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px 0 36px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      box-shadow: 0 2px 6px rgba(19, 27, 46, 0.03);
+    }
+    .search-input:focus {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.13);
+    }
+    .pill-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .day-pill, .filter-pill {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    .day-pill:hover, .filter-pill:hover {
+      border-color: #A5B4FC;
+      color: var(--indigo);
+    }
+    .day-pill.on, .filter-pill.on {
+      background: #EEF0FF;
+      border-color: var(--indigo);
+      color: var(--indigo-dark);
+      font-weight: 700;
+    }
+
+    /* 6 张 KPI 悬浮卡 */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1024px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+      box-shadow: var(--shadow-card);
+    }
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      line-height: 1.2;
+    }
+    .kpi-val.v-hit { color: var(--emerald); }
+    .kpi-val.v-miss { color: var(--rose); }
+    .kpi-val.v-rate {
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .kpi-label {
+      margin-top: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    /* 表格卡 */
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+    .table-scroll { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 960px;
+      text-align: left;
+    }
+    th {
+      padding: 12px 14px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tbody tr { cursor: pointer; transition: background 0.14s ease; }
+    tbody tr:hover { background: #FAF8FF; }
+    tbody tr.on { background: #EEF0FF; }
+    .teams { font-weight: 700; color: var(--ink); }
+    .league { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+    .score { font-weight: 800; font-size: 14px; color: var(--ink); }
     .pick { display: flex; flex-direction: column; gap: 4px; }
-    .badge { display: inline-block; width: fit-content; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
-    .hit { background: #e6f4ea; color: var(--green); }
-    .miss { background: #fce8e6; color: var(--red); }
-    .push { background: #eef1f4; color: #3c4a57; }
-    .pending { background: #f3f4f6; color: var(--wait); }
-    .empty, .err { padding: 36px 12px; text-align: center; color: var(--muted); }
-    .err { color: var(--red); }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .hit { background: var(--emerald-bg); color: var(--emerald); }
+    .miss { background: var(--rose-bg); color: var(--rose); }
+    .push { background: var(--slate-bg); color: #475569; }
+    .pending { background: #F4F5FF; color: var(--indigo-dark); }
+    .muted { color: var(--ink-muted); }
+    .flash-err {
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: var(--rose-bg);
+      border: 1px solid #FECDD3;
+      color: var(--rose);
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    /* 方案 A 磨砂层叠卡片空状态 */
+    .ks-empty-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 44px 16px;
+      text-align: center;
+    }
+    .ks-empty-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 4px;
+    }
+    .ks-empty-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* 右侧平滑分析抽屉 */
     .sheet {
-      position: fixed; inset: 0; z-index: 20; display: none;
-      background: rgba(17, 24, 39, .35);
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(19, 27, 46, 0.36);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
     }
-    .sheet.open { display: block; }
+    .sheet.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
     .sheet-body {
-      position: absolute; top: 0; right: 0; height: 100%; width: min(560px, 100%);
-      background: #fff; overflow: auto; padding: 18px 18px 48px;
-      box-shadow: -8px 0 24px rgba(0,0,0,.12);
+      position: absolute;
+      top: 0;
+      right: 0;
+      height: 100%;
+      width: min(560px, 100%);
+      background: #FFFFFF;
+      border-left: 1px solid var(--border);
+      overflow-y: auto;
+      padding: 22px 22px 48px;
+      box-shadow: -16px 0 42px rgba(19, 27, 46, 0.16);
+      transform: translateX(100%);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .sheet-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
-    .close { min-width: 64px; }
-    .block { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-    .block h3 { margin: 0 0 8px; font-size: 14px; }
-    .bar-row { display: grid; grid-template-columns: 42px 1fr 52px; gap: 8px; align-items: center; margin: 6px 0; }
-    .hbar { height: 6px; background: #edf1f4; border-radius: 99px; overflow: hidden; }
-    .hbar i { display: block; height: 100%; background: var(--green); }
-    .step { padding: 8px 0; border-top: 1px solid var(--line); }
-    .step b { display: block; font-size: 12px; }
-    .muted { color: var(--muted); }
+    .sheet.open .sheet-body { transform: translateX(0); }
+    .sheet-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .block {
+      background: #FAF8FF;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+    }
+    .block h3 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--ink);
+      margin-bottom: 10px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 44px 1fr 52px;
+      gap: 10px;
+      align-items: center;
+      margin: 7px 0;
+      font-size: 12.5px;
+    }
+    .hbar {
+      height: 7px;
+      background: #E2E7FF;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .hbar i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, #635BFF 0%, #7928CA 100%);
+      border-radius: 999px;
+    }
+    .step {
+      padding: 9px 0;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .step:first-of-type { border-top: none; padding-top: 2px; }
+    .step b { display: block; font-size: 12.5px; color: var(--ink); margin-bottom: 2px; }
   </style>
 </head>
 <body>
-  <header class="bar">
-    <div class="bar-inner">
-      <h1>天问 AI 分析后台</h1>
-      <p class="sub">按日期看赛果。点一场会从右侧弹出分析，不跟着列表往下跑。</p>
-      <div class="tools">
-        <label class="field"><span>管理密钥</span><input id="key" type="password" /></label>
-        <label class="field"><span>搜索球队 / 联赛</span><input id="q" type="search" placeholder="例如 阿尔乌拉" /></label>
-        <span class="tab" data-model="jiebao">捷报</span>
-        <span class="tab" data-model="nami">纳米</span>
-        <button class="primary" id="load">读取历史</button>
+  <!-- 未登录极简居中登录卡（零后台内容外泄） -->
+  <main id="authGate" class="auth-gate">
+    <section class="auth-card" aria-label="管理员登录">
+      <div class="brand-emblem" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
       </div>
-    </div>
-  </header>
-  <div class="wrap">
-    <div class="days" id="days"></div>
-    <div class="stats" id="stats"></div>
-    <div class="filters" id="filters"></div>
-    <div id="flash"></div>
-    <div class="table-wrap" id="list"></div>
+      <h1 class="auth-title">天问 AI 分析后台</h1>
+      <form id="loginForm" class="auth-form">
+        <div class="auth-field">
+          <label for="loginKey">管理密钥</label>
+          <input id="loginKey" class="auth-input" type="password" autocomplete="current-password" placeholder="请输入管理密钥" required />
+        </div>
+        <button id="loginBtn" class="btn-primary" type="submit">登录</button>
+        <div id="authErr" class="auth-err" role="alert"></div>
+      </form>
+    </section>
+  </main>
+
+  <!-- 登录后完整 Luminous 工作台 -->
+  <div id="appShell" class="hide">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-brand">
+          <span class="brand-emblem sm" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
+          </span>
+          <span class="topbar-title">天问 AI 分析后台</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="seg-group" role="tablist" aria-label="数据源切换">
+            <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
+            <button type="button" class="seg-btn" data-model="nami">纳米</button>
+          </div>
+          <button type="button" class="btn-ghost" id="btnRefresh">
+            <svg class="spin-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            <span>刷新</span>
+          </button>
+          <button type="button" class="btn-ghost danger" id="btnLogout">退出登录</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-wrap">
+      <div class="toolbar-row">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="q" class="search-input" type="search" placeholder="搜索球队 / 联赛..." />
+        </div>
+        <div class="pill-row" id="filters"></div>
+      </div>
+
+      <div class="pill-row" id="days"></div>
+      <section class="kpi-grid" id="stats"></section>
+      <div id="flash"></div>
+      <section class="table-card" id="list"></section>
+    </main>
   </div>
-  <div class="sheet" id="sheet">
+
+  <!-- 右侧赛事分析详情抽屉 -->
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="赛事分析详情">
     <div class="sheet-body" id="panel"></div>
   </div>
+
   <script>
-    const KEY = "tianwen_admin_key";
+    const KEY_STORAGE = "tianwen_admin_key";
     const state = {
-      key: localStorage.getItem(KEY) || "",
+      key: localStorage.getItem(KEY_STORAGE) || "",
+      authed: false,
       date: "",
       model: "jiebao",
       q: "",
@@ -119,40 +612,59 @@
       selectedId: "",
     };
 
+    /** 转义 HTML 特殊字符，防止动态字段注入。 */
     function esc(v) {
       return String(v ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     }
+
+    /** 将小数概率格式化为百分比字符串。 */
     function percent(v) {
       const n = Number(v);
       return Number.isFinite(n) ? (Math.round(n * 1000) / 10) + "%" : "-";
     }
+
+    /** 计算泊松概率进度条宽度百分比（2%–100%）。 */
     function pctWidth(v) {
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(2, Math.min(100, Math.round(n * 100))) : 0;
     }
+
+    /** 格式化盘口方向与让球/大小数值。 */
     function marketText(m) {
       if (!m || !m.direction) return "暂无";
       return m.direction + (m.handicap == null || m.handicap === "" ? "" : " " + m.handicap);
     }
+
+    /** 格式化综合分推荐方向与盘口。 */
     function rankText(r) {
       if (!r || !r.direction) return "暂无方向";
       return r.direction + (r.handicap == null || r.handicap === "" ? "" : " " + r.handicap);
     }
+
+    /** 返回玩法结算结果分类编码（hit/miss/push/pending）。 */
     function kindOf(m) {
       return (m && m.resultKind) || "pending";
     }
+
+    /** 将结果编码映射为中文状态标签。 */
     function kindLabel(kind, fallback) {
       return ({ hit: "命中", miss: "未中", push: "走水", pending: "待结算" })[kind] || fallback || "待结算";
     }
+
+    /** 格式化终场比分文本。 */
     function scoreText(item) {
       if (item.final_home_score == null || item.final_away_score == null || item.final_home_score === "") return "-";
       return item.final_home_score + "-" + item.final_away_score;
     }
+
+    /** 收集单场赛事所有玩法及综合分推荐的结算状态集合。 */
     function itemKinds(item) {
       const kinds = (item.markets || []).map(kindOf);
       if (item.has_ranking) kinds.push(item.rankingKind || "pending");
       return kinds;
     }
+
+    /** 按搜索关键词与状态筛选胶囊过滤赛事列表。 */
     function filtered() {
       const q = state.q.trim().toLowerCase();
       return state.items.filter(item => {
@@ -162,6 +674,8 @@
         return itemKinds(item).includes(state.filter);
       });
     }
+
+    /** 汇总当前筛选结果下的已结算玩法数、命中/未中/走水数与命中率。 */
     function summarize(items) {
       let settled = 0, hit = 0, miss = 0, push = 0, pending = 0;
       items.forEach(item => {
@@ -176,23 +690,113 @@
       });
       return { settled, hit, miss, push, pending, rate: settled ? Math.round((hit / settled) * 1000) / 10 : 0 };
     }
-    async function api(path) {
-      const res = await fetch(path, { headers: { "X-Tianwen-Admin-Key": state.key } });
+
+    /** 渲染统一 Luminous 磨砂层叠卡片空状态。 */
+    function renderEmptyState(title, sub) {
+      return `
+        <div class="ks-empty-card">
+          <svg width="84" height="68" viewBox="0 0 88 72" fill="none" aria-hidden="true">
+            <ellipse cx="44" cy="64" rx="28" ry="5" fill="#635BFF" fill-opacity="0.10"/>
+            <rect x="18" y="14" width="52" height="38" rx="10" fill="#EEF0FF" stroke="#C7D2FE" stroke-width="1.2" transform="rotate(-4 44 33)"/>
+            <rect x="16" y="16" width="56" height="40" rx="11" fill="#FFFFFF" stroke="#D8DEFF" stroke-width="1.4"/>
+            <rect x="24" y="25" width="14" height="14" rx="4.5" fill="#635BFF"/>
+            <path d="M29 32h4m-2-2v4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+            <rect x="43" y="27" width="21" height="4" rx="2" fill="#CBD5E1"/>
+            <rect x="43" y="34" width="14" height="3.5" rx="1.75" fill="#E2E8F0"/>
+            <rect x="24" y="45" width="40" height="3.5" rx="1.75" fill="#EEF0FF"/>
+          </svg>
+          <div class="ks-empty-title">${esc(title)}</div>
+          ${sub ? `<div class="ks-empty-sub">${esc(sub)}</div>` : ""}
+        </div>
+      `;
+    }
+
+    /** 携带管理密钥请求后端分析接口，非 200 时抛出附带状态码的错误。 */
+    async function api(path, overrideKey) {
+      const key = overrideKey !== undefined ? overrideKey : state.key;
+      const res = await fetch(path, { headers: { "X-Tianwen-Admin-Key": key } });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || (data.code && Number(data.code) !== 200)) throw new Error(data.msg || data.error || "请求失败");
+      if (!res.ok || (data.code && Number(data.code) !== 200)) {
+        const err = new Error(data.msg || data.error || (res.status === 401 || res.status === 403 ? "管理密钥无效，请重新输入" : "请求失败"));
+        err.status = res.status;
+        throw err;
+      }
       return data;
     }
-    async function loadList(date) {
-      if (!state.key.trim()) {
-        state.items = [];
-        state.days = [];
-        state.error = "先填写管理密钥";
-        render();
+
+    /** 切换未登录极简门禁与已登录工作台可见性。 */
+    function syncAuthView() {
+      document.getElementById("authGate").classList.toggle("hide", state.authed);
+      document.getElementById("appShell").classList.toggle("hide", !state.authed);
+    }
+
+    /** 使用指定密钥校验登录态并拉取初始赛事列表。 */
+    async function verifyAndLogin(rawKey, silent) {
+      const trimmed = String(rawKey || "").trim();
+      const errEl = document.getElementById("authErr");
+      const btn = document.getElementById("loginBtn");
+      if (!trimmed) {
+        if (!silent) errEl.textContent = "请输入管理密钥";
         return;
       }
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "验证中...";
+      }
+      errEl.textContent = "";
+      try {
+        const data = await api(`/api/h5/admin/predictions?model=${encodeURIComponent(state.model)}`, trimmed);
+        state.key = trimmed;
+        state.authed = true;
+        localStorage.setItem(KEY_STORAGE, trimmed);
+        state.items = data.items || [];
+        state.days = data.days || [];
+        state.date = data.date || "";
+        state.emptyHint = data.emptyHint || "";
+        state.error = "";
+        syncAuthView();
+        render();
+      } catch (e) {
+        state.authed = false;
+        state.key = "";
+        localStorage.removeItem(KEY_STORAGE);
+        syncAuthView();
+        if (!silent) errEl.textContent = e.message || "管理密钥校验失败，请重试";
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = "登录";
+        }
+      }
+    }
+
+    /** 退出当前管理会话并返回极简登录卡。 */
+    function logout() {
+      closeSheet();
+      state.authed = false;
+      state.key = "";
+      state.items = [];
+      state.days = [];
+      state.date = "";
+      state.q = "";
+      state.filter = "all";
+      localStorage.removeItem(KEY_STORAGE);
+      document.getElementById("loginKey").value = "";
+      document.getElementById("authErr").textContent = "";
+      syncAuthView();
+    }
+
+    /** 拉取指定日期与数据源的历史预测列表。 */
+    async function loadList(date) {
+      if (!state.authed || !state.key) return;
       if (date !== undefined) state.date = date;
       state.loading = true;
       state.error = "";
+      const btnRef = document.getElementById("btnRefresh");
+      if (btnRef) {
+        btnRef.disabled = true;
+        btnRef.classList.add("is-loading");
+      }
       render();
       try {
         const query = [`model=${encodeURIComponent(state.model)}`];
@@ -206,18 +810,29 @@
           closeSheet();
         }
       } catch (e) {
+        if (e.status === 401 || e.status === 403) {
+          logout();
+          document.getElementById("authErr").textContent = "登录已失效，请重新输入管理密钥";
+          return;
+        }
         state.items = [];
         state.error = e.message;
       } finally {
         state.loading = false;
-        render();
+        if (btnRef) {
+          btnRef.disabled = false;
+          btnRef.classList.remove("is-loading");
+        }
+        if (state.authed) render();
       }
     }
+
+    /** 读取单场赛事的完整分析步骤、泊松概率与综合分推荐详情。 */
     async function loadDetail(matchId) {
       state.selectedId = matchId;
       markSelected();
       state.loading = true;
-      openSheet(`<div class="empty">正在读取分析...</div>`);
+      openSheet(renderEmptyState("正在读取赛事分析...", "请稍候"));
       try {
         state.detail = await api(`/api/h5/admin/predictions/${encodeURIComponent(state.model)}/${encodeURIComponent(matchId)}`);
         state.error = "";
@@ -229,121 +844,120 @@
         renderDrawer();
       }
     }
+
+    /** 关闭右侧赛事详情抽屉并清除选中态。 */
     function closeSheet() {
       state.selectedId = "";
       state.detail = null;
       document.getElementById("sheet").classList.remove("open");
       markSelected();
     }
+
+    /** 打开右侧详情抽屉并写入内容片段。 */
     function openSheet(html) {
       document.getElementById("sheet").classList.add("open");
       document.getElementById("panel").innerHTML = html;
     }
+
+    /** 同步表格当前选中行高亮样式。 */
     function markSelected() {
       document.querySelectorAll("tr[data-id]").forEach(el => {
         el.classList.toggle("on", el.dataset.id === String(state.selectedId));
       });
     }
-    function bindChrome() {
-      const key = document.getElementById("key");
-      const q = document.getElementById("q");
-      key.value = state.key;
-      q.value = state.q;
-      key.onblur = () => { state.key = key.value; localStorage.setItem(KEY, state.key); };
-      q.oninput = () => { state.q = q.value; renderList(); renderStats(); };
-      document.getElementById("load").onclick = () => {
-        state.key = key.value;
-        localStorage.setItem(KEY, state.key);
-        loadList("");
-      };
-      document.querySelectorAll(".tab").forEach(el => {
-        el.classList.toggle("on", el.dataset.model === state.model);
-        el.onclick = () => { state.model = el.dataset.model; closeSheet(); loadList(""); };
-      });
-      document.getElementById("sheet").onclick = e => {
-        if (e.target.id === "sheet") closeSheet();
-      };
-      document.onkeydown = e => { if (e.key === "Escape") closeSheet(); };
-    }
+
+    /** 渲染 6 张 KPI 统计卡与状态筛选胶囊。 */
     function renderStats() {
       const items = filtered();
       const s = summarize(items);
       document.getElementById("stats").innerHTML = `
-        <div class="stat"><b>${items.length}</b><span>${state.date || "-"} 场次</span></div>
-        <div class="stat"><b>${s.settled}</b><span>已结算玩法</span></div>
-        <div class="stat"><b>${s.hit}</b><span>命中</span></div>
-        <div class="stat"><b>${s.miss}</b><span>未中</span></div>
-        <div class="stat"><b>${s.push}</b><span>走水</span></div>
-        <div class="stat"><b>${s.settled ? s.rate + "%" : "-"}</b><span>命中率</span></div>
+        <div class="kpi-card"><div class="kpi-val mono">${items.length}</div><div class="kpi-label">${esc(state.date || "-")} 场次</div></div>
+        <div class="kpi-card"><div class="kpi-val mono">${s.settled}</div><div class="kpi-label">已结算玩法</div></div>
+        <div class="kpi-card"><div class="kpi-val mono v-hit">${s.hit}</div><div class="kpi-label">命中</div></div>
+        <div class="kpi-card"><div class="kpi-val mono v-miss">${s.miss}</div><div class="kpi-label">未中</div></div>
+        <div class="kpi-card"><div class="kpi-val mono">${s.push}</div><div class="kpi-label">走水</div></div>
+        <div class="kpi-card"><div class="kpi-val mono v-rate">${s.settled ? s.rate + "%" : "-"}</div><div class="kpi-label">命中率</div></div>
       `;
       document.getElementById("filters").innerHTML = [
         ["all", "全部"], ["hit", "命中"], ["miss", "未中"], ["push", "走水"], ["pending", "待结算"]
-      ].map(([id, label]) => `<span class="filter ${state.filter === id ? "on" : ""}" data-filter="${id}">${label}</span>`).join("");
-      document.querySelectorAll(".filter").forEach(el => el.onclick = () => {
+      ].map(([id, label]) => `<button type="button" class="filter-pill ${state.filter === id ? "on" : ""}" data-filter="${id}">${label}</button>`).join("");
+      document.querySelectorAll(".filter-pill").forEach(el => el.onclick = () => {
         state.filter = el.dataset.filter;
         renderList();
         renderStats();
       });
     }
+
+    /** 渲染日期切换胶囊列表。 */
     function renderDays() {
       document.getElementById("days").innerHTML = state.days.map(d => `
-        <span class="day ${d.day === state.date ? "on" : ""}" data-day="${esc(d.day)}">${esc(d.day.slice(5))} · ${esc(d.matches)}场</span>
+        <button type="button" class="day-pill ${d.day === state.date ? "on" : ""}" data-day="${esc(d.day)}">${esc(d.day.slice(5))} · ${esc(d.matches)}场</button>
       `).join("");
-      document.querySelectorAll(".day").forEach(el => el.onclick = () => loadList(el.dataset.day));
+      document.querySelectorAll(".day-pill").forEach(el => el.onclick = () => loadList(el.dataset.day));
     }
+
+    /** 渲染单格玩法预测与结算状态徽章。 */
     function marketCell(m) {
       if (!m || !m.available) return `<span class="muted">暂无</span>`;
       return `<div class="pick"><b>${esc(marketText(m))}</b><span class="badge ${kindOf(m)}">${esc(m.statusText || kindLabel(kindOf(m)))}</span></div>`;
     }
+
+    /** 渲染综合分推荐单元格。 */
     function rankingCell(item) {
       if (!item.has_ranking) return `<span class="muted">无推荐</span>`;
       const pick = (item.ranking_direction || "") + (item.ranking_handicap == null || item.ranking_handicap === "" ? "" : " " + item.ranking_handicap);
       return `<div class="pick"><b>${esc((item.ranking_market || "综合分") + (pick ? " " + pick : ""))}</b><span class="badge ${item.rankingKind || "pending"}">${esc(item.rankingStatusText || "待结算")}</span></div>`;
     }
+
+    /** 渲染赛事分析列表或空状态卡片。 */
     function renderList() {
       const root = document.getElementById("list");
       const items = filtered();
-      document.getElementById("flash").innerHTML = state.error ? `<div class="err">${esc(state.error)}</div>` : "";
+      document.getElementById("flash").innerHTML = state.error ? `<div class="flash-err">${esc(state.error)}</div>` : "";
       if (state.loading && !state.items.length) {
-        root.innerHTML = `<div class="empty">正在读取历史分析...</div>`;
+        root.innerHTML = renderEmptyState("正在读取历史分析...", "正在同步最新预测快照");
         return;
       }
       if (!items.length) {
-        root.innerHTML = `<div class="empty">${esc(state.emptyHint || "这一天还没有赛前快照")}</div>`;
+        root.innerHTML = renderEmptyState(state.emptyHint || "这一天还没有赛前快照", "可切换其他日期或数据源查看历史记录");
         return;
       }
       root.innerHTML = `
-        <table>
-          <thead>
-            <tr>
-              <th>时间</th><th>对阵</th><th>比分</th><th>欧赔</th><th>大小球</th><th>让分</th><th>综合分推荐</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${items.map(item => {
-              const markets = item.markets || [];
-              return `<tr data-id="${esc(item.match_id)}" class="${String(item.match_id) === String(state.selectedId) ? "on" : ""}">
-                <td>${esc((item.match_time || "").slice(11, 16) || "-")}<div class="league">${esc(item.league_name || "-")}</div></td>
-                <td><div class="teams">${esc(item.home_team || "-")} vs ${esc(item.guest_team || "-")}</div><div class="league">${esc(item.stage || "赛前")}</div></td>
-                <td class="score">${esc(scoreText(item))}</td>
-                <td>${marketCell(markets[0])}</td>
-                <td>${marketCell(markets[1])}</td>
-                <td>${marketCell(markets[2])}</td>
-                <td>${rankingCell(item)}</td>
-              </tr>`;
-            }).join("")}
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th><th>对阵</th><th>比分</th><th>欧赔</th><th>大小球</th><th>让分</th><th>综合分推荐</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${items.map(item => {
+                const markets = item.markets || [];
+                return `<tr data-id="${esc(item.match_id)}" class="${String(item.match_id) === String(state.selectedId) ? "on" : ""}">
+                  <td><span class="mono">${esc((item.match_time || "").slice(11, 16) || "-")}</span><div class="league">${esc(item.league_name || "-")}</div></td>
+                  <td><div class="teams">${esc(item.home_team || "-")} vs ${esc(item.guest_team || "-")}</div><div class="league">${esc(item.stage || "赛前")}</div></td>
+                  <td class="score mono">${esc(scoreText(item))}</td>
+                  <td>${marketCell(markets[0])}</td>
+                  <td>${marketCell(markets[1])}</td>
+                  <td>${marketCell(markets[2])}</td>
+                  <td>${rankingCell(item)}</td>
+                </tr>`;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
       `;
       root.querySelectorAll("tr[data-id]").forEach(el => el.onclick = () => loadDetail(el.dataset.id));
     }
+
+    /** 渲染右侧赛事分析抽屉内容。 */
     function renderDrawer() {
       if (!state.selectedId && !state.detail) {
         document.getElementById("sheet").classList.remove("open");
         return;
       }
       if (state.loading && !state.detail) {
-        openSheet(`<div class="empty">正在读取分析...</div>`);
+        openSheet(renderEmptyState("正在读取赛事分析...", "请稍候"));
         return;
       }
       const item = (state.detail && state.detail.item) || {};
@@ -353,40 +967,40 @@
       openSheet(`
         <div class="sheet-top">
           <div>
-            <div class="league">${esc(header.league_name || "-")} · ${esc(header.match_time || "-")}</div>
-            <h2 class="teams" style="margin:6px 0">${esc(header.home_team || "-")} vs ${esc(header.guest_team || "-")}</h2>
-            <div class="score">${esc(scoreText(item))}</div>
+            <div class="league">${esc(header.league_name || "-")} · <span class="mono">${esc(header.match_time || "-")}</span></div>
+            <h2 class="teams" style="margin:6px 0;font-size:17px;">${esc(header.home_team || "-")} vs ${esc(header.guest_team || "-")}</h2>
+            <div class="score mono">${esc(scoreText(item))}</div>
           </div>
-          <button class="close" id="closeSheet">关闭</button>
+          <button type="button" class="btn-ghost" id="closeSheet">关闭</button>
         </div>
-        ${state.error ? `<div class="err">${esc(state.error)}</div>` : ""}
+        ${state.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(state.error)}</div>` : ""}
         <div class="block">
           <h3>赛前三个方向</h3>
           ${(item.markets || []).map(m => `
-            <div style="display:flex;justify-content:space-between;gap:8px;margin:8px 0">
-              <span>${esc(m.label)} · ${esc(marketText(m))}</span>
+            <div style="display:flex;justify-content:space-between;gap:8px;margin:8px 0 3px;">
+              <strong>${esc(m.label)} · ${esc(marketText(m))}</strong>
               <span class="badge ${kindOf(m)}">${esc(m.statusText || "待结算")}</span>
             </div>
-            <div class="muted">赔率 ${esc(m.odds || "-")} · 概率 ${percent(m.prob)} · 凯利 ${esc(m.kelly || "-")}</div>
+            <div class="muted mono" style="font-size:12px;">赔率 ${esc(m.odds || "-")} · 概率 ${percent(m.prob)} · 凯利 ${esc(m.kelly || "-")}</div>
           `).join("") || `<div class="muted">这场还没有赛前快照。</div>`}
         </div>
         <div class="block">
           <h3>综合分推荐</h3>
           ${ranking.length ? ranking.map(r => `
-            <div style="display:flex;justify-content:space-between;gap:8px;margin:8px 0">
-              <span>${esc(r.stage || "-")} · ${esc(r.market || "-")} ${esc(rankText(r))}</span>
+            <div style="display:flex;justify-content:space-between;gap:8px;margin:8px 0 3px;">
+              <strong>${esc(r.stage || "-")} · ${esc(r.market || "-")} ${esc(rankText(r))}</strong>
               <span class="badge ${r.resultType === "push" ? "push" : (r.hit ? "hit" : (r.settled ? "miss" : "pending"))}">${esc(r.resultType === "push" ? "走水" : (r.hit ? "命中" : (r.settled ? "未中" : "待结算")))}</span>
             </div>
-            <div class="muted">支持率 ${esc(r.rate || "-")} · 综合分 ${esc(r.final_score || "-")} · 赔率 ${esc(r.odds || "-")}${r.actualScore ? " · 赛果 " + esc(r.actualScore) : ""}</div>
-          `).join("") : `<div class="muted">这场没有过综合分门槛，所以没有入库推荐。</div>`}
+            <div class="muted mono" style="font-size:12px;">支持率 ${esc(r.rate || "-")} · 综合分 ${esc(r.final_score || "-")} · 赔率 ${esc(r.odds || "-")}${r.actualScore ? " · 赛果 " + esc(r.actualScore) : ""}</div>
+          `).join("") : `<div class="muted">这场没有过综合分门槛，暂无入库推荐。</div>`}
         </div>
         ${item.match_id ? `
           <div class="block">
             <h3>泊松概率</h3>
             ${[["主胜", item.p_home], ["平局", item.p_draw], ["客胜", item.p_away]].map(([label, value]) => `
-              <div class="bar-row"><span>${label}</span><div class="hbar"><i style="width:${pctWidth(value)}%"></i></div><b>${percent(value)}</b></div>
+              <div class="bar-row"><span>${label}</span><div class="hbar"><i style="width:${pctWidth(value)}%"></i></div><b class="mono">${percent(value)}</b></div>
             `).join("")}
-            <div class="muted">参考比分 ${esc((item.score_home ?? "-") + "-" + (item.score_away ?? "-"))}</div>
+            <div class="muted mono" style="font-size:12px;margin-top:6px;">参考比分 ${esc((item.score_home ?? "-") + "-" + (item.score_away ?? "-"))}</div>
           </div>
           <div class="block">
             <h3>分析过程</h3>
@@ -397,15 +1011,49 @@
       const close = document.getElementById("closeSheet");
       if (close) close.onclick = closeSheet;
     }
+
+    /** 刷新已登录工作台的所有交互区域。 */
     function render() {
-      bindChrome();
+      document.querySelectorAll(".seg-btn[data-model]").forEach(el => {
+        el.classList.toggle("on", el.dataset.model === state.model);
+      });
       renderDays();
       renderStats();
       renderList();
       if (state.selectedId) renderDrawer();
     }
-    render();
-    if (state.key) loadList("");
+
+    /** 初始化登录表单、顶栏按钮、搜索框与抽屉事件绑定。 */
+    function init() {
+      document.getElementById("loginForm").onsubmit = e => {
+        e.preventDefault();
+        verifyAndLogin(document.getElementById("loginKey").value, false);
+      };
+      document.getElementById("q").oninput = e => {
+        state.q = e.target.value;
+        renderList();
+        renderStats();
+      };
+      document.querySelectorAll(".seg-btn[data-model]").forEach(el => {
+        el.onclick = () => {
+          if (state.model === el.dataset.model) return;
+          state.model = el.dataset.model;
+          closeSheet();
+          loadList("");
+        };
+      });
+      document.getElementById("btnRefresh").onclick = () => loadList(state.date || "");
+      document.getElementById("btnLogout").onclick = logout;
+      document.getElementById("sheet").onclick = e => {
+        if (e.target.id === "sheet") closeSheet();
+      };
+      document.onkeydown = e => { if (e.key === "Escape") closeSheet(); };
+
+      syncAuthView();
+      if (state.key) verifyAndLogin(state.key, true);
+    }
+
+    init();
   </script>
 </body>
 </html>
