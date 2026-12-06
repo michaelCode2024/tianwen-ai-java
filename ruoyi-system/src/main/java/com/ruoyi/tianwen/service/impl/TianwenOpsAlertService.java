@@ -1,0 +1,754 @@
+package com.ruoyi.tianwen.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.ruoyi.tianwen.domain.TianwenH5User;
+import com.ruoyi.tianwen.domain.TianwenPayOrder;
+import com.ruoyi.tianwen.domain.TianwenWithdrawOrder;
+import jakarta.annotation.PreDestroy;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * 天问体育私密 Telegram 运营通知与每日总览摘要服务。
+ *
+ * <p>通过统一 Ops Bridge（{@code OPS_BRIDGE_URL} / {@code OPS_BRIDGE_SECRET}）或直连 Bot API
+ * 异步投递留白卡片通知，内置有界冷却去重映射与严格 PII/地址脱敏，并向 Pulse 晚报提供只读日报查询。
+ */
+@Service
+public class TianwenOpsAlertService {
+
+    private static final Logger log = LoggerFactory.getLogger(TianwenOpsAlertService.class);
+    private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
+    private static final DateTimeFormatter BJ_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final Pattern ISO_DAY_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
+    private static final int MAX_COOLDOWN_ENTRIES = 2000;
+
+    private final String bridgeUrl;
+    private final String bridgeSecret;
+    private final String botToken;
+    private final String chatId;
+    private final String adminUrl;
+    private final JdbcTemplate jdbcTemplate;
+    private final HttpClient httpClient;
+    private final Executor asyncExecutor;
+    private final ExecutorService ownedExecutor;
+    private final ConcurrentHashMap<String, Long> cooldownMap = new ConcurrentHashMap<>();
+
+    /**
+     * Spring 容器注入构造函数，读取 {@code tianwen.ops.*} 配置并绑定可选 {@link JdbcTemplate}。
+     *
+     * @param bridgeUrl Ops Bridge 根地址
+     * @param bridgeSecret Ops Bridge 共享鉴权密钥
+     * @param botToken 直连降级 Telegram Bot Token
+     * @param chatId 直连降级目标频道/群组 ID
+     * @param adminUrl 天问后台直达链接
+     * @param jdbcTemplateProvider Spring 可选 JdbcTemplate 提供器
+     */
+    @Autowired
+    public TianwenOpsAlertService(
+            @Value("${tianwen.ops.bridge-url:}") String bridgeUrl,
+            @Value("${tianwen.ops.bridge-secret:}") String bridgeSecret,
+            @Value("${tianwen.ops.bot-token:}") String botToken,
+            @Value("${tianwen.ops.chat-id:}") String chatId,
+            @Value("${tianwen.ops.admin-url:https://sports.kitspry.com/tianwen-admin.html}") String adminUrl,
+            ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
+        this(
+                bridgeUrl,
+                bridgeSecret,
+                botToken,
+                chatId,
+                adminUrl,
+                jdbcTemplateProvider == null ? null : jdbcTemplateProvider.getIfAvailable(),
+                null);
+    }
+
+    /**
+     * 供单元测试构造的显式依赖版本，允许传入自定义 {@link Executor} 与 {@link JdbcTemplate}。
+     *
+     * @param bridgeUrl Ops Bridge 根地址
+     * @param bridgeSecret Ops Bridge 共享鉴权密钥
+     * @param botToken 直连降级 Telegram Bot Token
+     * @param chatId 直连降级目标频道/群组 ID
+     * @param adminUrl 天问后台直达链接
+     * @param jdbcTemplate 数据源 JdbcTemplate，可为 null
+     * @param customExecutor 自定义异步执行器，为 null 时创建守护线程池
+     */
+    TianwenOpsAlertService(
+            String bridgeUrl,
+            String bridgeSecret,
+            String botToken,
+            String chatId,
+            String adminUrl,
+            JdbcTemplate jdbcTemplate,
+            Executor customExecutor) {
+        this.bridgeUrl = resolveConfig(bridgeUrl, "OPS_BRIDGE_URL");
+        this.bridgeSecret = resolveConfig(bridgeSecret, "OPS_BRIDGE_SECRET");
+        this.botToken = resolveConfig(botToken, "TG_REPORT_BOT_TOKEN");
+        String resolvedChat = resolveConfig(chatId, "TG_REPORT_CHAT_ID");
+        if (resolvedChat.isEmpty()) {
+            resolvedChat = resolveFirstCommaToken(System.getenv("TG_REPORT_CHAT_IDS"));
+        }
+        this.chatId = resolvedChat;
+        String resolvedAdmin = resolveConfig(adminUrl, "TIANWEN_ADMIN_URL");
+        this.adminUrl = resolvedAdmin.isEmpty() ? "https://sports.kitspry.com/tianwen-admin.html" : resolvedAdmin;
+        this.jdbcTemplate = jdbcTemplate;
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(6))
+                .build();
+        if (customExecutor != null) {
+            this.ownedExecutor = null;
+            this.asyncExecutor = customExecutor;
+        } else {
+            this.ownedExecutor = Executors.newFixedThreadPool(2, runnable -> {
+                Thread t = new Thread(runnable, "tianwen-ops-alert");
+                t.setDaemon(true);
+                return t;
+            });
+            this.asyncExecutor = this.ownedExecutor;
+        }
+    }
+
+    /** 应用销毁时释放守护线程池资源。 */
+    @PreDestroy
+    public void shutdown() {
+        if (ownedExecutor != null) {
+            ownedExecutor.shutdownNow();
+        }
+    }
+
+    /**
+     * 在新用户注册成功并提交事务后异步推送运营通知卡片。
+     *
+     * @param user 新注册用户实体
+     * @param channel 注册渠道（如 Google SSO、手机号注册）
+     */
+    public void notifyUserRegistered(TianwenH5User user, String channel) {
+        if (user == null || user.getId() == null) {
+            return;
+        }
+        String ch = trimToEmpty(channel);
+        if (ch.isEmpty()) {
+            ch = "手机号注册";
+        }
+        String masked = maskAccount(user.getPhone());
+        int freeViews = user.getFreeViewsRemaining() == null ? 0 : user.getFreeViewsRemaining();
+        String nowBj = nowBeijing();
+        List<String> lines = List.of(
+                "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
+                "• <b>用户编号：</b><code>#" + user.getId() + "</code>",
+                "• <b>会员账号：</b><code>" + htmlEsc(masked) + "</code>",
+                "",
+                "• <b>注册渠道：</b>" + htmlEsc(ch),
+                "• <b>初始赠送：</b><code>" + freeViews + " 次免费解锁</code>",
+                "• <b>注册时间：</b><code>" + nowBj + "</code>（北京时间）");
+        dispatchAfterCommit(
+                "🆕 【天问体育｜新用户注册】",
+                "新会员注册成功（" + ch + "）",
+                lines,
+                "tianwen:reg:" + user.getId(),
+                3600);
+    }
+
+    /**
+     * 在链上收银订单创建成功后异步推送待支付跟单通知卡片。
+     *
+     * @param order 已创建的支付订单实体
+     * @param user 下单用户实体
+     */
+    public void notifyOrderCreated(TianwenPayOrder order, TianwenH5User user) {
+        if (order == null || trimToEmpty(order.getMchOrderNo()).isEmpty()) {
+            return;
+        }
+        String planLabel = describeOrderPlan(order);
+        String usd = formatAmount(order.getUsdAmount(), order.getExpectedAmount());
+        String coin = nonEmptyOrDefault(order.getCoin(), "USDT");
+        String chain = nonEmptyOrDefault(order.getChainKey(), "auto").toUpperCase(Locale.ROOT);
+        String acct = user == null ? "用户" : maskAccount(user.getPhone());
+        Long uid = user != null && user.getId() != null ? user.getId() : order.getUserId();
+        String nowBj = nowBeijing();
+
+        List<String> lines = List.of(
+                "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
+                "• <b>会员账号：</b><code>#" + (uid == null ? "-" : uid) + " / " + htmlEsc(acct) + "</code>",
+                "",
+                "• <b>订单编号：</b><code>" + htmlEsc(order.getMchOrderNo()) + "</code>",
+                "• <b>订单类型：</b>" + htmlEsc(planLabel),
+                "• <b>应付金额：</b><code>" + htmlEsc(usd) + " " + htmlEsc(coin) + "</code>（通道：" + htmlEsc(chain) + "）",
+                "• <b>下单时间：</b><code>" + nowBj + "</code>（北京时间）");
+        dispatchAfterCommit(
+                "🧾 【天问体育｜收银订单创建】",
+                planLabel + " · 待支付 " + usd + " " + coin + "（" + chain + "）",
+                lines,
+                "tianwen:order_created:" + order.getMchOrderNo(),
+                3600);
+    }
+
+    /**
+     * 在链上回调确认支付或 U 钱包余额秒付履约完成后异步推送到账通知卡片。
+     *
+     * @param order 已支付订单实体
+     * @param user 付款用户实体
+     * @param payChannel 支付通道说明（如 链上实付 / U钱包秒付）
+     */
+    public void notifyOrderPaid(TianwenPayOrder order, TianwenH5User user, String payChannel) {
+        if (order == null || trimToEmpty(order.getMchOrderNo()).isEmpty()) {
+            return;
+        }
+        String planLabel = describeOrderPlan(order);
+        String paidAmt = formatAmount(order.getUsdAmount(), nonEmptyOrDefault(order.getActualAmount(), order.getExpectedAmount()));
+        String coin = nonEmptyOrDefault(order.getCoin(), "USDT");
+        String chain = nonEmptyOrDefault(order.getChainKey(), "auto").toUpperCase(Locale.ROOT);
+        String channelText = nonEmptyOrDefault(payChannel, chain);
+        String acct = user == null ? "用户" : maskAccount(user.getPhone());
+        Long uid = user != null && user.getId() != null ? user.getId() : order.getUserId();
+        String nowBj = nowBeijing();
+
+        List<String> lines = List.of(
+                "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
+                "• <b>会员账号：</b><code>#" + (uid == null ? "-" : uid) + " / " + htmlEsc(acct) + "</code>",
+                "",
+                "• <b>订单编号：</b><code>" + htmlEsc(order.getMchOrderNo()) + "</code>",
+                "• <b>履约权益：</b>" + htmlEsc(planLabel),
+                "• <b>支付通道：</b>" + htmlEsc(channelText),
+                "• <b>实付金额：</b><code>" + htmlEsc(paidAmt) + " " + htmlEsc(coin) + "</code>",
+                "• <b>到账时间：</b><code>" + nowBj + "</code>（北京时间）");
+        dispatchAfterCommit(
+                "💰 【天问体育｜支付到账履约】",
+                planLabel + " · 实收 " + paidAmt + " " + coin + "（" + channelText + "）",
+                lines,
+                "tianwen:order_paid:" + order.getMchOrderNo(),
+                86400);
+    }
+
+    /**
+     * 在用户提交 U 钱包提现申请并扣减余额后异步推送待审核通知卡片。
+     *
+     * @param order 提现申请单实体
+     * @param user 申请人实体
+     */
+    public void notifyWithdrawRequested(TianwenWithdrawOrder order, TianwenH5User user) {
+        if (order == null || trimToEmpty(order.getWithdrawNo()).isEmpty()) {
+            return;
+        }
+        String coin = nonEmptyOrDefault(order.getCoin(), "USDT");
+        String chain = nonEmptyOrDefault(order.getChainKey(), "tron").toUpperCase(Locale.ROOT);
+        String amount = formatAmount(order.getAmount(), "0");
+        String fee = formatAmount(order.getFee(), "0");
+        String net = formatAmount(order.getNetAmount(), "0");
+        String acct = user == null ? "用户" : maskAccount(user.getPhone());
+        Long uid = user != null && user.getId() != null ? user.getId() : order.getUserId();
+        String nowBj = nowBeijing();
+
+        List<String> lines = List.of(
+                "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
+                "• <b>会员账号：</b><code>#" + (uid == null ? "-" : uid) + " / " + htmlEsc(acct) + "</code>",
+                "",
+                "• <b>提现单号：</b><code>" + htmlEsc(order.getWithdrawNo()) + "</code>",
+                "• <b>提现网络：</b><code>" + htmlEsc(chain) + "</code>",
+                "• <b>收款地址：</b><code>" + htmlEsc(maskAddress(order.getToAddress())) + "</code>",
+                "• <b>申请金额：</b><code>" + htmlEsc(amount) + " " + htmlEsc(coin) + "</code>（手续费 " + htmlEsc(fee) + "，实到 " + htmlEsc(net) + "）",
+                "• <b>申请时间：</b><code>" + nowBj + "</code>（北京时间）");
+        dispatchAfterCommit(
+                "💸 【天问体育｜U钱包提现申请】",
+                "申请提现 " + amount + " " + coin + "（" + chain + " · 实到 " + net + "）",
+                lines,
+                "tianwen:withdraw:" + order.getWithdrawNo(),
+                86400);
+    }
+
+    /**
+     * 使用常量时间比对校验内部运维摘要接口请求头 {@code x-ops-bridge-key}。
+     *
+     * @param providedKey 请求头传入的密钥值
+     * @return 密钥已配置且匹配时返回 {@code true}，否则返回 {@code false}
+     */
+    public boolean isOpsBridgeAuthorized(String providedKey) {
+        String expected = trimToEmpty(bridgeSecret);
+        String actual = trimToEmpty(providedKey);
+        if (expected.isEmpty() || actual.isEmpty()) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8),
+                actual.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * 查询指定日期（默认北京时间当日）的天问体育真实业务汇总数据，供 Pulse 21:00 晚报拉取。
+     *
+     * @param dayInput 目标日期字符串（格式 {@code YYYY-MM-DD}），为空或非法时回退当日
+     * @return 符合跨项目运维摘要契约的只读 JSON Map
+     */
+    public Map<String, Object> buildOpsSummary(String dayInput) {
+        String day = normalizeDay(dayInput);
+        long newUsersToday = queryLongSafe(
+                "SELECT COUNT(1) FROM tw_h5_user WHERE DATE(created_at) = ?", 0L, day);
+        long paidOrdersToday = queryLongSafe(
+                "SELECT COUNT(1) FROM tw_h5_pay_order WHERE status = 'PAID' "
+                        + "AND DATE(COALESCE(paid_at, updated_at, created_at)) = ?",
+                0L,
+                day);
+        BigDecimal paidUsd = queryDecimalSafe(
+                "SELECT COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) "
+                        + "FROM tw_h5_pay_order WHERE status = 'PAID' "
+                        + "AND DATE(COALESCE(paid_at, updated_at, created_at)) = ?",
+                BigDecimal.ZERO,
+                day);
+        long pendingWithdraws = queryLongSafe(
+                "SELECT COUNT(1) FROM tw_h5_withdraw_order WHERE status = 'PENDING_AUDIT'", 0L);
+        long pendingPayOrders = queryLongSafe(
+                "SELECT COUNT(1) FROM tw_h5_pay_order WHERE status = 'PENDING'", 0L);
+        long totalUsers = queryLongSafe("SELECT COUNT(1) FROM tw_h5_user", 0L);
+
+        String paidAmountSummary = "$" + paidUsd.setScale(2, RoundingMode.HALF_UP).toPlainString() + " USDT";
+        Map<String, Object> extra = new LinkedHashMap<>();
+        extra.put("pendingWithdraws", pendingWithdraws);
+        extra.put("pendingPayOrders", pendingPayOrders);
+        extra.put("totalUsers", totalUsers);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("project", "tianwen-ai");
+        out.put("day", day);
+        out.put("newUsersToday", newUsersToday);
+        out.put("paidOrdersToday", paidOrdersToday);
+        out.put("paidAmountSummary", paidAmountSummary);
+        out.put("pendingCount", pendingWithdraws);
+        out.put("extra", extra);
+        return out;
+    }
+
+    /**
+     * 对用户手机号、邮箱或账号标识做严格脱敏处理，避免在通知频道暴露明文 PII。
+     *
+     * @param raw 原始手机号或邮箱字符串
+     * @return 脱敏后的展示文本
+     */
+    public static String maskAccount(String raw) {
+        String s = trimToEmpty(raw);
+        if (s.isEmpty()) {
+            return "匿名用户";
+        }
+        int atIdx = s.indexOf('@');
+        if (atIdx > 0 && atIdx < s.length() - 1) {
+            String local = s.substring(0, atIdx);
+            String domain = s.substring(atIdx);
+            String prefix = local.length() <= 3 ? local.substring(0, 1) : local.substring(0, 3);
+            return prefix + "***" + domain;
+        }
+        if (s.matches("^\\+?\\d{7,18}$")) {
+            return s.substring(0, Math.min(3, s.length()))
+                    + "****"
+                    + s.substring(Math.max(0, s.length() - 4));
+        }
+        if (s.length() <= 4) {
+            return s.substring(0, 1) + "***";
+        }
+        return s.substring(0, 2) + "***" + s.substring(s.length() - 2);
+    }
+
+    /**
+     * 对链上收款或提现钱包地址进行首尾截断脱敏，严禁输出完整地址。
+     *
+     * @param address 原始链上地址
+     * @return 首 4 尾 4 脱敏格式
+     */
+    public static String maskAddress(String address) {
+        String s = trimToEmpty(address);
+        if (s.isEmpty()) {
+            return "-";
+        }
+        if (s.length() <= 10) {
+            return s.substring(0, Math.min(2, s.length())) + "***" + s.substring(Math.max(0, s.length() - 2));
+        }
+        return s.substring(0, 4) + "..." + s.substring(s.length() - 4);
+    }
+
+    /**
+     * 将通知任务挂接到当前事务提交后异步执行；若当前无活跃事务则直接异步投递。
+     */
+    private void dispatchAfterCommit(
+            String title,
+            String banner,
+            List<String> lines,
+            String alertKey,
+            int cooldownSeconds) {
+        if (!isDispatchConfigured()) {
+            return;
+        }
+        Runnable task = () -> asyncExecutor.execute(
+                () -> sendOpsAlertSync(title, banner, lines, alertKey, cooldownSeconds));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
+    }
+
+    /**
+     * 执行单次留白卡片同步发送（含内存有界冷却去重校验），供异步任务与单元测试调用。
+     *
+     * @param title 卡片标题（含项目标签）
+     * @param banner 引用摘要横幅
+     * @param lines 正文行列表
+     * @param alertKey 冷却/去重键
+     * @param cooldownSeconds 冷却秒数
+     * @return 实际发出返回 {@code true}，被冷却抑制或未配置/失败返回 {@code false}
+     */
+    boolean sendOpsAlertSync(
+            String title,
+            String banner,
+            List<String> lines,
+            String alertKey,
+            int cooldownSeconds) {
+        if (!isDispatchConfigured()) {
+            return false;
+        }
+        if (!acquireCooldown(alertKey, cooldownSeconds)) {
+            return false;
+        }
+        try {
+            if (!bridgeUrl.isEmpty() && !bridgeSecret.isEmpty()) {
+                return postToOpsBridge(title, banner, lines, alertKey, cooldownSeconds);
+            }
+            if (!botToken.isEmpty() && !chatId.isEmpty()) {
+                return postDirectTelegram(title, banner, lines);
+            }
+            return false;
+        } catch (Exception e) {
+            log.warn("发送天问运营 Telegram 通知异常: title={}, reason={}", title, e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean postToOpsBridge(
+            String title,
+            String banner,
+            List<String> lines,
+            String alertKey,
+            int cooldownSeconds) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("title", title);
+        body.put("banner", banner);
+        body.put("lines", lines);
+        body.put("buttonText", "🔎 打开后台查看");
+        body.put("buttonUrl", adminUrl);
+        if (!trimToEmpty(alertKey).isEmpty()) {
+            body.put("alertKey", alertKey.trim());
+        }
+        if (cooldownSeconds > 0) {
+            body.put("cooldownSeconds", cooldownSeconds);
+        }
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(trimSlash(bridgeUrl) + "/api/v1/portal/ops-alert"))
+                .timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json")
+                .header("x-ops-bridge-key", bridgeSecret)
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.toJSONString(body), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            log.warn("Ops Bridge 推送返回异常状态: status={}, title={}", resp.statusCode(), title);
+            return false;
+        }
+        return true;
+    }
+
+    private boolean postDirectTelegram(String title, String banner, List<String> lines) throws Exception {
+        String htmlText = formatWhitespaceCardHtml(title, banner, lines);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("chat_id", chatId);
+        payload.put("text", htmlText);
+        payload.put("parse_mode", "HTML");
+        payload.put("disable_web_page_preview", Boolean.TRUE);
+        if (!adminUrl.isEmpty()) {
+            Map<String, Object> btn = new LinkedHashMap<>();
+            btn.put("text", "🔎 打开后台查看");
+            btn.put("url", adminUrl);
+            payload.put("reply_markup", Map.of("inline_keyboard", List.of(List.of(btn))));
+        }
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.telegram.org/bot" + botToken + "/sendMessage"))
+                .timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.toJSONString(payload), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            log.warn("Telegram Bot API 推送返回异常状态: status={}, title={}", resp.statusCode(), title);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 按全生态统一留白卡片规范构造 Telegram HTML 文本。
+     *
+     * @param title 卡片标题（含表情与【天问体育】标签）
+     * @param banner 引用摘要横幅文案
+     * @param lines 正文行列表（空字符串分段，自动提取或追加北京时间落款）
+     * @return 符合 Telegram HTML parse_mode 的卡片全文
+     */
+    static String formatWhitespaceCardHtml(String title, String banner, List<String> lines) {
+        String header = "<b>" + htmlEsc(trimToEmpty(title)) + "</b>";
+        String cleanBanner = trimToEmpty(banner).replaceFirst("^📌\\s*", "");
+        String bannerBlock = cleanBanner.isEmpty()
+                ? ""
+                : "<blockquote><b>📌 " + htmlEsc(cleanBanner) + "</b></blockquote>";
+
+        String timeFooter = "";
+        List<String> kept = new ArrayList<>();
+        if (lines != null) {
+            for (String raw : lines) {
+                String entry = raw == null ? "" : raw.trim();
+                if (entry.isEmpty()) {
+                    if (!kept.isEmpty() && !kept.get(kept.size() - 1).isEmpty()) {
+                        kept.add("");
+                    }
+                    continue;
+                }
+                if (entry.startsWith("•") && (entry.contains("时间：") || entry.contains("日期："))) {
+                    int idx = entry.indexOf('：');
+                    if (idx >= 0 && idx + 1 < entry.length()) {
+                        String val = entry.substring(idx + 1).replace("</b>", "").trim();
+                        timeFooter = "🕒 " + val;
+                        continue;
+                    }
+                }
+                kept.add(entry);
+            }
+        }
+        while (!kept.isEmpty() && kept.get(kept.size() - 1).isEmpty()) {
+            kept.remove(kept.size() - 1);
+        }
+        if (timeFooter.isEmpty()) {
+            timeFooter = "🕒 <code>" + nowBeijing() + "</code>（北京时间）";
+        }
+
+        List<String> sections = new ArrayList<>();
+        List<String> cur = new ArrayList<>();
+        for (String item : kept) {
+            if (item.isEmpty()) {
+                if (!cur.isEmpty()) {
+                    sections.add(String.join("\n", cur));
+                    cur.clear();
+                }
+            } else {
+                cur.add(item);
+            }
+        }
+        if (!cur.isEmpty()) {
+            sections.add(String.join("\n", cur));
+        }
+
+        List<String> parts = new ArrayList<>();
+        parts.add(header);
+        if (!bannerBlock.isEmpty()) {
+            parts.add(bannerBlock);
+        }
+        if (!sections.isEmpty()) {
+            parts.add(String.join("\n\n", sections));
+        }
+        parts.add(timeFooter);
+        return String.join("\n\n", parts);
+    }
+
+    private boolean isDispatchConfigured() {
+        return (!bridgeUrl.isEmpty() && !bridgeSecret.isEmpty())
+                || (!botToken.isEmpty() && !chatId.isEmpty());
+    }
+
+    private boolean acquireCooldown(String alertKey, int cooldownSeconds) {
+        String key = trimToEmpty(alertKey);
+        if (key.isEmpty() || cooldownSeconds <= 0) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        Long existing = cooldownMap.get(key);
+        if (existing != null && existing > now) {
+            return false;
+        }
+        if (cooldownMap.size() >= MAX_COOLDOWN_ENTRIES) {
+            evictExpiredCooldowns(now);
+        }
+        cooldownMap.put(key, now + cooldownSeconds * 1000L);
+        return true;
+    }
+
+    private void evictExpiredCooldowns(long now) {
+        Iterator<Map.Entry<String, Long>> it = cooldownMap.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, Long> e = it.next();
+            if (e.getValue() == null || e.getValue() <= now) {
+                it.remove();
+            }
+        }
+        if (cooldownMap.size() >= MAX_COOLDOWN_ENTRIES) {
+            Iterator<String> keyIt = cooldownMap.keySet().iterator();
+            int removed = 0;
+            while (keyIt.hasNext() && removed < 256) {
+                keyIt.next();
+                keyIt.remove();
+                removed++;
+            }
+        }
+    }
+
+    private long queryLongSafe(String sql, long fallback, Object... args) {
+        if (jdbcTemplate == null) {
+            return fallback;
+        }
+        try {
+            Long val = (args == null || args.length == 0)
+                    ? jdbcTemplate.queryForObject(sql, Long.class)
+                    : jdbcTemplate.queryForObject(sql, Long.class, args);
+            return val == null ? fallback : val;
+        } catch (Exception e) {
+            log.debug("ops-summary 查询忽略异常: {}", e.getMessage());
+            return fallback;
+        }
+    }
+
+    private BigDecimal queryDecimalSafe(String sql, BigDecimal fallback, Object... args) {
+        if (jdbcTemplate == null) {
+            return fallback;
+        }
+        try {
+            BigDecimal val = jdbcTemplate.queryForObject(sql, BigDecimal.class, args);
+            return val == null ? fallback : val;
+        } catch (Exception e) {
+            log.debug("ops-summary 金额查询忽略异常: {}", e.getMessage());
+            return fallback;
+        }
+    }
+
+    private static String normalizeDay(String raw) {
+        String s = trimToEmpty(raw);
+        if (ISO_DAY_PATTERN.matcher(s).matches()) {
+            try {
+                return LocalDate.parse(s).toString();
+            } catch (Exception ignored) {
+            }
+        }
+        return LocalDate.now(SHANGHAI_ZONE).toString();
+    }
+
+    private static String describeOrderPlan(TianwenPayOrder order) {
+        String orderType = trimToEmpty(order.getOrderType()).toLowerCase(Locale.ROOT);
+        String planCode = trimToEmpty(order.getPlanCode()).toLowerCase(Locale.ROOT);
+        if ("wallet_topup".equals(orderType) || planCode.startsWith("topup_")) {
+            return "U钱包储值（" + (planCode.isEmpty() ? "topup" : planCode) + "）";
+        }
+        if ("svip".equals(planCode)) {
+            return "SVIP会员月卡（$41.90）";
+        }
+        if ("king".equals(planCode) || "supreme".equals(planCode)) {
+            return "至尊VIP月卡（$139.00）";
+        }
+        if ("vip".equals(planCode)) {
+            return "VIP会员月卡（$13.90）";
+        }
+        if ("unlock".equals(orderType) || "unlock".equals(planCode)) {
+            String recId = trimToEmpty(order.getRecommendationId());
+            return recId.isEmpty() ? "单场AI推荐解锁" : ("单场AI推荐解锁 #" + recId);
+        }
+        return nonEmptyOrDefault(order.getTitle(), planCode.isEmpty() ? "天问服务订单" : planCode);
+    }
+
+    private static String formatAmount(BigDecimal primary, String fallbackText) {
+        if (primary != null) {
+            BigDecimal clean = primary.stripTrailingZeros();
+            if (clean.scale() < 0) {
+                clean = clean.setScale(0, RoundingMode.UNNECESSARY);
+            }
+            return clean.toPlainString();
+        }
+        String fb = trimToEmpty(fallbackText);
+        return fb.isEmpty() ? "0" : fb;
+    }
+
+    private static String nowBeijing() {
+        return LocalDateTime.now(SHANGHAI_ZONE).format(BJ_TIME_FMT);
+    }
+
+    private static String resolveConfig(String configured, String envName) {
+        String val = trimToEmpty(configured);
+        if (!val.isEmpty()) {
+            return val;
+        }
+        return trimToEmpty(System.getenv(envName));
+    }
+
+    private static String resolveFirstCommaToken(String raw) {
+        String s = trimToEmpty(raw);
+        if (s.isEmpty()) {
+            return "";
+        }
+        int idx = s.indexOf(',');
+        return idx >= 0 ? s.substring(0, idx).trim() : s;
+    }
+
+    private static String trimSlash(String s) {
+        String t = trimToEmpty(s);
+        while (t.endsWith("/")) {
+            t = t.substring(0, t.length() - 1);
+        }
+        return t;
+    }
+
+    private static String trimToEmpty(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    private static String nonEmptyOrDefault(String s, String def) {
+        String t = trimToEmpty(s);
+        return t.isEmpty() ? def : t;
+    }
+
+    private static String htmlEsc(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;");
+    }
+}

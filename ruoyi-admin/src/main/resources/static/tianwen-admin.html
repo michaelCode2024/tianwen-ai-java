@@ -245,8 +245,104 @@
     }
     .btn-ghost:disabled { opacity: 0.58; cursor: not-allowed; }
     @keyframes ksSpin { to { transform: rotate(360deg); } }
+    .ks-icon-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid #E2E7FF;
+      background: #FFFFFF;
+      color: #475569;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+      padding: 0;
+      flex-shrink: 0;
+    }
+    .ks-icon-btn:hover:not(:disabled) {
+      border-color: #635BFF;
+      color: #635BFF;
+      background: #F4F5FF;
+    }
+    .ks-icon-btn.is-loading {
+      pointer-events: none;
+      border-color: #635BFF;
+      background: #F4F5FF;
+    }
+    .ks-icon-btn.is-loading .ks-refresh-svg {
+      animation: ksSpin 0.72s linear infinite;
+      color: #635BFF;
+    }
     .spin-ico { width: 14px; height: 14px; display: block; }
     .btn-ghost.is-loading .spin-ico { animation: ksSpin 0.72s linear infinite; color: var(--indigo); }
+    /* 方案 B 实心紫靛渐变立体小方标外链箭头 */
+    .ks-ext-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px -4px rgba(99, 91, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    }
+    .ks-ext-badge svg { width: 11px; height: 11px; display: block; }
+    /* 统一右上角个人中心芯片 */
+    .account-chip {
+      height: 36px;
+      padding: 0 11px 0 5px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .account-chip:hover {
+      border-color: var(--indigo);
+      box-shadow: 0 4px 12px rgba(99, 91, 255, 0.14);
+    }
+    .account-avatar {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .account-role {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #1E1B4B 0%, #4338CA 100%);
+      color: #FDE68A;
+    }
+    .profile-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    .profile-row span:first-child { color: var(--ink-muted); }
+    .profile-row span:last-child { font-weight: 700; color: var(--ink); }
 
     /* 主容器 */
     .main-wrap {
@@ -564,11 +660,20 @@
             <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
             <button type="button" class="seg-btn" data-model="nami">纳米</button>
           </div>
-          <button type="button" class="btn-ghost" id="btnRefresh">
-            <svg class="spin-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-            <span>刷新</span>
+          <a class="btn-ghost" href="https://sports.kitspry.com/" target="_blank" rel="noopener" style="text-decoration:none;">
+            <span>天问前台</span>
+            <span class="ks-ext-badge" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg>
+            </span>
+          </a>
+          <button type="button" class="ks-icon-btn" id="btnRefresh" title="刷新当前状态" aria-label="刷新当前状态">
+            <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           </button>
-          <button type="button" class="btn-ghost danger" id="btnLogout">退出登录</button>
+          <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
+            <span class="account-avatar">管</span>
+            <span>管理员</span>
+            <span class="account-role">ADMIN</span>
+          </button>
         </div>
       </div>
     </header>
@@ -786,12 +891,13 @@
       syncAuthView();
     }
 
-    /** 拉取指定日期与数据源的历史预测列表。 */
+    /** 拉取指定日期与数据源的历史预测列表，含防连击锁与最少 280ms 旋转反馈。 */
     async function loadList(date) {
-      if (!state.authed || !state.key) return;
+      if (!state.authed || !state.key || state.loading) return;
       if (date !== undefined) state.date = date;
       state.loading = true;
       state.error = "";
+      const startTs = Date.now();
       const btnRef = document.getElementById("btnRefresh");
       if (btnRef) {
         btnRef.disabled = true;
@@ -818,12 +924,15 @@
         state.items = [];
         state.error = e.message;
       } finally {
-        state.loading = false;
-        if (btnRef) {
-          btnRef.disabled = false;
-          btnRef.classList.remove("is-loading");
-        }
-        if (state.authed) render();
+        const wait = Math.max(0, 280 - (Date.now() - startTs));
+        setTimeout(() => {
+          state.loading = false;
+          if (btnRef) {
+            btnRef.disabled = false;
+            btnRef.classList.remove("is-loading");
+          }
+          if (state.authed) render();
+        }, wait);
       }
     }
 
@@ -1023,6 +1132,43 @@
       if (state.selectedId) renderDrawer();
     }
 
+    /** 打开顶栏右上角统一的管理员个人中心抽屉，展示当前会话信息与安全退出入口。 */
+    function openProfileDrawer() {
+      const s = summarize(filtered());
+      state.selectedId = "";
+      openSheet(`
+        <div class="sheet-head">
+          <div>
+            <h2>个人中心</h2>
+            <div class="muted" style="font-size:12px;">天问 AI 分析后台 · 管理员会话</div>
+          </div>
+          <button class="btn-ghost" id="closeSheet" type="button">关闭</button>
+        </div>
+        <div class="block">
+          <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+            <span class="account-avatar" style="width:44px;height:44px;font-size:16px;border-radius:13px;">管</span>
+            <div>
+              <div style="display:flex;align-items:center;gap:7px;">
+                <strong style="font-size:15px;">天问管理员</strong>
+                <span class="account-role">ADMIN</span>
+              </div>
+              <div class="muted" style="font-size:12px;margin-top:3px;">当前密钥鉴权有效</div>
+            </div>
+          </div>
+          <div class="profile-row"><span>当前数据源</span><span>${state.model === "nami" ? "纳米模型" : "捷报模型"}</span></div>
+          <div class="profile-row"><span>当前分析日期</span><span class="mono">${esc(state.date || "最新")}</span></div>
+          <div class="profile-row"><span>当前视图赛事 / 已结算</span><span class="mono">${state.items.length} 场 / ${s.settled} 项</span></div>
+          <div style="margin-top:14px;display:flex;gap:10px;">
+            <button type="button" class="btn-ghost danger" id="drawerLogoutBtn" style="flex:1;justify-content:center;">退出登录</button>
+          </div>
+        </div>
+      `);
+      const close = document.getElementById("closeSheet");
+      if (close) close.onclick = closeSheet;
+      const out = document.getElementById("drawerLogoutBtn");
+      if (out) out.onclick = () => { closeSheet(); logout(); };
+    }
+
     /** 初始化登录表单、顶栏按钮、搜索框与抽屉事件绑定。 */
     function init() {
       document.getElementById("loginForm").onsubmit = e => {
@@ -1043,7 +1189,7 @@
         };
       });
       document.getElementById("btnRefresh").onclick = () => loadList(state.date || "");
-      document.getElementById("btnLogout").onclick = logout;
+      document.getElementById("btnProfile").onclick = openProfileDrawer;
       document.getElementById("sheet").onclick = e => {
         if (e.target.id === "sheet") closeSheet();
       };

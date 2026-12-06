@@ -11,6 +11,7 @@ import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.service.ITianwenUserService;
 import com.ruoyi.tianwen.service.impl.TianwenAiAnalysisService;
 import com.ruoyi.tianwen.service.impl.TianwenHeroPosterService;
+import com.ruoyi.tianwen.service.impl.TianwenOpsAlertService;
 import com.ruoyi.tianwen.service.impl.TianwenOrderService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -39,6 +41,7 @@ public class TianwenH5Controller {
   private final TianwenHeroPosterService heroPosterService;
   private final TianwenAiAnalysisService aiAnalysisService;
   private final TianwenAiProperties properties;
+  private final TianwenOpsAlertService opsAlertService;
 
   public TianwenH5Controller(
       ITianwenUserService userService,
@@ -46,13 +49,35 @@ public class TianwenH5Controller {
       TianwenOrderService orderService,
       TianwenHeroPosterService heroPosterService,
       TianwenAiAnalysisService aiAnalysisService,
-      TianwenAiProperties properties) {
+      TianwenAiProperties properties,
+      TianwenOpsAlertService opsAlertService) {
     this.userService = userService;
     this.recommendationService = recommendationService;
     this.orderService = orderService;
     this.heroPosterService = heroPosterService;
     this.aiAnalysisService = aiAnalysisService;
     this.properties = properties;
+    this.opsAlertService = opsAlertService;
+  }
+
+  /**
+   * 供 Pulse 21:00 跨项目晚报拉取天问体育当日新增用户、付费订单与待审核提现只读摘要。
+   *
+   * @param bridgeKey 请求头 {@code x-ops-bridge-key} 共享密钥
+   * @param day 可选日期（{@code YYYY-MM-DD}，默认北京时间当日）
+   * @return 符合统一运维摘要契约的 JSON 响应或 401 未授权响应
+   */
+  @GetMapping("/internal/ops-summary")
+  public ResponseEntity<Map<String, Object>> internalOpsSummary(
+      @RequestHeader(value = "x-ops-bridge-key", required = false) String bridgeKey,
+      @RequestParam(value = "day", required = false) String day) {
+    if (opsAlertService == null || !opsAlertService.isOpsBridgeAuthorized(bridgeKey)) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("ok", false, "error", "UNAUTHORIZED"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(opsAlertService.buildOpsSummary(day));
   }
 
   @GetMapping("/me")

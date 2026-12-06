@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -79,6 +80,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     private final TianwenUnlockMapper unlockMapper;
     private final TianwenWithdrawMapper withdrawMapper;
     private final ITianwenUserService userService;
+    private final TianwenOpsAlertService opsAlertService;
 
     public TianwenPayServiceImpl(
             TianwenPayProperties payProperties,
@@ -87,12 +89,28 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             TianwenUnlockMapper unlockMapper,
             TianwenWithdrawMapper withdrawMapper,
             ITianwenUserService userService) {
+        this(payProperties, payOrderMapper, userMapper, unlockMapper, withdrawMapper, userService, null);
+    }
+
+    /**
+     * Spring 注入构造函数，支持可选的 Telegram 运营通知服务。
+     */
+    @Autowired
+    public TianwenPayServiceImpl(
+            TianwenPayProperties payProperties,
+            TianwenPayOrderMapper payOrderMapper,
+            TianwenH5UserMapper userMapper,
+            TianwenUnlockMapper unlockMapper,
+            TianwenWithdrawMapper withdrawMapper,
+            ITianwenUserService userService,
+            TianwenOpsAlertService opsAlertService) {
         this.payProperties = payProperties;
         this.payOrderMapper = payOrderMapper;
         this.userMapper = userMapper;
         this.unlockMapper = unlockMapper;
         this.withdrawMapper = withdrawMapper;
         this.userService = userService;
+        this.opsAlertService = opsAlertService;
     }
 
     @PostConstruct
@@ -258,6 +276,10 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
         // 后台隐形波场能量护航：单笔波场订单满 30 USDT 且用户存在有效波场提现地址时静默派发能量
         dispatchSilentEnergyIfEligible(user.getId(), order.getChainKey(), spec.usdAmount, mchOrderNo);
+
+        if (opsAlertService != null) {
+            opsAlertService.notifyOrderCreated(order, user);
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
@@ -466,6 +488,12 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         userService.evictUserCacheById(user.getId());
 
         TianwenPayOrder savedOrder = payOrderMapper.selectByMchOrderNo(mchOrderNo);
+        if (opsAlertService != null) {
+            opsAlertService.notifyOrderPaid(
+                    savedOrder != null ? savedOrder : order,
+                    freshUser != null ? freshUser : user,
+                    "U钱包余额秒付");
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
         out.put("msg", en ? "Balance payment completed" : "余额秒付成功");
@@ -596,6 +624,11 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         userService.evictUserCacheById(user.getId());
 
         TianwenWithdrawOrder saved = withdrawMapper.selectByWithdrawNo(withdrawNo);
+        if (opsAlertService != null) {
+            opsAlertService.notifyWithdrawRequested(
+                    saved != null ? saved : order,
+                    freshUser != null ? freshUser : user);
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
         out.put("msg", en ? "Withdraw request submitted for audit" : "提现申请已提交，等待审核打款");
@@ -804,6 +837,13 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
 
         userService.evictUserCacheById(userId);
+        if (opsAlertService != null) {
+            order.setChainKey(nonEmptyOrDefault(chainKey, order.getChainKey()));
+            order.setCoin(nonEmptyOrDefault(coin, order.getCoin()));
+            order.setActualAmount(nonEmptyOrDefault(actualAmount, order.getExpectedAmount()));
+            TianwenH5User paidUser = userMapper.selectById(userId);
+            opsAlertService.notifyOrderPaid(order, paidUser, "链上收银到账");
+        }
         log.info("星汇链上订单履约成功: mchOrderNo={}, userId={}, type={}, plan={}",
                 order.getMchOrderNo(), userId, order.getOrderType(), order.getPlanCode());
     }

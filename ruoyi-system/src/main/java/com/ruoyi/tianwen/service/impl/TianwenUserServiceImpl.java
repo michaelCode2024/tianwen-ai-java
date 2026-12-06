@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -55,6 +56,7 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
     private final TianwenUnlockMapper unlockMapper;
     private final TianwenCheckinMapper checkinMapper;
     private final JdbcTemplate jdbcTemplate;
+    private final TianwenOpsAlertService opsAlertService;
     private volatile boolean phoneColumnChecked = false;
 
     public TianwenUserServiceImpl(
@@ -64,12 +66,28 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
             TianwenUnlockMapper unlockMapper,
             TianwenCheckinMapper checkinMapper,
             JdbcTemplate jdbcTemplate) {
+        this(properties, userMapper, sessionMapper, unlockMapper, checkinMapper, jdbcTemplate, null);
+    }
+
+    /**
+     * Spring 注入构造函数，支持可选的 Telegram 运营通知服务。
+     */
+    @Autowired
+    public TianwenUserServiceImpl(
+            TianwenAiProperties properties,
+            TianwenH5UserMapper userMapper,
+            TianwenSessionMapper sessionMapper,
+            TianwenUnlockMapper unlockMapper,
+            TianwenCheckinMapper checkinMapper,
+            JdbcTemplate jdbcTemplate,
+            TianwenOpsAlertService opsAlertService) {
         this.properties = properties;
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.unlockMapper = unlockMapper;
         this.checkinMapper = checkinMapper;
         this.jdbcTemplate = jdbcTemplate;
+        this.opsAlertService = opsAlertService;
     }
 
     /** 幂等补齐 tw_h5_user.phone 宽度及 nickname/avatar 字段，避免旧库缺失列导致查询报错。 */
@@ -199,6 +217,9 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
             }
             throw e;
         }
+        if (opsAlertService != null) {
+            opsAlertService.notifyUserRegistered(user, "Google SSO");
+        }
         return authResult("注册成功", user);
     }
 
@@ -239,6 +260,9 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
             throw new ServiceException("手机号已注册，请直接登录");
         }
 
+        if (opsAlertService != null) {
+            opsAlertService.notifyUserRegistered(user, "手机号注册");
+        }
         // useGeneratedKeys 已回填主键，不再额外 SELECT。
         return authResult("注册成功", user);
     }

@@ -184,3 +184,9 @@ tianwen:
     supreme-usd-amount: ${TIANWEN_PAY_SUPREME_USD:139.00}
     supreme-cny-amount: ${TIANWEN_PAY_SUPREME_CNY:998.00}
     supreme-days: ${TIANWEN_PAY_SUPREME_DAYS:30}
+  ops:
+    bridge-url: ${OPS_BRIDGE_URL:}
+    bridge-secret: ${OPS_BRIDGE_SECRET:}
+    bot-token: ${TG_REPORT_BOT_TOKEN:}
+    chat-id: ${TG_REPORT_CHAT_ID:}
+    admin-url: ${TIANWEN_ADMIN_URL:https://sports.kitspry.com/tianwen-admin.html}
