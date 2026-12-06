@@ -42,6 +42,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class TianwenPayServiceImpl implements ITianwenPayService {
@@ -491,17 +493,17 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         userService.evictUserCacheById(user.getId());
 
         TianwenPayOrder savedOrder = payOrderMapper.selectByMchOrderNo(mchOrderNo);
+        TianwenPayOrder finalOrder = savedOrder != null ? savedOrder : order;
+        TianwenH5User finalUser = freshUser != null ? freshUser : user;
         if (opsAlertService != null) {
-            opsAlertService.notifyOrderPaid(
-                    savedOrder != null ? savedOrder : order,
-                    freshUser != null ? freshUser : user,
-                    "U钱包余额秒付");
+            opsAlertService.notifyOrderPaid(finalOrder, finalUser, "U钱包余额秒付");
+            registerPulseConversionAfterCommit(finalOrder, finalUser, discounted.usdAmount);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
         out.put("msg", en ? "Balance payment completed" : "余额秒付成功");
-        out.put("order", formatOrderDto(savedOrder != null ? savedOrder : order, lang));
-        out.put("user", userService.buildPublicUser(freshUser != null ? freshUser : user));
+        out.put("order", formatOrderDto(finalOrder, lang));
+        out.put("user", userService.buildPublicUser(finalUser));
         return out;
     }
 
@@ -846,9 +848,48 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             order.setActualAmount(nonEmptyOrDefault(actualAmount, order.getExpectedAmount()));
             TianwenH5User paidUser = userMapper.selectById(userId);
             opsAlertService.notifyOrderPaid(order, paidUser, "链上收银到账");
+            BigDecimal conversionUsd = parsedActualAmt != null ? parsedActualAmt : effectiveUsd;
+            registerPulseConversionAfterCommit(order, paidUser, conversionUsd);
         }
         log.info("星汇链上订单履约成功: mchOrderNo={}, userId={}, type={}, plan={}",
                 order.getMchOrderNo(), userId, order.getOrderType(), order.getPlanCode());
+    }
+
+    /**
+     * 在数据库事务提交后注册异步回调，向 Pulse 服务端实单接口回传已确认订单；无活跃事务时直接降级异步触发。
+     *
+     * @param order 已履约支付订单实体
+     * @param user 付款用户实体
+     * @param amountUsd 实际确认到账的 USD 金额
+     */
+    private void registerPulseConversionAfterCommit(
+            TianwenPayOrder order, TianwenH5User user, BigDecimal amountUsd) {
+        if (opsAlertService == null || order == null || trimToEmpty(order.getMchOrderNo()).isEmpty()) {
+            return;
+        }
+        Runnable callback = () -> {
+            try {
+                opsAlertService.sendPulseConversionAsync(order, user, amountUsd);
+            } catch (Exception ex) {
+                log.warn("触发 Pulse 实单回传失败（已忽略不阻断履约）: mchOrderNo={}, reason={}",
+                        order.getMchOrderNo(), ex.getMessage());
+            }
+        };
+        try {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        callback.run();
+                    }
+                });
+            } else {
+                callback.run();
+            }
+        } catch (Exception ex) {
+            log.warn("注册 Pulse 事务提交后回调失败（已忽略不阻断履约）: mchOrderNo={}, reason={}",
+                    order.getMchOrderNo(), ex.getMessage());
+        }
     }
 
     /**

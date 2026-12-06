@@ -230,4 +230,93 @@ class TianwenOpsAlertServiceTest {
         paySvc.withdraw("tok", wReq);
         verify(mockOps).notifyWithdrawRequested(any(TianwenWithdrawOrder.class), any(TianwenH5User.class));
     }
+
+    @Test
+    void pulseConversionDispatch_sendsSignedPayloadAndSwallowsErrors() throws IOException {
+        List<JSONObject> receivedPayloads = Collections.synchronizedList(new ArrayList<>());
+        List<String> pulseKeys = Collections.synchronizedList(new ArrayList<>());
+        List<String> bridgeKeys = Collections.synchronizedList(new ArrayList<>());
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/pulse/conversion", exchange -> {
+            byte[] bodyBytes = exchange.getRequestBody().readAllBytes();
+            pulseKeys.add(exchange.getRequestHeaders().getFirst("x-pulse-key"));
+            bridgeKeys.add(exchange.getRequestHeaders().getFirst("x-ops-bridge-key"));
+            receivedPayloads.add(JSON.parseObject(new String(bodyBytes, StandardCharsets.UTF_8)));
+            byte[] resp = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, resp.length);
+            exchange.getResponseBody().write(resp);
+            exchange.close();
+        });
+        server.createContext("/api/pulse/conversion-fail", exchange -> {
+            exchange.sendResponseHeaders(500, 0);
+            exchange.close();
+        });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            TianwenOpsAlertService svc = new TianwenOpsAlertService(
+                    "",
+                    "bridge-secret-xyz",
+                    "",
+                    "",
+                    "https://sports.kitspry.com/tianwen-admin.html",
+                    "http://127.0.0.1:" + port + "/api/pulse/conversion",
+                    "pulse-key-abc",
+                    null,
+                    DIRECT_EXECUTOR);
+
+            TianwenPayOrder order = new TianwenPayOrder();
+            order.setMchOrderNo("TW202612060099");
+            order.setOrderType("member");
+            order.setPlanCode("svip");
+            order.setTitle("SVIP会员（30天）");
+            order.setCoin("USDT");
+            order.setChainKey("arb");
+            order.setUsdAmount(new BigDecimal("41.90"));
+
+            TianwenH5User user = new TianwenH5User();
+            user.setId(808L);
+            user.setPhone("buyer@example.com");
+
+            Map<String, String> attr = Map.of(
+                    "sid", "ks_sid_123",
+                    "utmSource", "google",
+                    "utmMedium", "cpc",
+                    "utmCampaign", "sports_en",
+                    "lang", "en");
+
+            boolean ok = svc.sendPulseConversionSync(order, user, new BigDecimal("41.90"), attr);
+            assertTrue(ok);
+            assertEquals(1, receivedPayloads.size());
+            assertEquals("pulse-key-abc", pulseKeys.get(0));
+            assertEquals("bridge-secret-xyz", bridgeKeys.get(0));
+
+            JSONObject body = receivedPayloads.get(0);
+            assertEquals("sports.kitspry.com", body.getString("site"));
+            assertEquals("TW202612060099", body.getString("orderNo"));
+            assertEquals("svip", body.getString("plan"));
+            assertEquals("USDT", body.getString("currency"));
+            assertEquals("arb", body.getString("chainKey"));
+            assertEquals("808", body.getString("uid"));
+            assertEquals("buyer@example.com", body.getString("account"));
+            assertEquals("ks_sid_123", body.getString("sid"));
+            assertEquals("google", body.getString("utmSource"));
+            assertEquals(Boolean.FALSE, body.getBoolean("isSandbox"));
+            assertEquals(0, new BigDecimal("41.90").compareTo(body.getBigDecimal("amountUsd")));
+
+            TianwenOpsAlertService failSvc = new TianwenOpsAlertService(
+                    "",
+                    "bridge-secret-xyz",
+                    "",
+                    "",
+                    "",
+                    "http://127.0.0.1:" + port + "/api/pulse/conversion-fail",
+                    "",
+                    null,
+                    DIRECT_EXECUTOR);
+            assertFalse(failSvc.sendPulseConversionSync(order, user, new BigDecimal("41.90"), null));
+        } finally {
+            server.stop(0);
+        }
+    }
 }

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * U 钱包储值履约、余额秒付扣款与提现地址校验单元测试。
@@ -190,5 +193,49 @@ class TianwenPayServiceImplTest {
         assertEquals("PENDING_AUDIT", saved.getStatus());
         assertEquals(new BigDecimal("0.1"), saved.getFee());
         assertEquals(new BigDecimal("24.90"), saved.getNetAmount());
+    }
+
+    @Test
+    void fulfillOrder_and_balancePay_triggerPulseConversionAfterCommitAndFallback() {
+        TianwenOpsAlertService mockOps = mock(TianwenOpsAlertService.class);
+        TianwenPayServiceImpl paySvcWithOps = new TianwenPayServiceImpl(
+                payProperties, payOrderMapper, userMapper, unlockMapper, withdrawMapper, userService, mockOps);
+
+        TianwenPayOrder order = new TianwenPayOrder();
+        order.setMchOrderNo("TW202612060101");
+        order.setUserId(1001L);
+        order.setOrderType("member");
+        order.setPlanCode("vip");
+        order.setUsdAmount(new BigDecimal("13.90"));
+
+        when(payOrderMapper.markPaidAndFulfill(
+                eq("TW202612060101"), any(), any(), any(), any(), any())).thenReturn(1);
+        when(userMapper.selectById(1001L)).thenReturn(sampleUser(new BigDecimal("50.00")));
+
+        // 1. 存在活跃事务同步时，应在事务提交后才调用 sendPulseConversionAsync
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            paySvcWithOps.fulfillOrder(order, "GW101", "arb", "USDT", "13.90", "0x111");
+            verify(mockOps, never()).sendPulseConversionAsync(any(), any(), any());
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(mockOps).sendPulseConversionAsync(eq(order), any(TianwenH5User.class), eq(new BigDecimal("13.90")));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        // 2. 无活跃事务同步时，balancePay 应通过兜底路径立即触发 sendPulseConversionAsync
+        clearInvocations(mockOps);
+        when(userService.currentUser("tok")).thenReturn(sampleUser(new BigDecimal("50.00")));
+        when(userMapper.deductBalance(1001L, new BigDecimal("13.90"))).thenReturn(1);
+        when(userService.buildPublicUser(any())).thenReturn(new LinkedHashMap<>());
+
+        BalancePayRequest req = new BalancePayRequest();
+        req.setPlanCode("vip");
+        req.setLang("en");
+        paySvcWithOps.balancePay("tok", req);
+        verify(mockOps).sendPulseConversionAsync(
+                any(TianwenPayOrder.class), any(TianwenH5User.class), eq(new BigDecimal("13.90")));
     }
 }

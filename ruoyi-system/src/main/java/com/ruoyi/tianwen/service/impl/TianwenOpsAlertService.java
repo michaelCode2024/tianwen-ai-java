@@ -1,13 +1,16 @@
 package com.ruoyi.tianwen.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.tianwen.domain.TianwenH5User;
 import com.ruoyi.tianwen.domain.TianwenPayOrder;
 import com.ruoyi.tianwen.domain.TianwenWithdrawOrder;
 import jakarta.annotation.PreDestroy;
+import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -58,17 +61,23 @@ public class TianwenOpsAlertService {
     private static final DateTimeFormatter BJ_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final Pattern ISO_DAY_PATTERN = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}$");
     private static final int MAX_COOLDOWN_ENTRIES = 2000;
+    private static final int MAX_ATTRIBUTION_CACHE = 2000;
+    private static final String DEFAULT_PULSE_CONVERSION_URL = "https://kitspry.com/api/pulse/conversion";
 
     private final String bridgeUrl;
     private final String bridgeSecret;
     private final String botToken;
     private final String chatId;
     private final String adminUrl;
+    private final String pulseConversionUrl;
+    private final String pulseApiKey;
     private final JdbcTemplate jdbcTemplate;
     private final HttpClient httpClient;
+    private final HttpClient pulseHttpClient;
     private final Executor asyncExecutor;
     private final ExecutorService ownedExecutor;
     private final ConcurrentHashMap<String, Long> cooldownMap = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Map<String, String>> orderAttributionCache = new ConcurrentHashMap<>();
 
     /**
      * Spring 容器注入构造函数，读取 {@code tianwen.ops.*} 配置并绑定可选 {@link JdbcTemplate}。
@@ -87,6 +96,8 @@ public class TianwenOpsAlertService {
             @Value("${tianwen.ops.bot-token:}") String botToken,
             @Value("${tianwen.ops.chat-id:}") String chatId,
             @Value("${tianwen.ops.admin-url:https://sports.kitspry.com/tianwen-admin.html}") String adminUrl,
+            @Value("${tianwen.ops.pulse-conversion-url:https://kitspry.com/api/pulse/conversion}") String pulseConversionUrl,
+            @Value("${tianwen.ops.pulse-api-key:}") String pulseApiKey,
             ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
         this(
                 bridgeUrl,
@@ -94,6 +105,8 @@ public class TianwenOpsAlertService {
                 botToken,
                 chatId,
                 adminUrl,
+                pulseConversionUrl,
+                pulseApiKey,
                 jdbcTemplateProvider == null ? null : jdbcTemplateProvider.getIfAvailable(),
                 null);
     }
@@ -117,6 +130,41 @@ public class TianwenOpsAlertService {
             String adminUrl,
             JdbcTemplate jdbcTemplate,
             Executor customExecutor) {
+        this(
+                bridgeUrl,
+                bridgeSecret,
+                botToken,
+                chatId,
+                adminUrl,
+                DEFAULT_PULSE_CONVERSION_URL,
+                "",
+                jdbcTemplate,
+                customExecutor);
+    }
+
+    /**
+     * 完整显式依赖构造函数，供主注入入口与 Pulse 转化回传单元测试调用。
+     *
+     * @param bridgeUrl Ops Bridge 根地址
+     * @param bridgeSecret Ops Bridge 共享鉴权密钥
+     * @param botToken 直连降级 Telegram Bot Token
+     * @param chatId 直连降级目标频道/群组 ID
+     * @param adminUrl 天问后台直达链接
+     * @param pulseConversionUrl Pulse 服务端实单回传接口地址
+     * @param pulseApiKey Pulse 服务端共享密钥
+     * @param jdbcTemplate 数据源 JdbcTemplate，可为 null
+     * @param customExecutor 自定义异步执行器，为 null 时创建守护线程池
+     */
+    TianwenOpsAlertService(
+            String bridgeUrl,
+            String bridgeSecret,
+            String botToken,
+            String chatId,
+            String adminUrl,
+            String pulseConversionUrl,
+            String pulseApiKey,
+            JdbcTemplate jdbcTemplate,
+            Executor customExecutor) {
         this.bridgeUrl = resolveConfig(bridgeUrl, "OPS_BRIDGE_URL");
         this.bridgeSecret = resolveConfig(bridgeSecret, "OPS_BRIDGE_SECRET");
         this.botToken = resolveConfig(botToken, "TG_REPORT_BOT_TOKEN");
@@ -127,9 +175,15 @@ public class TianwenOpsAlertService {
         this.chatId = resolvedChat;
         String resolvedAdmin = resolveConfig(adminUrl, "TIANWEN_ADMIN_URL");
         this.adminUrl = resolvedAdmin.isEmpty() ? "https://sports.kitspry.com/tianwen-admin.html" : resolvedAdmin;
+        String resolvedPulseUrl = resolveConfig(pulseConversionUrl, "PULSE_CONVERSION_URL");
+        this.pulseConversionUrl = resolvedPulseUrl.isEmpty() ? DEFAULT_PULSE_CONVERSION_URL : resolvedPulseUrl;
+        this.pulseApiKey = resolveConfig(pulseApiKey, "PULSE_API_KEY");
         this.jdbcTemplate = jdbcTemplate;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(6))
+                .build();
+        this.pulseHttpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
                 .build();
         if (customExecutor != null) {
             this.ownedExecutor = null;
@@ -236,6 +290,7 @@ public class TianwenOpsAlertService {
         if (order == null || trimToEmpty(order.getMchOrderNo()).isEmpty()) {
             return;
         }
+        cacheOrderAttribution(order.getMchOrderNo(), extractCurrentPulseAttribution());
         String planLabel = describeOrderPlan(order);
         String usd = formatAmount(order.getUsdAmount(), order.getExpectedAmount());
         String coin = nonEmptyOrDefault(order.getCoin(), "USDT");
@@ -295,6 +350,240 @@ public class TianwenOpsAlertService {
                 lines,
                 "tianwen:order_paid:" + order.getMchOrderNo(),
                 86400);
+    }
+
+    /**
+     * 在订单事务提交后异步向 {@code kitspry-pulse} 服务端实单回传接口发送防伪造转化事件。
+     *
+     * <p>调用采用独立守护线程池与 3 秒超时控制，任何网络或响应异常仅记日志而不抛出。
+     *
+     * @param order 已确认履约的支付订单实体
+     * @param user 付款用户实体，可为 null
+     * @param amountUsd 实际确认入账的 USD/USDT 金额
+     */
+    public void sendPulseConversionAsync(TianwenPayOrder order, TianwenH5User user, BigDecimal amountUsd) {
+        if (order == null || trimToEmpty(order.getMchOrderNo()).isEmpty()) {
+            return;
+        }
+        if (pulseConversionUrl.isEmpty() || (pulseApiKey.isEmpty() && bridgeSecret.isEmpty())) {
+            return;
+        }
+        Map<String, String> reqAttr = extractCurrentPulseAttribution();
+        Map<String, String> cachedAttr = orderAttributionCache.remove(trimToEmpty(order.getMchOrderNo()));
+        Map<String, String> mergedAttr = mergeAttribution(reqAttr, cachedAttr);
+        try {
+            asyncExecutor.execute(() -> sendPulseConversionSync(order, user, amountUsd, mergedAttr));
+        } catch (Exception e) {
+            log.warn("提交 Pulse 实单回传异步任务失败: mchOrderNo={}, reason={}",
+                    order.getMchOrderNo(), e.getMessage());
+        }
+    }
+
+    /**
+     * 同步执行单次 {@code POST /api/pulse/conversion} HTTP 回传，供异步任务与单元测试调用。
+     *
+     * @param order 已确认履约的支付订单实体
+     * @param user 付款用户实体，可为 null
+     * @param amountUsd 实际确认的 USD/USDT 金额
+     * @param attribution 首触归因与会话上下文映射，可为 null
+     * @return 服务端返回 2xx 时返回 {@code true}，跳过或失败时返回 {@code false}
+     */
+    boolean sendPulseConversionSync(
+            TianwenPayOrder order,
+            TianwenH5User user,
+            BigDecimal amountUsd,
+            Map<String, String> attribution) {
+        if (order == null || trimToEmpty(order.getMchOrderNo()).isEmpty()) {
+            return false;
+        }
+        if (pulseConversionUrl.isEmpty() || (pulseApiKey.isEmpty() && bridgeSecret.isEmpty())) {
+            return false;
+        }
+        try {
+            BigDecimal resolvedUsd = resolveConversionUsd(order, amountUsd);
+            Long uid = user != null && user.getId() != null ? user.getId() : order.getUserId();
+            String account = user == null ? "" : trimToEmpty(user.getPhone());
+            String plan = nonEmptyOrDefault(order.getPlanCode(), trimToEmpty(order.getOrderType()));
+            String title = nonEmptyOrDefault(order.getTitle(), describeOrderPlan(order));
+            String currency = nonEmptyOrDefault(order.getCoin(), "USDT");
+            String chainKey = nonEmptyOrDefault(order.getChainKey(), "auto");
+
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("site", "sports.kitspry.com");
+            body.put("orderNo", trimToEmpty(order.getMchOrderNo()));
+            body.put("plan", plan);
+            body.put("title", title);
+            body.put("amount", resolvedUsd);
+            body.put("amountUsd", resolvedUsd);
+            body.put("amountCny", 0);
+            body.put("currency", currency);
+            body.put("chainKey", chainKey);
+            body.put("uid", uid == null ? "" : String.valueOf(uid));
+            body.put("account", account);
+            body.put("sid", attrVal(attribution, "sid"));
+            body.put("utmSource", attrVal(attribution, "utmSource"));
+            body.put("utmMedium", attrVal(attribution, "utmMedium"));
+            body.put("utmCampaign", attrVal(attribution, "utmCampaign"));
+            body.put("referer", attrVal(attribution, "referer"));
+            body.put("from", attrVal(attribution, "from"));
+            body.put("lang", attrVal(attribution, "lang"));
+            body.put("isSandbox", Boolean.FALSE);
+
+            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                    .uri(URI.create(pulseConversionUrl))
+                    .timeout(Duration.ofSeconds(3))
+                    .header("Content-Type", "application/json");
+            if (!pulseApiKey.isEmpty()) {
+                reqBuilder.header("x-pulse-key", pulseApiKey);
+            }
+            if (!bridgeSecret.isEmpty()) {
+                reqBuilder.header("x-ops-bridge-key", bridgeSecret);
+            }
+            HttpRequest req = reqBuilder
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.toJSONString(body), StandardCharsets.UTF_8))
+                    .build();
+
+            HttpResponse<String> resp = pulseHttpClient.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                log.warn("Pulse 实单回传返回异常状态: status={}, orderNo={}",
+                        resp.statusCode(), order.getMchOrderNo());
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            log.warn("Pulse 实单回传异常（已忽略不阻断主流程）: orderNo={}, reason={}",
+                    order.getMchOrderNo(), e.getMessage());
+            return false;
+        }
+    }
+
+    private BigDecimal resolveConversionUsd(TianwenPayOrder order, BigDecimal explicitUsd) {
+        if (explicitUsd != null && explicitUsd.compareTo(BigDecimal.ZERO) > 0) {
+            return explicitUsd;
+        }
+        String actualRaw = trimToEmpty(order.getActualAmount());
+        if (!actualRaw.isEmpty()) {
+            try {
+                BigDecimal parsed = new BigDecimal(actualRaw);
+                if (parsed.compareTo(BigDecimal.ZERO) > 0) {
+                    return parsed;
+                }
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (order.getUsdAmount() != null && order.getUsdAmount().compareTo(BigDecimal.ZERO) > 0) {
+            return order.getUsdAmount();
+        }
+        return BigDecimal.ZERO;
+    }
+
+    private void cacheOrderAttribution(String mchOrderNo, Map<String, String> attr) {
+        String key = trimToEmpty(mchOrderNo);
+        if (key.isEmpty() || attr == null || attr.isEmpty()) {
+            return;
+        }
+        if (orderAttributionCache.size() >= MAX_ATTRIBUTION_CACHE) {
+            orderAttributionCache.clear();
+        }
+        orderAttributionCache.put(key, attr);
+    }
+
+    private Map<String, String> extractCurrentPulseAttribution() {
+        Map<String, String> out = new LinkedHashMap<>();
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            if (!(attrs instanceof ServletRequestAttributes sra)) {
+                return out;
+            }
+            HttpServletRequest req = sra.getRequest();
+            if (req == null) {
+                return out;
+            }
+            String ref = trimToEmpty(req.getHeader("Referer"));
+            if (!ref.isEmpty()) {
+                out.put("referer", ref);
+            }
+            String acceptLang = trimToEmpty(req.getHeader("Accept-Language"));
+            if (!acceptLang.isEmpty()) {
+                String lower = acceptLang.toLowerCase(Locale.ROOT);
+                if (lower.startsWith("zh")) out.put("lang", "zh");
+                else if (lower.startsWith("es")) out.put("lang", "es");
+                else if (lower.startsWith("ja")) out.put("lang", "ja");
+                else if (lower.startsWith("ko")) out.put("lang", "ko");
+                else if (lower.startsWith("pt")) out.put("lang", "pt");
+                else if (lower.startsWith("en")) out.put("lang", "en");
+            }
+            Cookie[] cookies = req.getCookies();
+            if (cookies != null) {
+                for (Cookie c : cookies) {
+                    if (c == null) continue;
+                    String name = trimToEmpty(c.getName());
+                    String val = trimToEmpty(c.getValue());
+                    if (val.isEmpty()) continue;
+                    if ("ks_pulse_sid".equals(name)) {
+                        out.put("sid", val);
+                    } else if ("ks_ft".equals(name)) {
+                        parseFirstTouchCookie(val, out);
+                    }
+                }
+            }
+            String fromParam = trimToEmpty(req.getParameter("from"));
+            if (fromParam.isEmpty()) fromParam = trimToEmpty(req.getParameter("ref"));
+            if (!fromParam.isEmpty() && !out.containsKey("from")) {
+                out.put("from", fromParam);
+            }
+            String utmSrc = trimToEmpty(req.getParameter("utm_source"));
+            if (!utmSrc.isEmpty() && !out.containsKey("utmSource")) {
+                out.put("utmSource", utmSrc);
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private void parseFirstTouchCookie(String rawCookieVal, Map<String, String> out) {
+        try {
+            String decoded = URLDecoder.decode(rawCookieVal, StandardCharsets.UTF_8);
+            JSONObject obj = JSON.parseObject(decoded);
+            if (obj == null) {
+                return;
+            }
+            putIfNonEmpty(out, "utmSource", obj.getString("utmSource"));
+            putIfNonEmpty(out, "utmMedium", obj.getString("utmMedium"));
+            putIfNonEmpty(out, "utmCampaign", obj.getString("utmCampaign"));
+            putIfNonEmpty(out, "referer", obj.getString("referer"));
+            putIfNonEmpty(out, "from", obj.getString("from"));
+            putIfNonEmpty(out, "lang", obj.getString("lang"));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static Map<String, String> mergeAttribution(
+            Map<String, String> primary, Map<String, String> fallback) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        if (fallback != null) {
+            merged.putAll(fallback);
+        }
+        if (primary != null) {
+            for (Map.Entry<String, String> e : primary.entrySet()) {
+                if (e.getValue() != null && !e.getValue().trim().isEmpty()) {
+                    merged.put(e.getKey(), e.getValue().trim());
+                }
+            }
+        }
+        return merged;
+    }
+
+    private static void putIfNonEmpty(Map<String, String> map, String key, String val) {
+        String clean = trimToEmpty(val);
+        if (!clean.isEmpty()) {
+            map.put(key, clean);
+        }
+    }
+
+    private static String attrVal(Map<String, String> attr, String key) {
+        if (attr == null) return "";
+        return trimToEmpty(attr.get(key));
     }
 
     /**

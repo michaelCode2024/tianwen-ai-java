@@ -1539,6 +1539,9 @@ public class TianwenSeoController {
     sb.append("    <p class=\"disclaimer\">")
         .append(esc(TianwenSeoI18n.tx(lang, "footer.disclaimer")))
         .append("</p>");
+    sb.append("    <p class=\"privacy-note\">")
+        .append(esc(privacyNotice(lang)))
+        .append("</p>");
     sb.append("    <div class=\"footer-row\">");
     sb.append("      <span>© ").append(LocalDate.now(SHANGHAI_ZONE).getYear()).append(" Tianwen Sports · Part of <a href=\"")
         .append(PARENT_BRAND_URL).append("\" style=\"color:#2563eb;font-weight:600\">KitSpry Cloud</a></span>");
@@ -1565,6 +1568,11 @@ public class TianwenSeoController {
         .append("      locale: '").append(spec.chatLocale()).append("'\n")
         .append("    };\n")
         .append("    window.openKitSpryChat = function() {\n")
+        .append("      try {\n")
+        .append("        if (window.KitSpryPulse && typeof window.KitSpryPulse.track === 'function') {\n")
+        .append("          window.KitSpryPulse.track('consult_open', 'Tianwen Support', '").append(CHAT_ENDPOINT).append("');\n")
+        .append("        }\n")
+        .append("      } catch (e) {}\n")
         .append("      if (window.TongYu && (window.TongYu.widget || typeof window.TongYu.mount === 'function')) {\n")
         .append("        var w = window.TongYu.widget || window.TongYu.mount(window.TongYuSettings || {});\n")
         .append("        if (w && typeof w.toggle === 'function') { w.toggle(); return; }\n")
@@ -1597,120 +1605,80 @@ public class TianwenSeoController {
   }
 
   /**
-   * 向公开 SEO 页面注入轻量级 Pulse 访客追踪脚本，采集页面曝光、20 秒停留心跳、离页滚动深度与核心转化点击。
-   *
-   * <p>本地用户账号字段在浏览器端即先做脱敏，且严格复用现有 {@code /api/pulse/collect} 接口契约。
+   * 向公开 SEO 页面接入全局轻量级 Pulse SDK（{@code https://kitspry.com/api/pulse/sdk.js}），
+   * 并附带同域登录身份同步与商业按钮语义点击钩子（不重复触发 page_view、心跳与离页上报）。
    *
    * @param sb 页面 HTML 构建器
    * @param lang 标准化语种代码（en / zh / es / ja / ko / pt）
    */
   private static void appendPulseTrackerScript(StringBuilder sb, String lang) {
+    sb.append("  <script src=\"https://kitspry.com/api/pulse/sdk.js\" defer></script>\n");
     sb.append("  <script>\n")
-        .append("    /** 天问体育 SEO 落地页轻量级 Pulse 访客行为与停留追踪脚本 */\n")
+        .append("    /* KitSpryPulse identity bridge & semantic CTA hooks */\n")
         .append("    (function() {\n")
         .append("      try {\n")
-        .append("        var sid = '';\n")
-        .append("        try {\n")
-        .append("          sid = localStorage.getItem('ks_pulse_sid') || sessionStorage.getItem('ks_pulse_sid') || '';\n")
-        .append("          if (!sid) { sid = 'tw_' + Math.random().toString(36).slice(2, 12); }\n")
-        .append("          localStorage.setItem('ks_pulse_sid', sid);\n")
-        .append("          sessionStorage.setItem('ks_pulse_sid', sid);\n")
-        .append("        } catch (_) {}\n")
-        .append("        var qs = new URLSearchParams(window.location.search || '');\n")
-        .append("        var startTs = Date.now();\n")
-        .append("        var maxScroll = 0;\n")
-        .append("        var leftSent = false;\n")
-        .append("        /* 读取同域登录缓存并脱敏邮箱/手机号 */\n")
-        .append("        function readUser() {\n")
-        .append("          var out = { uid: '', account: '' };\n")
+        .append("        function syncIdentityOnce() {\n")
+        .append("          if (!window.KitSpryPulse || typeof window.KitSpryPulse.setIdentity !== 'function') return false;\n")
         .append("          try {\n")
         .append("            var raw = localStorage.getItem('tianwen_user');\n")
-        .append("            if (!raw) return out;\n")
+        .append("            if (!raw) return true;\n")
         .append("            var parsed = JSON.parse(raw);\n")
         .append("            var u = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;\n")
-        .append("            if (!u || typeof u !== 'object') return out;\n")
-        .append("            if (u.id != null) out.uid = String(u.id).slice(0, 64);\n")
-        .append("            var acct = String(u.phone || u.nickname || '').trim();\n")
-        .append("            if (acct.indexOf('@') > 0) {\n")
-        .append("              var p = acct.split('@');\n")
-        .append("              acct = (p[0].length <= 3 ? p[0].slice(0, 1) : p[0].slice(0, 3)) + '***@' + p[1];\n")
-        .append("            } else if (/^\\+?\\d{7,18}$/.test(acct)) {\n")
-        .append("              acct = acct.slice(0, 3) + '****' + acct.slice(-4);\n")
-        .append("            }\n")
-        .append("            out.account = acct.slice(0, 64);\n")
+        .append("            if (!u || typeof u !== 'object') return true;\n")
+        .append("            var uid = u.id != null ? String(u.id).slice(0, 64) : '';\n")
+        .append("            var acct = String(u.phone || u.nickname || '').trim().slice(0, 64);\n")
+        .append("            if (uid || acct) window.KitSpryPulse.setIdentity(uid, acct);\n")
         .append("          } catch (_) {}\n")
-        .append("          return out;\n")
+        .append("          return true;\n")
         .append("        }\n")
-        .append("        /* 实时计算并保留最大页面垂直滚动百分比 */\n")
-        .append("        function calcScroll() {\n")
-        .append("          var doc = document.documentElement;\n")
-        .append("          var body = document.body;\n")
-        .append("          var sh = Math.max(doc ? doc.scrollHeight : 0, body ? body.scrollHeight : 0);\n")
-        .append("          var vh = window.innerHeight || (doc ? doc.clientHeight : 0) || 0;\n")
-        .append("          if (sh <= vh || sh <= 0) return 100;\n")
-        .append("          var top = window.scrollY || (doc ? doc.scrollTop : 0) || 0;\n")
-        .append("          var pct = Math.min(100, Math.max(0, Math.round(((top + vh) / sh) * 100)));\n")
-        .append("          if (pct > maxScroll) maxScroll = pct;\n")
-        .append("          return maxScroll;\n")
+        .append("        if (!syncIdentityOnce()) {\n")
+        .append("          var tries = 0;\n")
+        .append("          var timer = setInterval(function() {\n")
+        .append("            tries += 1;\n")
+        .append("            if (syncIdentityOnce() || tries >= 25) clearInterval(timer);\n")
+        .append("          }, 200);\n")
         .append("        }\n")
-        .append("        window.addEventListener('scroll', calcScroll, { passive: true });\n")
-        .append("        /* 优先采用 sendBeacon 投递埋点事件，不支持时降级 keepalive fetch */\n")
-        .append("        function sendPulse(evName, label, target, withMetrics) {\n")
-        .append("          var host = (window.location.hostname || 'sports.kitspry.com').toLowerCase();\n")
-        .append("          var url = host === 'sports.kitspry.com' ? '/api/pulse/collect' : 'https://kitspry.com/api/pulse/collect';\n")
-        .append("          var usr = readUser();\n")
-        .append("          var dwell = withMetrics ? Math.max(0, Math.round((Date.now() - startTs) / 1000)) : 0;\n")
-        .append("          var scroll = withMetrics ? calcScroll() : 0;\n")
-        .append("          var payload = JSON.stringify({\n")
-        .append("            site: host,\n")
-        .append("            path: (window.location.pathname || '/').slice(0, 160),\n")
-        .append("            event: evName,\n")
-        .append("            label: String(label || '').slice(0, 120),\n")
-        .append("            target: String(target || '').slice(0, 200),\n")
-        .append("            referer: document.referrer || '',\n")
-        .append("            from: (qs.get('from') || qs.get('ref') || '').trim(),\n")
-        .append("            utmSource: (qs.get('utm_source') || '').trim(),\n")
-        .append("            lang: document.documentElement.lang || '").append(jsSingleQuoteEsc(lang)).append("',\n")
-        .append("            sid: sid,\n")
-        .append("            uid: usr.uid,\n")
-        .append("            account: usr.account,\n")
-        .append("            dwellSec: dwell,\n")
-        .append("            scrollPct: scroll\n")
-        .append("          });\n")
-        .append("          if (navigator.sendBeacon) {\n")
-        .append("            navigator.sendBeacon(url, new Blob([payload], { type: 'text/plain;charset=UTF-8' }));\n")
-        .append("          } else {\n")
-        .append("            fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: payload, keepalive: true, mode: host === 'sports.kitspry.com' ? 'same-origin' : 'cors' }).catch(function() {});\n")
-        .append("          }\n")
-        .append("        }\n")
-        .append("        sendPulse('page_view', document.title, window.location.href, false);\n")
-        .append("        setInterval(function() {\n")
-        .append("          if (document.visibilityState === 'visible') {\n")
-        .append("            sendPulse('heartbeat', document.title, window.location.pathname || '/', true);\n")
-        .append("          }\n")
-        .append("        }, 20000);\n")
-        .append("        function emitLeave() {\n")
-        .append("          if (leftSent) return;\n")
-        .append("          leftSent = true;\n")
-        .append("          sendPulse('page_leave', document.title, window.location.pathname || '/', true);\n")
-        .append("        }\n")
-        .append("        document.addEventListener('visibilitychange', function() {\n")
-        .append("          if (document.visibilityState === 'hidden') emitLeave();\n")
-        .append("          else { leftSent = false; startTs = Date.now(); }\n")
-        .append("        });\n")
-        .append("        window.addEventListener('pagehide', emitLeave);\n")
         .append("        document.addEventListener('click', function(ev) {\n")
         .append("          var a = ev.target && ev.target.closest ? ev.target.closest('a') : null;\n")
-        .append("          if (!a) return;\n")
+        .append("          if (!a || !window.KitSpryPulse || typeof window.KitSpryPulse.track !== 'function') return;\n")
         .append("          var href = a.getAttribute('href') || '';\n")
         .append("          var txt = (a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80);\n")
+        .append("          if (/spaceiax\\.com\\/(pay\\/|checkout\\/|dashboard)/i.test(href)) {\n")
+        .append("            window.KitSpryPulse.track('checkout_click', txt || href, href);\n")
+        .append("            return;\n")
+        .append("          }\n")
         .append("          if (a.classList && (a.classList.contains('btn-primary') || a.classList.contains('btn-outline') || a.classList.contains('fixture-link') || a.classList.contains('link-btn') || /kitspry\\.com|spaceiax\\.com/i.test(href))) {\n")
-        .append("            sendPulse('cta_click', txt || href, href, true);\n")
+        .append("            window.KitSpryPulse.track('cta_click', txt || href, href, { lang: '")
+        .append(jsSingleQuoteEsc(lang))
+        .append("' });\n")
         .append("          }\n")
         .append("        });\n")
         .append("      } catch (_) {}\n")
         .append("    })();\n")
         .append("  </script>\n");
+  }
+
+  /**
+   * 返回 6 语种非阻塞页脚隐私与统计说明文本，确保非中文页面不混入中文字符。
+   *
+   * @param lang 标准化语种代码（en / zh / es / ja / ko / pt）
+   * @return 对应语种的隐私与统计说明
+   */
+  private static String privacyNotice(String lang) {
+    return switch (TianwenSeoI18n.normalize(lang)) {
+      case "zh" ->
+          "隐私与统计说明：本站仅使用必要的第一方存储与聚合访问统计保障服务稳定，不弹出遮挡弹窗，登录、支付及个人中心页面均不启用录屏。";
+      case "es" ->
+          "Privacidad y analítica: Este sitio utiliza almacenamiento propio y métricas agregadas para rendimiento y seguridad, sin banners invasivos ni grabación en rutas sensibles.";
+      case "ja" ->
+          "プライバシーと計測：本サイトは安定運用と不正防止のためファーストパーティ計測のみを使用し、画面を遮るバナー表示や機微ページでの記録を行いません。";
+      case "ko" ->
+          "개인정보 및 분석 안내: 본 사이트는 서비스 안정성과 보안 유지를 위해 자사 집계 분석만 사용하며, 가리는 배너를 띄우지 않고 민감한 경로의 녹화를 비활성화합니다.";
+      case "pt" ->
+          "Privacidade e métricas: Este site usa armazenamento primário e análises agregadas para desempenho e segurança, sem banners intrusivos e sem gravação em rotas sensíveis.";
+      default ->
+          "Privacy & Analytics: Essential first-party storage and aggregated analytics are used for service reliability and abuse prevention; sensitive account pages exclude session replay.";
+    };
   }
 
   private static final String SEO_CSS =
@@ -1784,7 +1752,8 @@ public class TianwenSeoController {
           + ".poisson-card{margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}"
           + ".empty-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--muted)}"
           + ".b2b-card{background:linear-gradient(135deg,#ffffff,#eff6ff);border:1px solid #bfdbfe;border-radius:20px;padding:28px}"
-          + ".footer{padding:32px 0;font-size:13px;color:var(--muted)}.disclaimer{margin:0 0 14px;padding-bottom:14px;border-bottom:1px solid var(--line);font-size:12.5px}"
+          + ".footer{padding:32px 0;font-size:13px;color:var(--muted)}.disclaimer{margin:0 0 10px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:12.5px}"
+          + ".privacy-note{margin:0 0 14px;font-size:12px;color:var(--muted)}"
           + ".footer-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px}";
 
   private static void appendTabLink(StringBuilder sb, String href, String text, boolean active) {
