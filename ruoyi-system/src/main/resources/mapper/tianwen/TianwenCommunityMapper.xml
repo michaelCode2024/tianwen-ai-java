@@ -1,0 +1,557 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.tianwen.mapper.TianwenCommunityMapper">
+
+    <resultMap id="PostMap" type="com.ruoyi.tianwen.domain.TianwenCommunityPost">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="authorName" column="author_name"/>
+        <result property="authorAvatar" column="author_avatar"/>
+        <result property="authorBadge" column="author_badge"/>
+        <result property="isOfficial" column="is_official"/>
+        <result property="isRealUser" column="is_real_user"/>
+        <result property="postType" column="post_type"/>
+        <result property="matchId" column="match_id"/>
+        <result property="recommendationId" column="recommendation_id"/>
+        <result property="matchSnapshotJson" column="match_snapshot_json"/>
+        <result property="content" column="content"/>
+        <result property="likeCount" column="like_count"/>
+        <result property="commentCount" column="comment_count"/>
+        <result property="isPinned" column="is_pinned"/>
+        <result property="status" column="status"/>
+        <result property="uniqueBizKey" column="unique_biz_key"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="CommentMap" type="com.ruoyi.tianwen.domain.TianwenCommunityComment">
+        <id property="id" column="id"/>
+        <result property="targetType" column="target_type"/>
+        <result property="postId" column="post_id"/>
+        <result property="matchId" column="match_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="authorName" column="author_name"/>
+        <result property="authorAvatar" column="author_avatar"/>
+        <result property="parentId" column="parent_id"/>
+        <result property="replyToName" column="reply_to_name"/>
+        <result property="content" column="content"/>
+        <result property="likeCount" column="like_count"/>
+        <result property="isRealUser" column="is_real_user"/>
+        <result property="status" column="status"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <update id="ensurePostTable">
+        CREATE TABLE IF NOT EXISTS tw_community_post (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id BIGINT NOT NULL DEFAULT 0,
+            author_name VARCHAR(80) NOT NULL,
+            author_avatar VARCHAR(512) NOT NULL DEFAULT '',
+            author_badge VARCHAR(32) NOT NULL DEFAULT 'USER',
+            is_official TINYINT(1) NOT NULL DEFAULT 0,
+            is_real_user TINYINT(1) NOT NULL DEFAULT 1,
+            post_type VARCHAR(32) NOT NULL DEFAULT 'USER_POST',
+            match_id VARCHAR(64) DEFAULT NULL,
+            recommendation_id VARCHAR(64) DEFAULT NULL,
+            match_snapshot_json TEXT DEFAULT NULL,
+            content TEXT NOT NULL,
+            like_count INT NOT NULL DEFAULT 0,
+            comment_count INT NOT NULL DEFAULT 0,
+            is_pinned TINYINT(1) NOT NULL DEFAULT 0,
+            status VARCHAR(20) NOT NULL DEFAULT 'APPROVED',
+            unique_biz_key VARCHAR(128) DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_unique_biz_key (unique_biz_key),
+            KEY idx_post_feed (status, is_pinned, created_at),
+            KEY idx_post_match (match_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    </update>
+
+    <update id="ensureCommentTable">
+        CREATE TABLE IF NOT EXISTS tw_community_comment (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            target_type VARCHAR(20) NOT NULL,
+            post_id BIGINT DEFAULT NULL,
+            match_id VARCHAR(64) DEFAULT NULL,
+            user_id BIGINT NOT NULL,
+            author_name VARCHAR(80) NOT NULL,
+            author_avatar VARCHAR(512) NOT NULL DEFAULT '',
+            parent_id BIGINT DEFAULT NULL,
+            reply_to_name VARCHAR(80) NOT NULL DEFAULT '',
+            content VARCHAR(1000) NOT NULL,
+            like_count INT NOT NULL DEFAULT 0,
+            is_real_user TINYINT(1) NOT NULL DEFAULT 1,
+            status VARCHAR(20) NOT NULL DEFAULT 'APPROVED',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_cmt_post (post_id, status, created_at),
+            KEY idx_cmt_match (match_id, status, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    </update>
+
+    <update id="ensureReactionTable">
+        CREATE TABLE IF NOT EXISTS tw_community_reaction (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            target_type VARCHAR(20) NOT NULL,
+            target_id VARCHAR(64) NOT NULL,
+            user_id BIGINT NOT NULL,
+            choice VARCHAR(24) NOT NULL DEFAULT 'LIKE',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY uk_reaction_user (target_type, target_id, user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    </update>
+
+    <update id="ensureConfigTable">
+        CREATE TABLE IF NOT EXISTS tw_community_config (
+            config_key VARCHAR(64) NOT NULL PRIMARY KEY,
+            config_value VARCHAR(512) NOT NULL,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    </update>
+
+    <select id="selectAllConfig" resultType="java.util.LinkedHashMap">
+        SELECT config_key, config_value
+        FROM tw_community_config
+    </select>
+
+    <insert id="insertConfigIgnore">
+        INSERT IGNORE INTO tw_community_config (config_key, config_value)
+        VALUES (#{key}, #{value})
+    </insert>
+
+    <insert id="upsertConfig">
+        INSERT INTO tw_community_config (config_key, config_value, updated_at)
+        VALUES (#{key}, #{value}, NOW())
+        ON DUPLICATE KEY UPDATE
+            config_value = VALUES(config_value),
+            updated_at = NOW()
+    </insert>
+
+    <sql id="FeedWhere">
+        <where>
+            AND status = 'APPROVED'
+            <if test="q.tab == 'official'">
+                AND is_official = 1
+            </if>
+            <if test="q.matchId != null and q.matchId != ''">
+                AND match_id = #{q.matchId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectFeedPosts" resultMap="PostMap">
+        SELECT id, user_id, author_name, author_avatar, author_badge, is_official, is_real_user,
+               post_type, match_id, recommendation_id, match_snapshot_json, content,
+               like_count, comment_count, is_pinned, status, unique_biz_key, created_at, updated_at
+        FROM tw_community_post
+        <include refid="FeedWhere"/>
+        <choose>
+            <when test="q.tab == 'hot'">
+                ORDER BY is_pinned DESC, (like_count * 2 + comment_count * 3) DESC, created_at DESC, id DESC
+            </when>
+            <otherwise>
+                ORDER BY is_pinned DESC, created_at DESC, id DESC
+            </otherwise>
+        </choose>
+        LIMIT #{q.offset}, #{q.limit}
+    </select>
+
+    <select id="countFeedPosts" resultType="long">
+        SELECT COUNT(1)
+        FROM tw_community_post
+        <include refid="FeedWhere"/>
+    </select>
+
+    <sql id="AdminPostWhere">
+        <where>
+            <choose>
+                <when test="q.status != null and q.status != ''">
+                    AND status = #{q.status}
+                </when>
+                <otherwise>
+                    AND status != 'DELETED'
+                </otherwise>
+            </choose>
+            <if test="q.authorType == 'real'">
+                AND is_real_user = 1 AND is_official = 0
+            </if>
+            <if test="q.authorType == 'official'">
+                AND is_official = 1
+            </if>
+            <if test="q.q != null and q.q != ''">
+                AND (
+                    content LIKE CONCAT('%', #{q.q}, '%')
+                    OR author_name LIKE CONCAT('%', #{q.q}, '%')
+                    OR match_id LIKE CONCAT('%', #{q.q}, '%')
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectAdminPosts" resultMap="PostMap">
+        SELECT id, user_id, author_name, author_avatar, author_badge, is_official, is_real_user,
+               post_type, match_id, recommendation_id, match_snapshot_json, content,
+               like_count, comment_count, is_pinned, status, unique_biz_key, created_at, updated_at
+        FROM tw_community_post
+        <include refid="AdminPostWhere"/>
+        ORDER BY is_pinned DESC, created_at DESC, id DESC
+        LIMIT #{q.offset}, #{q.limit}
+    </select>
+
+    <select id="countAdminPosts" resultType="long">
+        SELECT COUNT(1)
+        FROM tw_community_post
+        <include refid="AdminPostWhere"/>
+    </select>
+
+    <select id="selectPostById" resultMap="PostMap">
+        SELECT id, user_id, author_name, author_avatar, author_badge, is_official, is_real_user,
+               post_type, match_id, recommendation_id, match_snapshot_json, content,
+               like_count, comment_count, is_pinned, status, unique_biz_key, created_at, updated_at
+        FROM tw_community_post
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <insert id="insertPost" parameterType="com.ruoyi.tianwen.domain.TianwenCommunityPost" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO tw_community_post (
+            user_id, author_name, author_avatar, author_badge, is_official, is_real_user,
+            post_type, match_id, recommendation_id, match_snapshot_json, content,
+            like_count, comment_count, is_pinned, status, unique_biz_key, created_at, updated_at
+        ) VALUES (
+            COALESCE(#{userId}, 0), #{authorName}, COALESCE(#{authorAvatar}, ''),
+            COALESCE(#{authorBadge}, 'USER'), COALESCE(#{isOfficial}, 0), COALESCE(#{isRealUser}, 1),
+            COALESCE(#{postType}, 'USER_POST'), #{matchId}, #{recommendationId}, #{matchSnapshotJson}, #{content},
+            COALESCE(#{likeCount}, 0), COALESCE(#{commentCount}, 0), COALESCE(#{isPinned}, 0),
+            COALESCE(#{status}, 'APPROVED'), #{uniqueBizKey}, NOW(), NOW()
+        )
+    </insert>
+
+    <insert id="insertPostIgnore" parameterType="com.ruoyi.tianwen.domain.TianwenCommunityPost" useGeneratedKeys="true" keyProperty="id">
+        INSERT IGNORE INTO tw_community_post (
+            user_id, author_name, author_avatar, author_badge, is_official, is_real_user,
+            post_type, match_id, recommendation_id, match_snapshot_json, content,
+            like_count, comment_count, is_pinned, status, unique_biz_key, created_at, updated_at
+        ) VALUES (
+            COALESCE(#{userId}, 0), #{authorName}, COALESCE(#{authorAvatar}, ''),
+            COALESCE(#{authorBadge}, 'OFFICIAL_AI'), COALESCE(#{isOfficial}, 1), COALESCE(#{isRealUser}, 0),
+            COALESCE(#{postType}, 'MATCH_PREVIEW'), #{matchId}, #{recommendationId}, #{matchSnapshotJson}, #{content},
+            COALESCE(#{likeCount}, 0), COALESCE(#{commentCount}, 0), COALESCE(#{isPinned}, 0),
+            COALESCE(#{status}, 'APPROVED'), #{uniqueBizKey}, NOW(), NOW()
+        )
+    </insert>
+
+    <update id="updatePostStatus">
+        UPDATE tw_community_post
+        SET status = #{status},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePostPinned">
+        UPDATE tw_community_post
+        SET is_pinned = #{isPinned},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updatePostBadge">
+        UPDATE tw_community_post
+        SET is_real_user = COALESCE(#{isRealUser}, is_real_user),
+            author_badge = COALESCE(#{authorBadge}, author_badge),
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="recomputePostLikeCount">
+        UPDATE tw_community_post
+        SET like_count = (
+                SELECT COUNT(1)
+                FROM tw_community_reaction
+                WHERE target_type = 'POST_LIKE'
+                  AND target_id = CAST(#{postId} AS CHAR)
+            ),
+            updated_at = NOW()
+        WHERE id = #{postId}
+    </update>
+
+    <update id="recomputePostCommentCount">
+        UPDATE tw_community_post
+        SET comment_count = (
+                SELECT COUNT(1)
+                FROM tw_community_comment
+                WHERE target_type = 'POST'
+                  AND post_id = #{postId}
+                  AND status = 'APPROVED'
+            ),
+            updated_at = NOW()
+        WHERE id = #{postId}
+    </update>
+
+    <select id="selectOverviewPostStats" resultType="java.util.LinkedHashMap">
+        SELECT
+            SUM(CASE WHEN status != 'DELETED' THEN 1 ELSE 0 END) AS totalPosts,
+            SUM(CASE WHEN status != 'DELETED' AND is_real_user = 1 AND is_official = 0 THEN 1 ELSE 0 END) AS realUserPosts,
+            SUM(CASE WHEN status != 'DELETED' AND is_official = 1 THEN 1 ELSE 0 END) AS officialPosts,
+            SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pendingPosts,
+            SUM(CASE WHEN status = 'HIDDEN' THEN 1 ELSE 0 END) AS hiddenPosts,
+            SUM(CASE WHEN status = 'APPROVED' AND is_pinned = 1 THEN 1 ELSE 0 END) AS pinnedPosts
+        FROM tw_community_post
+    </select>
+
+    <select id="selectApprovedCommentsByPost" resultMap="CommentMap">
+        SELECT id, target_type, post_id, match_id, user_id, author_name, author_avatar,
+               parent_id, reply_to_name, content, like_count, is_real_user, status, created_at
+        FROM tw_community_comment
+        WHERE target_type = 'POST'
+          AND post_id = #{postId}
+          AND status = 'APPROVED'
+        ORDER BY created_at ASC, id ASC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countApprovedCommentsByPost" resultType="long">
+        SELECT COUNT(1)
+        FROM tw_community_comment
+        WHERE target_type = 'POST'
+          AND post_id = #{postId}
+          AND status = 'APPROVED'
+    </select>
+
+    <select id="selectApprovedCommentsByMatch" resultMap="CommentMap">
+        SELECT id, target_type, post_id, match_id, user_id, author_name, author_avatar,
+               parent_id, reply_to_name, content, like_count, is_real_user, status, created_at
+        FROM tw_community_comment
+        WHERE target_type = 'MATCH'
+          AND match_id = #{matchId}
+          AND status = 'APPROVED'
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countApprovedCommentsByMatch" resultType="long">
+        SELECT COUNT(1)
+        FROM tw_community_comment
+        WHERE target_type = 'MATCH'
+          AND match_id = #{matchId}
+          AND status = 'APPROVED'
+    </select>
+
+    <select id="selectPreviewCommentsForPosts" resultMap="CommentMap">
+        SELECT id, target_type, post_id, match_id, user_id, author_name, author_avatar,
+               parent_id, reply_to_name, content, like_count, is_real_user, status, created_at
+        FROM tw_community_comment
+        WHERE target_type = 'POST'
+          AND status = 'APPROVED'
+          AND post_id IN
+          <foreach collection="postIds" item="pid" open="(" close=")" separator=",">
+              #{pid}
+          </foreach>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <sql id="AdminCommentWhere">
+        <where>
+            <choose>
+                <when test="q.status != null and q.status != ''">
+                    AND status = #{q.status}
+                </when>
+                <otherwise>
+                    AND status != 'DELETED'
+                </otherwise>
+            </choose>
+            <if test="q.q != null and q.q != ''">
+                AND (
+                    content LIKE CONCAT('%', #{q.q}, '%')
+                    OR author_name LIKE CONCAT('%', #{q.q}, '%')
+                    OR match_id LIKE CONCAT('%', #{q.q}, '%')
+                )
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectAdminComments" resultMap="CommentMap">
+        SELECT id, target_type, post_id, match_id, user_id, author_name, author_avatar,
+               parent_id, reply_to_name, content, like_count, is_real_user, status, created_at
+        FROM tw_community_comment
+        <include refid="AdminCommentWhere"/>
+        ORDER BY created_at DESC, id DESC
+        LIMIT #{q.offset}, #{q.limit}
+    </select>
+
+    <select id="countAdminComments" resultType="long">
+        SELECT COUNT(1)
+        FROM tw_community_comment
+        <include refid="AdminCommentWhere"/>
+    </select>
+
+    <select id="selectCommentById" resultMap="CommentMap">
+        SELECT id, target_type, post_id, match_id, user_id, author_name, author_avatar,
+               parent_id, reply_to_name, content, like_count, is_real_user, status, created_at
+        FROM tw_community_comment
+        WHERE id = #{id}
+        LIMIT 1
+    </select>
+
+    <insert id="insertComment" parameterType="com.ruoyi.tianwen.domain.TianwenCommunityComment" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO tw_community_comment (
+            target_type, post_id, match_id, user_id, author_name, author_avatar,
+            parent_id, reply_to_name, content, like_count, is_real_user, status, created_at
+        ) VALUES (
+            #{targetType}, #{postId}, #{matchId}, #{userId}, #{authorName}, COALESCE(#{authorAvatar}, ''),
+            #{parentId}, COALESCE(#{replyToName}, ''), #{content},
+            COALESCE(#{likeCount}, 0), COALESCE(#{isRealUser}, 1), COALESCE(#{status}, 'APPROVED'), NOW()
+        )
+    </insert>
+
+    <update id="updateCommentStatus">
+        UPDATE tw_community_comment
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <update id="recomputeCommentLikeCount">
+        UPDATE tw_community_comment
+        SET like_count = (
+            SELECT COUNT(1)
+            FROM tw_community_reaction
+            WHERE target_type = 'COMMENT_LIKE'
+              AND target_id = CAST(#{commentId} AS CHAR)
+        )
+        WHERE id = #{commentId}
+    </update>
+
+    <select id="selectOverviewCommentAndVoteStats" resultType="java.util.LinkedHashMap">
+        SELECT
+            (SELECT COUNT(1) FROM tw_community_comment WHERE status != 'DELETED') AS totalComments,
+            (SELECT COUNT(1) FROM tw_community_comment WHERE status = 'APPROVED') AS approvedComments,
+            (SELECT COUNT(1) FROM tw_community_comment WHERE status = 'HIDDEN') AS hiddenComments,
+            (SELECT COUNT(1) FROM tw_community_reaction WHERE target_type = 'MATCH_POLL') AS totalVotes
+    </select>
+
+    <select id="selectUserReactedTargetIds" resultType="String">
+        SELECT target_id
+        FROM tw_community_reaction
+        WHERE target_type = #{targetType}
+          AND user_id = #{userId}
+          AND target_id IN
+          <foreach collection="targetIds" item="tid" open="(" close=")" separator=",">
+              #{tid}
+          </foreach>
+    </select>
+
+    <select id="selectReaction" resultType="java.util.LinkedHashMap">
+        SELECT id, target_type, target_id, user_id, choice
+        FROM tw_community_reaction
+        WHERE target_type = #{targetType}
+          AND target_id = #{targetId}
+          AND user_id = #{userId}
+        LIMIT 1
+    </select>
+
+    <insert id="insertReactionIgnore">
+        INSERT IGNORE INTO tw_community_reaction (target_type, target_id, user_id, choice, created_at, updated_at)
+        VALUES (#{targetType}, #{targetId}, #{userId}, #{choice}, NOW(), NOW())
+    </insert>
+
+    <delete id="deleteReaction">
+        DELETE FROM tw_community_reaction
+        WHERE target_type = #{targetType}
+          AND target_id = #{targetId}
+          AND user_id = #{userId}
+    </delete>
+
+    <insert id="upsertMatchPoll">
+        INSERT INTO tw_community_reaction (target_type, target_id, user_id, choice, created_at, updated_at)
+        VALUES ('MATCH_POLL', #{matchId}, #{userId}, #{choice}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE
+            choice = VALUES(choice),
+            updated_at = NOW()
+    </insert>
+
+    <select id="countMatchPollByChoice" resultType="java.util.LinkedHashMap">
+        SELECT choice, COUNT(1) AS cnt
+        FROM tw_community_reaction
+        WHERE target_type = 'MATCH_POLL'
+          AND target_id = #{matchId}
+        GROUP BY choice
+    </select>
+
+    <select id="selectRecommendById" resultType="java.util.LinkedHashMap">
+        SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
+               DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               COALESCE(r.recommend_role, 'primary') AS recommend_role,
+               r.recommend_minute, r.result_status, r.is_latest,
+               r.final_home_score, r.final_guest_score
+        FROM football_ai_recommend_record r
+        WHERE r.id = #{recId}
+        LIMIT 1
+    </select>
+
+    <select id="selectLatestRecommendByMatchId" resultType="java.util.LinkedHashMap">
+        SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
+               DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               COALESCE(r.recommend_role, 'primary') AS recommend_role,
+               r.recommend_minute, r.result_status, r.is_latest,
+               r.final_home_score, r.final_guest_score
+        FROM football_ai_recommend_record r
+        WHERE r.match_id = #{matchId}
+        ORDER BY r.is_latest DESC, r.id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectMatchOptions" resultType="java.util.LinkedHashMap">
+        SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
+               DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.result_status, r.final_home_score, r.final_guest_score
+        FROM football_ai_recommend_record r
+        WHERE r.is_latest = 1
+          AND r.result_status != 9
+          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+          AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 12 HOUR)
+        ORDER BY
+            CASE WHEN r.result_status = 0 AND r.match_time &gt;= NOW() THEN 0 ELSE 1 END ASC,
+            r.rate DESC,
+            r.match_time ASC,
+            r.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectOfficialPreviewCandidates" resultType="java.util.LinkedHashMap">
+        SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
+               DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.recommend_minute, r.result_status, r.final_home_score, r.final_guest_score
+        FROM football_ai_recommend_record r
+        WHERE r.is_latest = 1
+          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+          AND r.result_status = 0
+          AND r.rate &gt;= 88
+          AND r.match_time &gt;= NOW()
+          AND r.match_time &lt;= DATE_ADD(NOW(), INTERVAL 36 HOUR)
+        ORDER BY r.rate DESC, r.match_time ASC, r.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectOfficialRecapCandidates" resultType="java.util.LinkedHashMap">
+        SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
+               DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.recommend_minute, r.result_status, r.final_home_score, r.final_guest_score
+        FROM football_ai_recommend_record r
+        WHERE r.is_latest = 1
+          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+          AND (r.recommend_minute IS NULL OR r.recommend_minute &lt;= 0)
+          AND r.result_status IN (1, 3, 4)
+          AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+          AND r.match_time &lt;= NOW()
+        ORDER BY r.rate DESC, r.match_time DESC, r.id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

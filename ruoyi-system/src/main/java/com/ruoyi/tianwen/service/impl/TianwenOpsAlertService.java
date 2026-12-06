@@ -2,6 +2,7 @@ package com.ruoyi.tianwen.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.ruoyi.tianwen.domain.TianwenCommunityPost;
 import com.ruoyi.tianwen.domain.TianwenH5User;
 import com.ruoyi.tianwen.domain.TianwenPayOrder;
 import com.ruoyi.tianwen.domain.TianwenWithdrawOrder;
@@ -620,6 +621,98 @@ public class TianwenOpsAlertService {
                 lines,
                 "tianwen:withdraw:" + order.getWithdrawNo(),
                 86400);
+    }
+
+    /**
+     * 在真实用户在观赛圈发帖、评论或阵营投票后异步推送私密运营通知卡片。
+     *
+     * @param actionType 互动动作名称（如 观赛圈发帖 / 观赛圈评论 / 阵营投票 / 赛事讨论）
+     * @param user 发起互动的 H5 用户实体
+     * @param targetSummary 关联赛事或动态摘要
+     * @param content 互动正文片段（可为空）
+     */
+    public void notifyCommunityUserActivity(
+            String actionType, TianwenH5User user, String targetSummary, String content) {
+        if (user == null || user.getId() == null) {
+            return;
+        }
+        String safeAction = nonEmptyOrDefault(actionType, "观赛圈互动");
+        String acct = maskAccount(user.getPhone());
+        String displayName = trimToEmpty(user.getNickname());
+        if (displayName.isEmpty()) {
+            displayName = acct;
+        }
+        String targetText = nonEmptyOrDefault(targetSummary, "观赛圈");
+        String snippet = abbreviateText(content, 180);
+        String nowBj = nowBeijing();
+
+        List<String> lines = new ArrayList<>();
+        lines.add("• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）");
+        lines.add("• <b>会员账号：</b><code>#" + user.getId() + " / " + htmlEsc(acct) + "</code>（"
+                + htmlEsc(displayName) + "）");
+        lines.add("");
+        lines.add("• <b>互动类型：</b>" + htmlEsc(safeAction));
+        lines.add("• <b>关联目标：</b>" + htmlEsc(targetText));
+        if (!snippet.isEmpty()) {
+            lines.add("• <b>互动内容：</b>" + htmlEsc(snippet));
+        }
+        lines.add("• <b>互动时间：</b><code>" + nowBj + "</code>（北京时间）");
+
+        String dedupKey = "tianwen:community:user:" + user.getId() + ":" + safeAction + ":"
+                + Integer.toHexString((targetText + "|" + snippet).hashCode());
+        dispatchAfterCommit(
+                "💬 [真实用户互动] 【天问体育｜观赛圈" + safeAction + "】",
+                "[真实用户互动] " + acct + " " + safeAction,
+                lines,
+                dedupKey,
+                5,
+                extractCurrentVisitorContext());
+    }
+
+    /**
+     * 在每日定时或手动生成官方战报动态入库后异步推送通知卡片。
+     *
+     * @param post 已入库的官方战报动态实体
+     */
+    public void notifyCommunityOfficialPost(TianwenCommunityPost post) {
+        if (post == null) {
+            return;
+        }
+        String postType = trimToEmpty(post.getPostType());
+        String typeLabel = "MATCH_RECAP".equalsIgnoreCase(postType)
+                ? "完场命中复盘"
+                : ("MATCH_PREVIEW".equalsIgnoreCase(postType) ? "焦点赛事预告" : "官方动态");
+        String matchRef = trimToEmpty(post.getMatchId());
+        String snippet = abbreviateText(post.getContent(), 180);
+        String nowBj = nowBeijing();
+
+        List<String> lines = new ArrayList<>();
+        lines.add("• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）");
+        lines.add("• <b>发布身份：</b>官方战报 / AI观察员");
+        lines.add("• <b>动态类型：</b>" + htmlEsc(typeLabel));
+        if (!matchRef.isEmpty()) {
+            lines.add("• <b>关联赛事：</b><code>" + htmlEsc(matchRef) + "</code>");
+        }
+        if (!snippet.isEmpty()) {
+            lines.add("• <b>战报摘要：</b>" + htmlEsc(snippet));
+        }
+        lines.add("• <b>发布时间：</b><code>" + nowBj + "</code>（北京时间）");
+
+        String uniqueKey = nonEmptyOrDefault(post.getUniqueBizKey(), String.valueOf(post.getId()));
+        dispatchAfterCommit(
+                "📣 [官方战报/AI观察员] 【天问体育｜观赛圈官方动态】",
+                "[官方动态] " + typeLabel + "已发布至观赛圈",
+                lines,
+                "tianwen:community:official:" + uniqueKey,
+                60);
+    }
+
+    private static String abbreviateText(String raw, int maxLen) {
+        String clean = trimToEmpty(raw).replaceAll("[\\r\\n]+", " ");
+        if (clean.length() <= maxLen) {
+            return clean;
+        }
+        return clean.substring(0, maxLen) + "...";
     }
 
     /**

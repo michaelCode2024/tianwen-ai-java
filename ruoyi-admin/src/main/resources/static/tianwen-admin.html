@@ -534,6 +534,358 @@
       font-size: 13px;
     }
 
+    /* 观赛圈管理工作区（Luminous 紫靛体系 + 彩色圆角托盘 + 柔滑开关） */
+    .cm-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .cm-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 1080px) { .cm-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .cm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .cm-kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px 16px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .cm-kpi-sub {
+      margin-top: 3px;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .nav-ic {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: #FFFFFF;
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.58), 0 6px 12px -5px rgba(19, 27, 46, 0.32);
+    }
+    .nav-ic svg { width: 16px; height: 16px; display: block; }
+    .ico-indigo { background: linear-gradient(145deg, #7C74FF 0%, #5347EE 100%); }
+    .ico-purple { background: linear-gradient(145deg, #A855F7 0%, #7928CA 100%); }
+    .ico-teal { background: linear-gradient(145deg, #38BDF8 0%, #0284C7 100%); }
+    .ico-green { background: linear-gradient(145deg, #34D399 0%, #059669 100%); }
+    .ico-amber { background: linear-gradient(145deg, #FBBF24 0%, #D97706 100%); }
+    .ico-rose { background: linear-gradient(145deg, #FB7185 0%, #E11D48 100%); }
+    .ico-blue { background: linear-gradient(145deg, #60A5FA 0%, #2563EB 100%); }
+
+    .cm-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .cm-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .cm-panel-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .cm-panel-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .cm-panel-desc {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+    .cm-switch-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 1024px) { .cm-switch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .cm-switch-grid { grid-template-columns: 1fr; } }
+    .ks-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: #F7F8FD;
+      border: 1px solid var(--border);
+    }
+    .ks-switch-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .ks-switch-hint {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+    .ks-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .ks-switch input {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .ks-switch-track {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: #CBD5E1;
+      transition: background 0.2s ease, opacity 0.15s ease;
+    }
+    .ks-switch-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.18);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .ks-switch input:checked + .ks-switch-track {
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+    }
+    .ks-switch input:checked + .ks-switch-track::after {
+      transform: translateX(20px);
+    }
+    .ks-switch.is-busy .ks-switch-track {
+      opacity: 0.65;
+    }
+    .cm-actions-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .cm-action-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cm-select, .cm-input {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-family: inherit;
+      outline: none;
+    }
+    .cm-select:focus, .cm-input:focus {
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.12);
+    }
+    .btn-sm {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.15s ease;
+    }
+    .btn-sm:hover:not(:disabled) { border-color: var(--indigo); color: var(--indigo); background: #FAF8FF; }
+    .btn-sm.primary { background: #EEF0FF; border-color: #C7D2FE; color: var(--indigo-dark); }
+    .btn-sm.success { background: var(--emerald-bg); border-color: #A7F3D0; color: var(--emerald); }
+    .btn-sm.warn { background: #FFFBEB; border-color: #FDE68A; color: #B45309; }
+    .btn-sm.danger { background: var(--rose-bg); border-color: #FECDD3; color: var(--rose); }
+    .btn-sm:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-cta {
+      height: 36px;
+      padding: 0 15px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #635BFF 0%, #5347EE 50%, #7928CA 100%);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 8px 18px -8px rgba(99, 91, 255, 0.52);
+      transition: filter 0.15s ease, transform 0.14s ease;
+    }
+    .btn-cta:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
+    .btn-cta:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .cm-filter-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .cm-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .cm-badge.real { background: #ECFDF5; color: #059669; }
+    .cm-badge.official { background: linear-gradient(135deg, #FEF2F2 0%, #FFFBEB 100%); color: #D9161E; border: 1px solid #FECACA; }
+    .cm-badge.verified { background: #EFF6FF; color: #2563EB; }
+    .cm-badge.pin { background: #F5F3FF; color: #7928CA; }
+    .cm-badge.approved { background: var(--emerald-bg); color: var(--emerald); }
+    .cm-badge.pending { background: #FFFBEB; color: #D97706; }
+    .cm-badge.hidden { background: var(--slate-bg); color: #475569; }
+    .cm-badge.deleted { background: var(--rose-bg); color: var(--rose); }
+    .cm-badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .cm-content-preview {
+      max-width: 340px;
+      white-space: normal;
+      word-break: break-word;
+      line-height: 1.5;
+      color: var(--ink);
+    }
+    .cm-match-card {
+      margin-top: 6px;
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: #FAF8FF;
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--ink-secondary);
+    }
+    .cm-pager {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-top: 12px;
+      margin-top: 12px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+    .cm-row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      max-width: 240px;
+    }
+
+    /* 轻量 Toast 与模态确认弹窗 */
+    .toast-stack {
+      position: fixed;
+      top: 76px;
+      right: 22px;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast-item {
+      pointer-events: auto;
+      min-width: 240px;
+      max-width: 380px;
+      padding: 11px 14px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 32px rgba(19, 27, 46, 0.14);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .toast-item.ok { border-color: #A7F3D0; background: #ECFDF5; color: #065F46; }
+    .toast-item.err { border-color: #FECDD3; background: #FFF1F2; color: #BE123C; }
+    .cm-modal-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+      background: rgba(19, 27, 46, 0.36);
+      backdrop-filter: blur(5px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .cm-modal-mask.open { display: flex; }
+    .cm-modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px 22px;
+      box-shadow: 0 24px 56px rgba(19, 27, 46, 0.2);
+    }
+    .cm-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .cm-modal-head h3 { font-size: 16px; font-weight: 800; color: var(--ink); }
+    .cm-modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
     /* 方案 A 磨砂层叠卡片空状态 */
     .ks-empty-card {
       display: flex;
@@ -667,7 +1019,11 @@
           <span class="topbar-title">天问 AI 分析后台</span>
         </div>
         <div class="topbar-actions">
-          <div class="seg-group" role="tablist" aria-label="数据源切换">
+          <div class="seg-group" role="tablist" aria-label="工作区切换" id="viewSwitcher">
+            <button type="button" class="seg-btn on" data-view="analysis">赛事分析</button>
+            <button type="button" class="seg-btn" data-view="community">观赛圈管理</button>
+          </div>
+          <div class="seg-group" id="modelSwitchGroup" role="tablist" aria-label="数据源切换">
             <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
             <button type="button" class="seg-btn" data-model="nami">纳米</button>
           </div>
@@ -690,18 +1046,22 @@
     </header>
 
     <main class="main-wrap">
-      <div class="toolbar-row">
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="q" class="search-input" type="search" placeholder="搜索球队 / 联赛..." />
+      <div id="analysisView" class="cm-stack">
+        <div class="toolbar-row">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="q" class="search-input" type="search" placeholder="搜索球队 / 联赛..." />
+          </div>
+          <div class="pill-row" id="filters"></div>
         </div>
-        <div class="pill-row" id="filters"></div>
+
+        <div class="pill-row" id="days"></div>
+        <section class="kpi-grid" id="stats"></section>
+        <div id="flash"></div>
+        <section class="table-card" id="list"></section>
       </div>
 
-      <div class="pill-row" id="days"></div>
-      <section class="kpi-grid" id="stats"></section>
-      <div id="flash"></div>
-      <section class="table-card" id="list"></section>
+      <section id="communityView" class="cm-stack hide" aria-label="观赛圈管理"></section>
     </main>
   </div>
 
@@ -710,10 +1070,26 @@
     <div class="sheet-body" id="panel"></div>
   </div>
 
+  <!-- 观赛圈身份打标与操作确认弹窗 -->
+  <div class="cm-modal-mask" id="cmModalMask" role="dialog" aria-modal="true" aria-labelledby="cmModalTitle">
+    <div class="cm-modal-box">
+      <div class="cm-modal-head">
+        <h3 id="cmModalTitle">操作</h3>
+        <button type="button" class="btn-ghost" id="cmModalClose" style="height:30px;padding:0 10px;">关闭</button>
+      </div>
+      <div id="cmModalBody"></div>
+      <div class="cm-modal-foot" id="cmModalFoot"></div>
+    </div>
+  </div>
+
+  <!-- Toast 轻提示容器 -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
   <script>
     const state = {
       authed: false,
       admin: null,
+      view: "analysis",
       date: "",
       model: "jiebao",
       q: "",
@@ -725,6 +1101,34 @@
       emptyHint: "",
       detail: null,
       selectedId: "",
+      community: {
+        loading: false,
+        loaded: false,
+        savingConfig: false,
+        generating: false,
+        reportType: "both",
+        error: "",
+        overview: {
+          totalPosts: 0,
+          officialPosts: 0,
+          pendingPosts: 0,
+          totalComments: 0,
+          totalVotes: 0
+        },
+        config: {
+          communityEnabled: true,
+          postingEnabled: true,
+          commentEnabled: true,
+          pollEnabled: true,
+          autoReportEnabled: true,
+          requireAudit: false,
+          tgNotifyEnabled: true
+        },
+        postQuery: { status: "", authorType: "all", q: "", page: 1, pageSize: 15 },
+        postsData: { items: [], total: 0, page: 1, pageSize: 15 },
+        commentQuery: { status: "", q: "", page: 1, pageSize: 15 },
+        commentsData: { items: [], total: 0, page: 1, pageSize: 15 }
+      }
     };
 
     /** 转义 HTML 特殊字符，防止动态字段注入。 */
@@ -905,16 +1309,21 @@
     /** 退出当前管理员会话并返回极简 Google 登录卡。 */
     async function logout(message) {
       closeSheet();
+      closeCmModal();
       try {
         await fetch("/api/h5/admin/auth/logout", { method: "POST", credentials: "include" });
       } catch (e) {}
       state.authed = false;
       state.admin = null;
+      state.view = "analysis";
       state.items = [];
       state.days = [];
       state.date = "";
       state.q = "";
       state.filter = "all";
+      state.community.loaded = false;
+      state.community.error = "";
+      syncViewMode();
       document.getElementById("authErr").textContent = message || "";
       syncAuthView();
     }
@@ -1199,6 +1608,837 @@
       if (out) out.onclick = () => { closeSheet(); logout(""); };
     }
 
+    /** 弹出右下/右上角轻量 Toast 操作反馈。 */
+    function showToast(msg, type = "ok") {
+      const stack = document.getElementById("toastStack");
+      if (!stack) return;
+      const el = document.createElement("div");
+      el.className = `toast-item ${type === "err" ? "err" : "ok"}`;
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 3200);
+    }
+
+    /** 将后端不同包装结构的响应体统一展开为扁平对象。 */
+    function unwrapPayload(res) {
+      if (!res || typeof res !== "object") return {};
+      if (res.data && typeof res.data === "object" && !Array.isArray(res.data)) {
+        return { ...res, ...res.data };
+      }
+      return res;
+    }
+
+    /** 将布尔值或字符串开关值归一化为布尔状态。 */
+    function toBool(v, fallback) {
+      if (v === undefined || v === null || v === "") return fallback;
+      if (typeof v === "boolean") return v;
+      const s = String(v).trim().toLowerCase();
+      if (s === "true" || s === "1" || s === "yes" || s === "on") return true;
+      if (s === "false" || s === "0" || s === "no" || s === "off") return false;
+      return fallback;
+    }
+
+    /** 发送 JSON POST 请求至管理后台接口，自动附带鉴权 Cookie 与错误提示。 */
+    async function apiPostJson(path, payload) {
+      return api(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload || {})
+      });
+    }
+
+    /** 打开居中模态弹窗用于观赛圈打标或高危删除确认。 */
+    function openCmModal(title, bodyHtml, buttons) {
+      const mask = document.getElementById("cmModalMask");
+      const titleEl = document.getElementById("cmModalTitle");
+      const bodyEl = document.getElementById("cmModalBody");
+      const footEl = document.getElementById("cmModalFoot");
+      if (!mask || !titleEl || !bodyEl || !footEl) return;
+      titleEl.textContent = title || "操作";
+      bodyEl.innerHTML = bodyHtml || "";
+      footEl.innerHTML = "";
+      (buttons || []).forEach(btnCfg => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = btnCfg.className || "btn-ghost";
+        btn.textContent = btnCfg.label || "确定";
+        btn.onclick = () => {
+          if (typeof btnCfg.onClick === "function") btnCfg.onClick(btn);
+        };
+        footEl.appendChild(btn);
+      });
+      mask.classList.add("open");
+    }
+
+    /** 关闭观赛圈模态弹窗。 */
+    function closeCmModal() {
+      const mask = document.getElementById("cmModalMask");
+      if (mask) mask.classList.remove("open");
+    }
+
+    /** 切换顶栏工作区视图（赛事分析 / 观赛圈管理）并同步控件显隐。 */
+    function syncViewMode() {
+      const isCommunity = state.view === "community";
+      const analysisEl = document.getElementById("analysisView");
+      const communityEl = document.getElementById("communityView");
+      const modelGroup = document.getElementById("modelSwitchGroup");
+      if (analysisEl) analysisEl.classList.toggle("hide", isCommunity);
+      if (communityEl) communityEl.classList.toggle("hide", !isCommunity);
+      if (modelGroup) modelGroup.classList.toggle("hide", isCommunity);
+      document.querySelectorAll("#viewSwitcher .seg-btn[data-view]").forEach(el => {
+        el.classList.toggle("on", el.dataset.view === state.view);
+      });
+    }
+
+    /** 切换当前工作区视图；首次进入观赛圈管理时自动拉取数据。 */
+    async function switchView(nextView) {
+      if (state.view === nextView) return;
+      state.view = nextView === "community" ? "community" : "analysis";
+      closeSheet();
+      syncViewMode();
+      if (state.view === "community" && !state.community.loaded) {
+        await loadCommunityAll();
+      }
+    }
+
+    /** 将动态/评论状态编码映射为中文标签与样式类名。 */
+    function statusMeta(status) {
+      const s = String(status || "APPROVED").toUpperCase();
+      if (s === "PENDING") return { label: "待审核", cls: "pending" };
+      if (s === "HIDDEN") return { label: "已隐藏", cls: "hidden" };
+      if (s === "DELETED") return { label: "已删除", cls: "deleted" };
+      return { label: "已通过", cls: "approved" };
+    }
+
+    /** 将动态类型映射为中文标签。 */
+    function postTypeLabel(postType) {
+      const t = String(postType || "USER_POST").toUpperCase();
+      if (t === "MATCH_PREVIEW") return "赛前焦点预告";
+      if (t === "MATCH_RECAP") return "完场真实复盘";
+      return "球友动态";
+    }
+
+    /** 将观赛圈统计与开关载荷同步至前端状态。 */
+    function applyCommunityOverviewAndConfig(ovPayload, cfgPayload) {
+      const ov = unwrapPayload(ovPayload);
+      const cfgSrc = unwrapPayload(cfgPayload && Object.keys(cfgPayload).length ? cfgPayload : (ov.config || ov));
+      state.community.overview = {
+        totalPosts: Number(ov.totalPosts ?? ov.postCount ?? ov.postsTotal ?? 0),
+        officialPosts: Number(ov.officialPosts ?? ov.officialCount ?? ov.officialReportCount ?? 0),
+        pendingPosts: Number(ov.pendingPosts ?? ov.pendingCount ?? 0),
+        totalComments: Number(ov.totalComments ?? ov.commentCount ?? ov.commentsTotal ?? 0),
+        totalVotes: Number(ov.totalVotes ?? ov.pollVotes ?? ov.voteCount ?? ov.votesTotal ?? 0)
+      };
+      const rawCfg = cfgSrc.config || cfgSrc;
+      state.community.config = {
+        communityEnabled: toBool(rawCfg.communityEnabled, state.community.config.communityEnabled),
+        postingEnabled: toBool(rawCfg.postingEnabled, state.community.config.postingEnabled),
+        commentEnabled: toBool(rawCfg.commentEnabled, state.community.config.commentEnabled),
+        pollEnabled: toBool(rawCfg.pollEnabled, state.community.config.pollEnabled),
+        autoReportEnabled: toBool(rawCfg.autoReportEnabled, state.community.config.autoReportEnabled),
+        requireAudit: toBool(rawCfg.requireAudit, state.community.config.requireAudit),
+        tgNotifyEnabled: toBool(rawCfg.tgNotifyEnabled, state.community.config.tgNotifyEnabled)
+      };
+    }
+
+    /** 构造分页查询参数字符串。 */
+    function toQueryString(params) {
+      const pairs = [];
+      Object.keys(params || {}).forEach(k => {
+        const val = params[k];
+        if (val !== undefined && val !== null && val !== "") {
+          pairs.push(`${encodeURIComponent(k)}=${encodeURIComponent(val)}`);
+        }
+      });
+      return pairs.join("&");
+    }
+
+    /** 并行拉取观赛圈总览、开关配置、动态审核列表与评论审核列表。 */
+    async function loadCommunityAll() {
+      if (!state.authed || state.community.loading) return;
+      state.community.loading = true;
+      state.community.error = "";
+      const startTs = Date.now();
+      const btnRef = document.getElementById("btnRefresh");
+      if (btnRef) {
+        btnRef.disabled = true;
+        btnRef.classList.add("is-loading");
+      }
+      renderCommunity();
+      try {
+        const postQs = toQueryString(state.community.postQuery);
+        const cmtQs = toQueryString(state.community.commentQuery);
+        const [ovRes, cfgRes, postsRes, cmtsRes] = await Promise.all([
+          api("/api/h5/admin/community/overview"),
+          api("/api/h5/admin/community/config").catch(() => null),
+          api(`/api/h5/admin/community/posts?${postQs}`),
+          api(`/api/h5/admin/community/comments?${cmtQs}`)
+        ]);
+        applyCommunityOverviewAndConfig(ovRes, cfgRes);
+        const pData = unwrapPayload(postsRes);
+        const pItems = Array.isArray(pData.items) ? pData.items : (Array.isArray(pData.rows) ? pData.rows : []);
+        state.community.postsData = {
+          items: pItems,
+          total: Number(pData.total ?? (pData.pagination && pData.pagination.total) ?? pItems.length),
+          page: Number(pData.page ?? state.community.postQuery.page),
+          pageSize: Number(pData.pageSize ?? state.community.postQuery.pageSize)
+        };
+        const cData = unwrapPayload(cmtsRes);
+        const cItems = Array.isArray(cData.items) ? cData.items : (Array.isArray(cData.rows) ? cData.rows : []);
+        state.community.commentsData = {
+          items: cItems,
+          total: Number(cData.total ?? (cData.pagination && cData.pagination.total) ?? cItems.length),
+          page: Number(cData.page ?? state.community.commentQuery.page),
+          pageSize: Number(cData.pageSize ?? state.community.commentQuery.pageSize)
+        };
+        state.community.loaded = true;
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) {
+          await logout(e.status === 403 ? "当前账号暂无访问权限" : "登录已失效，请重新登录 Google 账号");
+          return;
+        }
+        state.community.error = e.message || "加载观赛圈数据失败";
+      } finally {
+        const wait = Math.max(0, 260 - (Date.now() - startTs));
+        setTimeout(() => {
+          state.community.loading = false;
+          if (btnRef) {
+            btnRef.disabled = false;
+            btnRef.classList.remove("is-loading");
+          }
+          if (state.authed && state.view === "community") renderCommunity();
+        }, wait);
+      }
+    }
+
+    /** 仅刷新观赛圈动态审核列表与概览计数。 */
+    async function loadCommunityPosts() {
+      if (!state.authed) return;
+      try {
+        const qs = toQueryString(state.community.postQuery);
+        const [ovRes, postsRes] = await Promise.all([
+          api("/api/h5/admin/community/overview"),
+          api(`/api/h5/admin/community/posts?${qs}`)
+        ]);
+        applyCommunityOverviewAndConfig(ovRes, null);
+        const pData = unwrapPayload(postsRes);
+        const pItems = Array.isArray(pData.items) ? pData.items : (Array.isArray(pData.rows) ? pData.rows : []);
+        state.community.postsData = {
+          items: pItems,
+          total: Number(pData.total ?? (pData.pagination && pData.pagination.total) ?? pItems.length),
+          page: Number(pData.page ?? state.community.postQuery.page),
+          pageSize: Number(pData.pageSize ?? state.community.postQuery.pageSize)
+        };
+        renderCommunity();
+      } catch (e) {
+        showToast(e.message || "刷新动态列表失败", "err");
+      }
+    }
+
+    /** 仅刷新观赛圈评论审核列表与概览计数。 */
+    async function loadCommunityComments() {
+      if (!state.authed) return;
+      try {
+        const qs = toQueryString(state.community.commentQuery);
+        const [ovRes, cmtsRes] = await Promise.all([
+          api("/api/h5/admin/community/overview"),
+          api(`/api/h5/admin/community/comments?${qs}`)
+        ]);
+        applyCommunityOverviewAndConfig(ovRes, null);
+        const cData = unwrapPayload(cmtsRes);
+        const cItems = Array.isArray(cData.items) ? cData.items : (Array.isArray(cData.rows) ? cData.rows : []);
+        state.community.commentsData = {
+          items: cItems,
+          total: Number(cData.total ?? (cData.pagination && cData.pagination.total) ?? cItems.length),
+          page: Number(cData.page ?? state.community.commentQuery.page),
+          pageSize: Number(cData.pageSize ?? state.community.commentQuery.pageSize)
+        };
+        renderCommunity();
+      } catch (e) {
+        showToast(e.message || "刷新评论列表失败", "err");
+      }
+    }
+
+    /** 保存观赛圈 7 项开关配置。 */
+    async function saveCommunityConfig() {
+      if (state.community.savingConfig) return;
+      state.community.savingConfig = true;
+      renderCommunity();
+      try {
+        await apiPostJson("/api/h5/admin/community/config", { ...state.community.config });
+        showToast("观赛圈配置已保存");
+        await loadCommunityAll();
+      } catch (e) {
+        showToast(e.message || "保存配置失败", "err");
+      } finally {
+        state.community.savingConfig = false;
+        if (state.view === "community") renderCommunity();
+      }
+    }
+
+    /** 手动触发生成今日官方战报（赛前预告 / 完场复盘 / 全部）。 */
+    async function generateOfficialReports() {
+      if (state.community.generating) return;
+      state.community.generating = true;
+      renderCommunity();
+      try {
+        const res = unwrapPayload(await apiPostJson("/api/h5/admin/community/generate-official", {
+          type: state.community.reportType || "both"
+        }));
+        const created = Number(res.createdCount ?? 0);
+        const skipped = Number(res.skippedCount ?? 0);
+        showToast(`官方战报执行完成：新增 ${created} 条，跳过已存在 ${skipped} 条`);
+        await loadCommunityPosts();
+      } catch (e) {
+        showToast(e.message || "触发官方战报失败", "err");
+      } finally {
+        state.community.generating = false;
+        if (state.view === "community") renderCommunity();
+      }
+    }
+
+    /** 执行观赛圈动态审核或置顶操作（APPROVE / HIDE / DELETE / PIN / UNPIN）。 */
+    async function moderatePost(postId, action) {
+      const exec = async () => {
+        try {
+          await apiPostJson(`/api/h5/admin/community/posts/${encodeURIComponent(postId)}/moderate`, { action });
+          const labelMap = { APPROVE: "已审核通过", HIDE: "已隐藏", DELETE: "已删除", PIN: "已置顶", UNPIN: "已取消置顶" };
+          showToast(labelMap[action] || "操作成功");
+          await loadCommunityPosts();
+        } catch (e) {
+          showToast(e.message || "操作失败", "err");
+        }
+      };
+      if (action === "DELETE") {
+        openCmModal(
+          "删除观赛圈动态",
+          `<p style="color:var(--ink-secondary);line-height:1.6;">确认删除动态 <span class="mono">#${esc(postId)}</span>？删除后前台观赛圈将不再展示。</p>`,
+          [
+            { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+            {
+              label: "确认删除",
+              className: "btn-sm danger",
+              onClick: async () => { closeCmModal(); await exec(); }
+            }
+          ]
+        );
+        return;
+      }
+      await exec();
+    }
+
+    /** 打开动态作者身份打标弹窗并提交真实用户/官方战报/认证球友标记。 */
+    function openPostBadgeModal(post) {
+      if (!post) return;
+      const curBadge = String(post.authorBadge || post.author_badge || "USER");
+      const curReal = post.isRealUser !== undefined ? Boolean(post.isRealUser) : (post.is_real_user !== undefined ? Boolean(post.is_real_user) : curBadge !== "OFFICIAL_AI");
+      const bodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div style="padding:10px 12px;border-radius:12px;background:#FAF8FF;border:1px solid var(--border);font-size:12.5px;">
+            <div><strong>作者：</strong>${esc(post.authorName || post.author_name || "球友")}</div>
+            <div class="muted" style="margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(post.content || "")}</div>
+          </div>
+          <div>
+            <label style="display:block;font-size:12.5px;font-weight:700;margin-bottom:6px;" for="badgeSelectInput">身份徽章</label>
+            <select id="badgeSelectInput" class="cm-select" style="width:100%;">
+              <option value="USER" ${curBadge === "USER" ? "selected" : ""}>USER · 普通球友（真实用户）</option>
+              <option value="VERIFIED_USER" ${curBadge === "VERIFIED_USER" ? "selected" : ""}>VERIFIED_USER · 认证球友</option>
+              <option value="OFFICIAL_AI" ${curBadge === "OFFICIAL_AI" ? "selected" : ""}>OFFICIAL_AI · 官方战报 / AI观察员</option>
+            </select>
+          </div>
+          <div class="ks-switch-row">
+            <div>
+              <div class="ks-switch-title">标记为真实用户</div>
+              <div class="ks-switch-hint">用于区分真实注册用户发帖与系统官方战报</div>
+            </div>
+            <label class="ks-switch">
+              <input type="checkbox" id="badgeRealUserInput" ${curReal ? "checked" : ""} />
+              <span class="ks-switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+      `;
+      openCmModal("作者身份与真实用户打标", bodyHtml, [
+        { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: "保存打标",
+          className: "btn-cta",
+          onClick: async (btn) => {
+            const badgeEl = document.getElementById("badgeSelectInput");
+            const realEl = document.getElementById("badgeRealUserInput");
+            btn.disabled = true;
+            try {
+              await apiPostJson(`/api/h5/admin/community/posts/${encodeURIComponent(post.id)}/badge`, {
+                authorBadge: badgeEl ? badgeEl.value : curBadge,
+                isRealUser: realEl ? Boolean(realEl.checked) : curReal
+              });
+              closeCmModal();
+              showToast("身份打标已更新");
+              await loadCommunityPosts();
+            } catch (e) {
+              showToast(e.message || "更新打标失败", "err");
+              btn.disabled = false;
+            }
+          }
+        }
+      ]);
+    }
+
+    /** 执行观赛圈或赛事评论审核操作（APPROVE / HIDE / DELETE）。 */
+    async function moderateComment(commentId, action) {
+      const exec = async () => {
+        try {
+          await apiPostJson(`/api/h5/admin/community/comments/${encodeURIComponent(commentId)}/moderate`, { action });
+          const labelMap = { APPROVE: "评论已通过", HIDE: "评论已隐藏", DELETE: "评论已删除" };
+          showToast(labelMap[action] || "操作成功");
+          await loadCommunityComments();
+        } catch (e) {
+          showToast(e.message || "操作失败", "err");
+        }
+      };
+      if (action === "DELETE") {
+        openCmModal(
+          "删除评论",
+          `<p style="color:var(--ink-secondary);line-height:1.6;">确认删除评论 <span class="mono">#${esc(commentId)}</span>？删除后将重算所属动态评论数。</p>`,
+          [
+            { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+            {
+              label: "确认删除",
+              className: "btn-sm danger",
+              onClick: async () => { closeCmModal(); await exec(); }
+            }
+          ]
+        );
+        return;
+      }
+      await exec();
+    }
+
+    /** 返回 3D 白色晶透 SVG 托盘图标片段，匹配全生态 Luminous 标准。 */
+    function cmTrayIcon(cls, svgInner) {
+      return `<span class="nav-ic ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgInner}</svg></span>`;
+    }
+
+    /** 渲染观赛圈作者徽章集合（真实用户 / 官方战报 · AI观察员 / 认证球友 / 置顶）。 */
+    function renderAuthorBadges(post) {
+      const badge = String(post.authorBadge || post.author_badge || "USER");
+      const isOfficial = Boolean(post.isOfficial ?? post.is_official ?? (badge === "OFFICIAL_AI"));
+      const isReal = post.isRealUser !== undefined ? Boolean(post.isRealUser) : (post.is_real_user !== undefined ? Boolean(post.is_real_user) : !isOfficial);
+      const isPinned = Boolean(post.isPinned ?? post.is_pinned);
+      const tags = [];
+      if (isOfficial || badge === "OFFICIAL_AI") {
+        tags.push(`<span class="cm-badge official">官方战报 · AI观察员</span>`);
+      } else if (badge === "VERIFIED_USER") {
+        tags.push(`<span class="cm-badge verified">认证球友</span>`);
+      }
+      if (isReal) {
+        tags.push(`<span class="cm-badge real">真实用户</span>`);
+      }
+      if (isPinned) {
+        tags.push(`<span class="cm-badge pin">已置顶</span>`);
+      }
+      return `<div class="cm-badge-row">${tags.join("")}</div>`;
+    }
+
+    /** 渲染观赛圈管理工作区：总览 KPI、功能开关、官方战报触发、动态审核表与评论审核表。 */
+    function renderCommunity() {
+      const root = document.getElementById("communityView");
+      if (!root) return;
+      const cm = state.community;
+      const ov = cm.overview;
+      const cfg = cm.config;
+      const pq = cm.postQuery;
+      const cq = cm.commentQuery;
+      const posts = cm.postsData.items || [];
+      const postTotal = Number(cm.postsData.total || 0);
+      const postTotalPages = Math.max(1, Math.ceil(postTotal / pq.pageSize));
+      const comments = cm.commentsData.items || [];
+      const cmtTotal = Number(cm.commentsData.total || 0);
+      const cmtTotalPages = Math.max(1, Math.ceil(cmtTotal / cq.pageSize));
+
+      const switchItems = [
+        { key: "communityEnabled", title: "观赛圈总开关", hint: "控制前台观赛圈页面与入口展示" },
+        { key: "postingEnabled", title: "用户发帖开关", hint: "允许已登录球友发布观赛动态" },
+        { key: "commentEnabled", title: "评论讨论开关", hint: "允许动态评论及赛事详情讨论区" },
+        { key: "pollEnabled", title: "阵营投票开关", hint: "允许赛事详情主胜/平/客胜投票" },
+        { key: "autoReportEnabled", title: "自动战报开关", hint: "每日 10:15/18:15 预告与 11:30 复盘" },
+        { key: "requireAudit", title: "先审后发（需审核）", hint: "开启后新发动态进入待审核队列" },
+        { key: "tgNotifyEnabled", title: "Telegram 推送开关", hint: "区分推送 [真实用户互动] 与 [官方战报]" }
+      ];
+
+      root.innerHTML = `
+        ${cm.error ? `<div class="flash-err">${esc(cm.error)}</div>` : ""}
+
+        <div class="cm-kpi-grid">
+          <div class="cm-kpi-card">
+            <div><div class="kpi-val mono">${ov.totalPosts}</div><div class="kpi-label">动态总数</div><div class="cm-kpi-sub">观赛圈全量帖子</div></div>
+            ${cmTrayIcon("ico-indigo", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="rgba(255,255,255,0.24)" stroke="#fff"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="14.5" x2="13" y2="14.5"/>')}
+          </div>
+          <div class="cm-kpi-card">
+            <div><div class="kpi-val mono" style="color:#7928CA;">${ov.officialPosts}</div><div class="kpi-label">官方战报</div><div class="cm-kpi-sub">AI观察员自动发布</div></div>
+            ${cmTrayIcon("ico-purple", '<polygon points="12 3 14.8 8.7 21 9.6 16.5 14 17.6 20.2 12 17.3 6.4 20.2 7.5 14 3 9.6 9.2 8.7" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+          </div>
+          <div class="cm-kpi-card">
+            <div><div class="kpi-val mono" style="color:var(--gold);">${ov.pendingPosts}</div><div class="kpi-label">待审核动态</div><div class="cm-kpi-sub">先审后发待处理</div></div>
+            ${cmTrayIcon("ico-amber", '<circle cx="12" cy="12" r="9" fill="rgba(255,255,255,0.2)" stroke="#fff"/><polyline points="12 7 12 12 15.5 14"/>')}
+          </div>
+          <div class="cm-kpi-card">
+            <div><div class="kpi-val mono" style="color:var(--emerald);">${ov.totalComments}</div><div class="kpi-label">评论总数</div><div class="cm-kpi-sub">动态与赛事讨论</div></div>
+            ${cmTrayIcon("ico-green", '<path d="M17 8h2a2 2 0 0 1 2 2v6l-3-2h-5a2 2 0 0 1-2-2v-1" fill="rgba(255,255,255,0.2)" stroke="#fff"/><path d="M13 4H5a2 2 0 0 0-2 2v8l3-2h7a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+          </div>
+          <div class="cm-kpi-card">
+            <div><div class="kpi-val mono v-rate">${ov.totalVotes}</div><div class="kpi-label">阵营投票</div><div class="cm-kpi-sub">主胜/平/客胜累计</div></div>
+            ${cmTrayIcon("ico-teal", '<rect x="4" y="11" width="4" height="9" rx="1.2" fill="rgba(255,255,255,0.28)" stroke="#fff"/><rect x="10" y="5" width="4" height="15" rx="1.2" fill="rgba(255,255,255,0.28)" stroke="#fff"/><rect x="16" y="8" width="4" height="12" rx="1.2" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+          </div>
+        </div>
+
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-indigo", '<circle cx="12" cy="12" r="3.2" fill="rgba(255,255,255,0.35)" stroke="#fff"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')}
+              <div>
+                <div class="cm-panel-title">观赛圈功能开关与官方战报调度</div>
+                <div class="cm-panel-desc">支持按模块启用或停用观赛互动；每日官方战报仅取材于真实赛事推荐与完场命中记录</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-switch-grid">
+            ${switchItems.map(item => `
+              <div class="ks-switch-row">
+                <div>
+                  <div class="ks-switch-title">${esc(item.title)}</div>
+                  <div class="ks-switch-hint">${esc(item.hint)}</div>
+                </div>
+                <label class="ks-switch">
+                  <input type="checkbox" data-cm-switch="${esc(item.key)}" ${cfg[item.key] ? "checked" : ""} />
+                  <span class="ks-switch-track" aria-hidden="true"></span>
+                </label>
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="cm-actions-bar">
+            <div class="cm-action-group">
+              <button type="button" class="btn-cta" id="cmSaveConfigBtn" ${cm.savingConfig ? "disabled" : ""}>${cm.savingConfig ? "正在保存..." : "保存配置"}</button>
+            </div>
+            <div class="cm-action-group">
+              <select class="cm-select" id="cmReportTypeSelect" aria-label="官方战报类型">
+                <option value="both" ${cm.reportType === "both" ? "selected" : ""}>全部（赛前预告 + 完场复盘）</option>
+                <option value="preview" ${cm.reportType === "preview" ? "selected" : ""}>仅生成赛前焦点预告</option>
+                <option value="recap" ${cm.reportType === "recap" ? "selected" : ""}>仅生成完场真实复盘</option>
+              </select>
+              <button type="button" class="btn-ghost" id="cmGenerateOfficialBtn" ${cm.generating ? "disabled" : ""}>${cm.generating ? "生成中..." : "立即生成今日官方战报"}</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-purple", '<rect x="4" y="4" width="16" height="16" rx="3" fill="rgba(255,255,255,0.22)" stroke="#fff"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/>')}
+              <div>
+                <div class="cm-panel-title">观赛圈动态审核（共 ${postTotal} 条）</div>
+                <div class="cm-panel-desc">区分真实用户动态与官方 AI 战报，支持审核通过、隐藏、删除、置顶及作者打标</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-filter-bar">
+            <input type="search" class="cm-input" id="cmPostKeyword" value="${esc(pq.q)}" placeholder="搜索作者、正文或赛事ID..." style="min-width:220px;" />
+            <select class="cm-select" id="cmPostStatusSelect" aria-label="动态审核状态">
+              <option value="" ${pq.status === "" ? "selected" : ""}>全部状态</option>
+              <option value="APPROVED" ${pq.status === "APPROVED" ? "selected" : ""}>已通过</option>
+              <option value="PENDING" ${pq.status === "PENDING" ? "selected" : ""}>待审核</option>
+              <option value="HIDDEN" ${pq.status === "HIDDEN" ? "selected" : ""}>已隐藏</option>
+              <option value="DELETED" ${pq.status === "DELETED" ? "selected" : ""}>已删除</option>
+            </select>
+            <select class="cm-select" id="cmPostAuthorSelect" aria-label="作者来源筛选">
+              <option value="all" ${pq.authorType === "all" ? "selected" : ""}>全部来源</option>
+              <option value="real" ${pq.authorType === "real" ? "selected" : ""}>仅真实用户</option>
+              <option value="official" ${pq.authorType === "official" ? "selected" : ""}>仅官方战报</option>
+            </select>
+            <button type="button" class="btn-ghost" id="cmPostSearchBtn" style="height:36px;">筛选</button>
+            <button type="button" class="btn-ghost" id="cmPostResetBtn" style="height:36px;">重置</button>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID / 类型</th>
+                  <th>作者与身份</th>
+                  <th>动态内容与关联赛事</th>
+                  <th>互动 / 状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${cm.loading && !posts.length
+                  ? `<tr><td colspan="5">${renderEmptyState("正在加载观赛圈动态...", "请稍候")}</td></tr>`
+                  : (posts.length ? posts.map(post => {
+                      const st = statusMeta(post.status);
+                      const isPinned = Boolean(post.isPinned ?? post.is_pinned);
+                      const mc = post.matchCard || post.match_card || null;
+                      const matchId = post.matchId || post.match_id || (mc && mc.matchId) || "";
+                      const authorName = post.authorName || post.author_name || "匿名球友";
+                      const likeCnt = Number(post.likeCount ?? post.like_count ?? 0);
+                      const cmtCnt = Number(post.commentCount ?? post.comment_count ?? 0);
+                      const createdAt = post.createdAt || post.created_at || "-";
+                      return `
+                        <tr>
+                          <td>
+                            <div class="mono" style="font-weight:700;">#${esc(post.id)}</div>
+                            <div class="league">${esc(postTypeLabel(post.postType || post.post_type))}</div>
+                          </td>
+                          <td>
+                            <div style="font-weight:700;color:var(--ink);">${esc(authorName)}</div>
+                            ${renderAuthorBadges(post)}
+                          </td>
+                          <td>
+                            <div class="cm-content-preview">${esc(post.content || "")}</div>
+                            ${(mc || matchId) ? `
+                              <div class="cm-match-card">
+                                ${mc ? `<b>${esc(mc.leagueName || "")}</b> · ${esc(mc.homeTeam || "-")} vs ${esc(mc.guestTeam || "-")}${mc.actualScore ? ` (${esc(mc.actualScore)})` : ""}` : `关联赛事 ID：<span class="mono">${esc(matchId)}</span>`}
+                              </div>
+                            ` : ""}
+                          </td>
+                          <td>
+                            <div class="cm-badge-row" style="margin-top:0;margin-bottom:4px;">
+                              <span class="cm-badge ${st.cls}">${st.label}</span>
+                            </div>
+                            <div class="mono" style="font-size:12px;color:var(--ink-secondary);">${likeCnt} 赞 · ${cmtCnt} 评</div>
+                            <div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${esc(createdAt)}</div>
+                          </td>
+                          <td>
+                            <div class="cm-row-actions">
+                              ${String(post.status || "").toUpperCase() !== "APPROVED" ? `<button type="button" class="btn-sm success" data-post-act="APPROVE" data-post-id="${esc(post.id)}">审核通过</button>` : ""}
+                              ${String(post.status || "").toUpperCase() !== "HIDDEN" ? `<button type="button" class="btn-sm warn" data-post-act="HIDE" data-post-id="${esc(post.id)}">隐藏</button>` : ""}
+                              <button type="button" class="btn-sm primary" data-post-act="${isPinned ? "UNPIN" : "PIN"}" data-post-id="${esc(post.id)}">${isPinned ? "取消置顶" : "置顶"}</button>
+                              <button type="button" class="btn-sm" data-post-badge="${esc(post.id)}">打标</button>
+                              ${String(post.status || "").toUpperCase() !== "DELETED" ? `<button type="button" class="btn-sm danger" data-post-act="DELETE" data-post-id="${esc(post.id)}">删除</button>` : ""}
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join("") : `<tr><td colspan="5">${renderEmptyState("暂无符合条件的观赛圈动态", "可切换筛选条件或点击上方“立即生成今日官方战报”")}</td></tr>`)}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="cm-pager">
+            <span>第 <b class="mono">${pq.page}</b> / <b class="mono">${postTotalPages}</b> 页（共 ${postTotal} 条）</span>
+            <div class="cm-action-group">
+              <button type="button" class="btn-sm" id="cmPostPrevBtn" ${pq.page <= 1 ? "disabled" : ""}>上一页</button>
+              <button type="button" class="btn-sm" id="cmPostNextBtn" ${pq.page >= postTotalPages ? "disabled" : ""}>下一页</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-blue", '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" fill="rgba(255,255,255,0.25)" stroke="#fff"/>')}
+              <div>
+                <div class="cm-panel-title">评论与赛事讨论审核（共 ${cmtTotal} 条）</div>
+                <div class="cm-panel-desc">统一管理观赛圈动态评论与赛事详情讨论区留言，删除或隐藏后自动重算评论计数</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-filter-bar">
+            <input type="search" class="cm-input" id="cmCmtKeyword" value="${esc(cq.q)}" placeholder="搜索评论正文、昵称或赛事ID..." style="min-width:220px;" />
+            <select class="cm-select" id="cmCmtStatusSelect" aria-label="评论状态">
+              <option value="" ${cq.status === "" ? "selected" : ""}>全部状态</option>
+              <option value="APPROVED" ${cq.status === "APPROVED" ? "selected" : ""}>已通过</option>
+              <option value="HIDDEN" ${cq.status === "HIDDEN" ? "selected" : ""}>已隐藏</option>
+              <option value="DELETED" ${cq.status === "DELETED" ? "selected" : ""}>已删除</option>
+            </select>
+            <button type="button" class="btn-ghost" id="cmCmtSearchBtn" style="height:36px;">筛选</button>
+            <button type="button" class="btn-ghost" id="cmCmtResetBtn" style="height:36px;">重置</button>
+          </div>
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID / 场景</th>
+                  <th>评论者</th>
+                  <th>评论内容</th>
+                  <th>状态 / 时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${cm.loading && !comments.length
+                  ? `<tr><td colspan="5">${renderEmptyState("正在加载评论列表...", "请稍候")}</td></tr>`
+                  : (comments.length ? comments.map(cmt => {
+                      const st = statusMeta(cmt.status);
+                      const isReal = cmt.isRealUser !== undefined ? Boolean(cmt.isRealUser) : (cmt.is_real_user !== undefined ? Boolean(cmt.is_real_user) : true);
+                      const targetType = String(cmt.targetType || cmt.target_type || "POST").toUpperCase();
+                      const targetLabel = targetType === "MATCH"
+                        ? `赛事 ${cmt.matchId || cmt.match_id || "-"}`
+                        : `动态 #${cmt.postId || cmt.post_id || "-"}`;
+                      const authorName = cmt.authorName || cmt.author_name || "匿名球友";
+                      const replyTo = cmt.replyToName || cmt.reply_to_name || "";
+                      const likeCnt = Number(cmt.likeCount ?? cmt.like_count ?? 0);
+                      const createdAt = cmt.createdAt || cmt.created_at || "-";
+                      return `
+                        <tr>
+                          <td>
+                            <div class="mono" style="font-weight:700;">#${esc(cmt.id)}</div>
+                            <div class="league mono">${esc(targetLabel)}</div>
+                          </td>
+                          <td>
+                            <div style="font-weight:700;color:var(--ink);">${esc(authorName)}</div>
+                            <div class="cm-badge-row">
+                              <span class="cm-badge ${isReal ? "real" : "official"}">${isReal ? "真实用户" : "官方号"}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <div class="cm-content-preview">
+                              ${replyTo ? `<div class="muted" style="font-size:11.5px;margin-bottom:2px;">回复 @${esc(replyTo)}</div>` : ""}
+                              <div>${esc(cmt.content || "")}</div>
+                            </div>
+                          </td>
+                          <td>
+                            <div class="cm-badge-row" style="margin-top:0;margin-bottom:4px;">
+                              <span class="cm-badge ${st.cls}">${st.label}</span>
+                            </div>
+                            <div class="mono" style="font-size:12px;color:var(--ink-secondary);">${likeCnt} 赞</div>
+                            <div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${esc(createdAt)}</div>
+                          </td>
+                          <td>
+                            <div class="cm-row-actions">
+                              ${String(cmt.status || "").toUpperCase() !== "APPROVED" ? `<button type="button" class="btn-sm success" data-cmt-act="APPROVE" data-cmt-id="${esc(cmt.id)}">通过</button>` : ""}
+                              ${String(cmt.status || "").toUpperCase() !== "HIDDEN" ? `<button type="button" class="btn-sm warn" data-cmt-act="HIDE" data-cmt-id="${esc(cmt.id)}">隐藏</button>` : ""}
+                              ${String(cmt.status || "").toUpperCase() !== "DELETED" ? `<button type="button" class="btn-sm danger" data-cmt-act="DELETE" data-cmt-id="${esc(cmt.id)}">删除</button>` : ""}
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join("") : `<tr><td colspan="5">${renderEmptyState("暂无符合条件的评论", "球友在观赛圈或赛事详情页发表讨论后将在此展示")}</td></tr>`)}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="cm-pager">
+            <span>第 <b class="mono">${cq.page}</b> / <b class="mono">${cmtTotalPages}</b> 页（共 ${cmtTotal} 条）</span>
+            <div class="cm-action-group">
+              <button type="button" class="btn-sm" id="cmCmtPrevBtn" ${cq.page <= 1 ? "disabled" : ""}>上一页</button>
+              <button type="button" class="btn-sm" id="cmCmtNextBtn" ${cq.page >= cmtTotalPages ? "disabled" : ""}>下一页</button>
+            </div>
+          </div>
+        </section>
+      `;
+
+      bindCommunityEvents();
+    }
+
+    /** 绑定观赛圈管理面板内开关、按钮、筛选与分页事件。 */
+    function bindCommunityEvents() {
+      const root = document.getElementById("communityView");
+      if (!root) return;
+      root.querySelectorAll("input[data-cm-switch]").forEach(input => {
+        input.onchange = () => {
+          const key = input.dataset.cmSwitch;
+          state.community.config[key] = Boolean(input.checked);
+        };
+      });
+      const saveBtn = document.getElementById("cmSaveConfigBtn");
+      if (saveBtn) saveBtn.onclick = saveCommunityConfig;
+
+      const reportSel = document.getElementById("cmReportTypeSelect");
+      if (reportSel) reportSel.onchange = e => { state.community.reportType = e.target.value; };
+
+      const genBtn = document.getElementById("cmGenerateOfficialBtn");
+      if (genBtn) genBtn.onclick = generateOfficialReports;
+
+      const postKw = document.getElementById("cmPostKeyword");
+      const postStatus = document.getElementById("cmPostStatusSelect");
+      const postAuthor = document.getElementById("cmPostAuthorSelect");
+      const runPostSearch = () => {
+        state.community.postQuery.q = postKw ? postKw.value.trim() : "";
+        state.community.postQuery.status = postStatus ? postStatus.value : "";
+        state.community.postQuery.authorType = postAuthor ? postAuthor.value : "all";
+        state.community.postQuery.page = 1;
+        loadCommunityPosts();
+      };
+      const postSearchBtn = document.getElementById("cmPostSearchBtn");
+      if (postSearchBtn) postSearchBtn.onclick = runPostSearch;
+      if (postKw) postKw.onkeydown = e => { if (e.key === "Enter") runPostSearch(); };
+      if (postStatus) postStatus.onchange = runPostSearch;
+      if (postAuthor) postAuthor.onchange = runPostSearch;
+
+      const postResetBtn = document.getElementById("cmPostResetBtn");
+      if (postResetBtn) {
+        postResetBtn.onclick = () => {
+          state.community.postQuery = { status: "", authorType: "all", q: "", page: 1, pageSize: 15 };
+          loadCommunityPosts();
+        };
+      }
+      const postPrev = document.getElementById("cmPostPrevBtn");
+      if (postPrev) postPrev.onclick = () => {
+        if (state.community.postQuery.page > 1) {
+          state.community.postQuery.page -= 1;
+          loadCommunityPosts();
+        }
+      };
+      const postNext = document.getElementById("cmPostNextBtn");
+      if (postNext) postNext.onclick = () => {
+        state.community.postQuery.page += 1;
+        loadCommunityPosts();
+      };
+
+      const cmtKw = document.getElementById("cmCmtKeyword");
+      const cmtStatus = document.getElementById("cmCmtStatusSelect");
+      const runCmtSearch = () => {
+        state.community.commentQuery.q = cmtKw ? cmtKw.value.trim() : "";
+        state.community.commentQuery.status = cmtStatus ? cmtStatus.value : "";
+        state.community.commentQuery.page = 1;
+        loadCommunityComments();
+      };
+      const cmtSearchBtn = document.getElementById("cmCmtSearchBtn");
+      if (cmtSearchBtn) cmtSearchBtn.onclick = runCmtSearch;
+      if (cmtKw) cmtKw.onkeydown = e => { if (e.key === "Enter") runCmtSearch(); };
+      if (cmtStatus) cmtStatus.onchange = runCmtSearch;
+
+      const cmtResetBtn = document.getElementById("cmCmtResetBtn");
+      if (cmtResetBtn) {
+        cmtResetBtn.onclick = () => {
+          state.community.commentQuery = { status: "", q: "", page: 1, pageSize: 15 };
+          loadCommunityComments();
+        };
+      }
+      const cmtPrev = document.getElementById("cmCmtPrevBtn");
+      if (cmtPrev) cmtPrev.onclick = () => {
+        if (state.community.commentQuery.page > 1) {
+          state.community.commentQuery.page -= 1;
+          loadCommunityComments();
+        }
+      };
+      const cmtNext = document.getElementById("cmCmtNextBtn");
+      if (cmtNext) cmtNext.onclick = () => {
+        state.community.commentQuery.page += 1;
+        loadCommunityComments();
+      };
+
+      root.querySelectorAll("button[data-post-act]").forEach(btn => {
+        btn.onclick = () => moderatePost(btn.dataset.postId, btn.dataset.postAct);
+      });
+      root.querySelectorAll("button[data-post-badge]").forEach(btn => {
+        btn.onclick = () => {
+          const post = (state.community.postsData.items || []).find(p => String(p.id) === String(btn.dataset.postBadge));
+          openPostBadgeModal(post);
+        };
+      });
+      root.querySelectorAll("button[data-cmt-act]").forEach(btn => {
+        btn.onclick = () => moderateComment(btn.dataset.cmtId, btn.dataset.cmtAct);
+      });
+    }
+
     /** 初始化 Google 登录按钮、顶栏控件、搜索框与抽屉事件绑定，并探测现有管理员会话。 */
     function init() {
       const loginBtn = document.getElementById("googleLoginBtn");
@@ -1208,6 +2448,9 @@
         renderList();
         renderStats();
       };
+      document.querySelectorAll("#viewSwitcher .seg-btn[data-view]").forEach(el => {
+        el.onclick = () => switchView(el.dataset.view);
+      });
       document.querySelectorAll(".seg-btn[data-model]").forEach(el => {
         el.onclick = () => {
           if (state.model === el.dataset.model) return;
@@ -1216,13 +2459,29 @@
           loadList("");
         };
       });
-      document.getElementById("btnRefresh").onclick = () => loadList(state.date || "");
+      document.getElementById("btnRefresh").onclick = () => {
+        if (state.view === "community") {
+          loadCommunityAll();
+        } else {
+          loadList(state.date || "");
+        }
+      };
       document.getElementById("btnProfile").onclick = openProfileDrawer;
       document.getElementById("sheet").onclick = e => {
         if (e.target.id === "sheet") closeSheet();
       };
-      document.onkeydown = e => { if (e.key === "Escape") closeSheet(); };
+      const cmModalClose = document.getElementById("cmModalClose");
+      if (cmModalClose) cmModalClose.onclick = closeCmModal;
+      const cmModalMask = document.getElementById("cmModalMask");
+      if (cmModalMask) cmModalMask.onclick = e => { if (e.target.id === "cmModalMask") closeCmModal(); };
+      document.onkeydown = e => {
+        if (e.key === "Escape") {
+          closeSheet();
+          closeCmModal();
+        }
+      };
 
+      syncViewMode();
       syncAuthView();
       bootstrapSession();
     }
