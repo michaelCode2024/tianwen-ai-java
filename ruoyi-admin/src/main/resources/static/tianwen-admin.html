@@ -146,6 +146,16 @@
     }
     .btn-primary:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .google-g-pill {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
     .auth-err {
       min-height: 20px;
       font-size: 12.5px;
@@ -634,14 +644,15 @@
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
       </div>
       <h1 class="auth-title">天问 AI 分析后台</h1>
-      <form id="loginForm" class="auth-form">
-        <div class="auth-field">
-          <label for="loginKey">管理密钥</label>
-          <input id="loginKey" class="auth-input" type="password" autocomplete="current-password" placeholder="请输入管理密钥" required />
-        </div>
-        <button id="loginBtn" class="btn-primary" type="submit">登录</button>
+      <div class="auth-form">
+        <button id="googleLoginBtn" class="btn-primary" type="button">
+          <span class="google-g-pill" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
+          </span>
+          <span>使用 Google 账号登录</span>
+        </button>
         <div id="authErr" class="auth-err" role="alert"></div>
-      </form>
+      </div>
     </section>
   </main>
 
@@ -670,8 +681,8 @@
             <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           </button>
           <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
-            <span class="account-avatar">管</span>
-            <span>管理员</span>
+            <span class="account-avatar" id="profileAvatar">管</span>
+            <span id="profileName">管理员</span>
             <span class="account-role">ADMIN</span>
           </button>
         </div>
@@ -700,10 +711,9 @@
   </div>
 
   <script>
-    const KEY_STORAGE = "tianwen_admin_key";
     const state = {
-      key: localStorage.getItem(KEY_STORAGE) || "",
       authed: false,
+      admin: null,
       date: "",
       model: "jiebao",
       q: "",
@@ -816,84 +826,102 @@
       `;
     }
 
-    /** 携带管理密钥请求后端分析接口，非 200 时抛出附带状态码的错误。 */
-    async function api(path, overrideKey) {
-      const key = overrideKey !== undefined ? overrideKey : state.key;
-      const res = await fetch(path, { headers: { "X-Tianwen-Admin-Key": key } });
+    /** 携带管理员 Google SSO 会话 Cookie 请求后端分析接口，非 200 时抛出附带状态码的错误。 */
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        method: options.method || "GET",
+        credentials: "include",
+        headers: {
+          Accept: "application/json",
+          ...(options.headers || {})
+        },
+        body: options.body
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || (data.code && Number(data.code) !== 200)) {
-        const err = new Error(data.msg || data.error || (res.status === 401 || res.status === 403 ? "管理密钥无效，请重新输入" : "请求失败"));
+        const defaultMsg = res.status === 403
+          ? "当前账号暂无访问权限"
+          : (res.status === 401 ? "登录已失效，请重新登录 Google 账号" : "请求失败");
+        const err = new Error(data.msg || data.error || defaultMsg);
         err.status = res.status;
         throw err;
       }
       return data;
     }
 
-    /** 切换未登录极简门禁与已登录工作台可见性。 */
+    /** 切换未登录极简门禁与已登录工作台可见性，并同步右上角管理员芯片展示。 */
     function syncAuthView() {
       document.getElementById("authGate").classList.toggle("hide", state.authed);
       document.getElementById("appShell").classList.toggle("hide", !state.authed);
+      const nameEl = document.getElementById("profileName");
+      const avatarEl = document.getElementById("profileAvatar");
+      if (state.admin && nameEl && avatarEl) {
+        const displayName = String(state.admin.name || state.admin.email || "管理员").trim();
+        nameEl.textContent = displayName;
+        avatarEl.textContent = displayName.charAt(0).toUpperCase() || "管";
+      }
     }
 
-    /** 使用指定密钥校验登录态并拉取初始赛事列表。 */
-    async function verifyAndLogin(rawKey, silent) {
-      const trimmed = String(rawKey || "").trim();
+    /** 跳转到统一登录中心发起管理员 Google SSO 登录。 */
+    function startGoogleSso() {
+      const btn = document.getElementById("googleLoginBtn");
+      if (btn) btn.disabled = true;
+      window.location.href = "/api/h5/admin/auth/google?prompt=select_account";
+    }
+
+    /** 探测当前 Google SSO 管理员会话状态，授权通过后自动拉取初始赛事列表。 */
+    async function bootstrapSession() {
       const errEl = document.getElementById("authErr");
-      const btn = document.getElementById("loginBtn");
-      if (!trimmed) {
-        if (!silent) errEl.textContent = "请输入管理密钥";
-        return;
+      const params = new URLSearchParams(window.location.search || "");
+      const urlErr = params.get("error");
+      if (urlErr === "forbidden") {
+        errEl.textContent = "当前账号暂无访问权限";
+      } else if (urlErr === "invalid") {
+        errEl.textContent = "Google 登录验证未通过，请重试";
       }
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "验证中...";
+      if (urlErr && window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname);
       }
-      errEl.textContent = "";
       try {
-        const data = await api(`/api/h5/admin/predictions?model=${encodeURIComponent(state.model)}`, trimmed);
-        state.key = trimmed;
-        state.authed = true;
-        localStorage.setItem(KEY_STORAGE, trimmed);
-        state.items = data.items || [];
-        state.days = data.days || [];
-        state.date = data.date || "";
-        state.emptyHint = data.emptyHint || "";
-        state.error = "";
-        syncAuthView();
-        render();
+        const data = await api("/api/h5/admin/auth/me");
+        if (data && data.authenticated && data.admin) {
+          state.authed = true;
+          state.admin = data.admin;
+          errEl.textContent = "";
+          syncAuthView();
+          await loadList("");
+          return;
+        }
       } catch (e) {
         state.authed = false;
-        state.key = "";
-        localStorage.removeItem(KEY_STORAGE);
-        syncAuthView();
-        if (!silent) errEl.textContent = e.message || "管理密钥校验失败，请重试";
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = "登录";
+        state.admin = null;
+        if (e.status === 403) {
+          errEl.textContent = e.message || "当前账号暂无访问权限";
         }
       }
+      syncAuthView();
     }
 
-    /** 退出当前管理会话并返回极简登录卡。 */
-    function logout() {
+    /** 退出当前管理员会话并返回极简 Google 登录卡。 */
+    async function logout(message) {
       closeSheet();
+      try {
+        await fetch("/api/h5/admin/auth/logout", { method: "POST", credentials: "include" });
+      } catch (e) {}
       state.authed = false;
-      state.key = "";
+      state.admin = null;
       state.items = [];
       state.days = [];
       state.date = "";
       state.q = "";
       state.filter = "all";
-      localStorage.removeItem(KEY_STORAGE);
-      document.getElementById("loginKey").value = "";
-      document.getElementById("authErr").textContent = "";
+      document.getElementById("authErr").textContent = message || "";
       syncAuthView();
     }
 
     /** 拉取指定日期与数据源的历史预测列表，含防连击锁与最少 280ms 旋转反馈。 */
     async function loadList(date) {
-      if (!state.authed || !state.key || state.loading) return;
+      if (!state.authed || state.loading) return;
       if (date !== undefined) state.date = date;
       state.loading = true;
       state.error = "";
@@ -917,8 +945,7 @@
         }
       } catch (e) {
         if (e.status === 401 || e.status === 403) {
-          logout();
-          document.getElementById("authErr").textContent = "登录已失效，请重新输入管理密钥";
+          await logout(e.status === 403 ? "当前账号暂无访问权限" : "登录已失效，请重新登录 Google 账号");
           return;
         }
         state.items = [];
@@ -1132,27 +1159,30 @@
       if (state.selectedId) renderDrawer();
     }
 
-    /** 打开顶栏右上角统一的管理员个人中心抽屉，展示当前会话信息与安全退出入口。 */
+    /** 打开顶栏右上角统一的管理员个人中心抽屉，展示当前 Google 管理员信息与安全退出入口。 */
     function openProfileDrawer() {
       const s = summarize(filtered());
+      const adminName = (state.admin && (state.admin.name || state.admin.email)) || "天问管理员";
+      const adminEmail = (state.admin && state.admin.email) || "-";
+      const initial = String(adminName).trim().charAt(0).toUpperCase() || "管";
       state.selectedId = "";
       openSheet(`
-        <div class="sheet-head">
+        <div class="sheet-top">
           <div>
-            <h2>个人中心</h2>
-            <div class="muted" style="font-size:12px;">天问 AI 分析后台 · 管理员会话</div>
+            <h2 style="font-size:17px;font-weight:800;">个人中心</h2>
+            <div class="muted" style="font-size:12px;">天问 AI 分析后台 · Google SSO 会话</div>
           </div>
           <button class="btn-ghost" id="closeSheet" type="button">关闭</button>
         </div>
         <div class="block">
           <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-            <span class="account-avatar" style="width:44px;height:44px;font-size:16px;border-radius:13px;">管</span>
+            <span class="account-avatar" style="width:44px;height:44px;font-size:16px;border-radius:13px;">${esc(initial)}</span>
             <div>
               <div style="display:flex;align-items:center;gap:7px;">
-                <strong style="font-size:15px;">天问管理员</strong>
+                <strong style="font-size:15px;">${esc(adminName)}</strong>
                 <span class="account-role">ADMIN</span>
               </div>
-              <div class="muted" style="font-size:12px;margin-top:3px;">当前密钥鉴权有效</div>
+              <div class="muted" style="font-size:12px;margin-top:3px;">${esc(adminEmail)}</div>
             </div>
           </div>
           <div class="profile-row"><span>当前数据源</span><span>${state.model === "nami" ? "纳米模型" : "捷报模型"}</span></div>
@@ -1166,15 +1196,13 @@
       const close = document.getElementById("closeSheet");
       if (close) close.onclick = closeSheet;
       const out = document.getElementById("drawerLogoutBtn");
-      if (out) out.onclick = () => { closeSheet(); logout(); };
+      if (out) out.onclick = () => { closeSheet(); logout(""); };
     }
 
-    /** 初始化登录表单、顶栏按钮、搜索框与抽屉事件绑定。 */
+    /** 初始化 Google 登录按钮、顶栏控件、搜索框与抽屉事件绑定，并探测现有管理员会话。 */
     function init() {
-      document.getElementById("loginForm").onsubmit = e => {
-        e.preventDefault();
-        verifyAndLogin(document.getElementById("loginKey").value, false);
-      };
+      const loginBtn = document.getElementById("googleLoginBtn");
+      if (loginBtn) loginBtn.onclick = startGoogleSso;
       document.getElementById("q").oninput = e => {
         state.q = e.target.value;
         renderList();
@@ -1196,7 +1224,7 @@
       document.onkeydown = e => { if (e.key === "Escape") closeSheet(); };
 
       syncAuthView();
-      if (state.key) verifyAndLogin(state.key, true);
+      bootstrapSession();
     }
 
     init();

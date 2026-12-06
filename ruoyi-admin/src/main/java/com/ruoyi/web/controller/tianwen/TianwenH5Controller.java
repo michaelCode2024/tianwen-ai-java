@@ -265,7 +265,9 @@ public class TianwenH5Controller {
         .body(new FileSystemResource(file));
   }
 
-  /** 管理员密钥鉴权上传每日生成的赛事成品轮播海报（支持中英双语 WebP/PNG/JPG）。 */
+  /**
+   * 上传每日焦点赛事轮播海报（支持中英双语 WebP/PNG/JPG，兼容定时任务密钥与管理员 Google SSO 会话）。
+   */
   @PostMapping(value = "/admin/hero-posters/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public Map<String, Object> uploadHeroPoster(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
@@ -280,8 +282,9 @@ public class TianwenH5Controller {
       @RequestParam(value = "matchTime", required = false) String matchTime,
       @RequestParam(value = "rate", required = false) Double rate,
       @RequestParam(value = "source", required = false) String source,
-      @RequestParam(value = "date", required = false) String date) {
-    requireAdminKey(key);
+      @RequestParam(value = "date", required = false) String date,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     return heroPosterService.savePoster(
         fileZh,
         fileEn,
@@ -297,32 +300,38 @@ public class TianwenH5Controller {
         date);
   }
 
+  /**
+   * 清理过期焦点赛事轮播海报（兼容定时任务密钥与管理员 Google SSO 会话）。
+   */
   @PostMapping("/admin/hero-posters/prune")
   public Map<String, Object> pruneHeroPosters(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
-      @RequestParam(value = "keepDays", required = false) Integer keepDays) {
-    requireAdminKey(key);
+      @RequestParam(value = "keepDays", required = false) Integer keepDays,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     return heroPosterService.pruneExpired(keepDays);
   }
 
-  /** 拉取全部赛前/滚球/近期完场 AI 分析候选场次（供批量预生成脚本增量比对）。 */
+  /** 拉取全部赛前/滚球/近期完场 AI 分析候选场次（供批量预生成脚本增量比对，兼容管理员 Google SSO 会话）。 */
   @GetMapping("/admin/ai-analysis/candidates")
   public Map<String, Object> aiAnalysisCandidates(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
       @RequestParam(value = "includeSettledHours", defaultValue = "18") Integer includeSettledHours,
-      @RequestParam(value = "limit", defaultValue = "300") Integer limit) {
-    requireAdminKey(key);
+      @RequestParam(value = "limit", defaultValue = "300") Integer limit,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     return recommendationService.collectAiAnalysisCandidates(
         includeSettledHours == null ? 18 : includeSettledHours, limit == null ? 300 : limit);
   }
 
-  /** 批量写入或更新单场 AI 深度拆解 JSON。 */
+  /** 批量写入或更新单场 AI 深度拆解 JSON（兼容定时任务密钥与管理员 Google SSO 会话）。 */
   @SuppressWarnings("unchecked")
   @PostMapping("/admin/ai-analysis/upsert")
   public Map<String, Object> upsertAiAnalyses(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
-      @RequestBody Map<String, Object> body) {
-    requireAdminKey(key);
+      @RequestBody Map<String, Object> body,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     Object itemsObj = body == null ? null : body.get("items");
     java.util.List<Map<String, Object>> items =
         itemsObj instanceof java.util.List<?> list
@@ -332,16 +341,17 @@ public class TianwenH5Controller {
     return aiAnalysisService.upsertAnalyses(items, force);
   }
 
-  /** 更新每日盘路早报与战绩风向标。 */
+  /** 更新每日盘路早报与战绩风向标（兼容定时任务密钥与管理员 Google SSO 会话）。 */
   @PostMapping("/admin/ai-analysis/briefing")
   public Map<String, Object> upsertAiBriefing(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
-      @RequestBody Map<String, Object> body) {
-    requireAdminKey(key);
+      @RequestBody Map<String, Object> body,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     return aiAnalysisService.upsertDailyBriefing(body);
   }
 
-  /** 上传每日早报或焦点赛事中英双语语音解说。 */
+  /** 上传每日早报或焦点赛事中英双语语音解说（兼容定时任务密钥与管理员 Google SSO 会话）。 */
   @PostMapping(value = "/admin/ai-analysis/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
   public Map<String, Object> uploadAiAudio(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
@@ -349,16 +359,21 @@ public class TianwenH5Controller {
       @RequestParam(value = "entryKey", required = false) String entryKey,
       @RequestParam(value = "date", required = false) String date,
       @RequestParam(value = "fileZh", required = false) MultipartFile fileZh,
-      @RequestParam(value = "fileEn", required = false) MultipartFile fileEn) {
-    requireAdminKey(key);
+      @RequestParam(value = "fileEn", required = false) MultipartFile fileEn,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     return aiAnalysisService.saveAudio(scope, entryKey, date, fileZh, fileEn);
   }
 
+  /**
+   * 清理过期 AI 深度拆解缓存（兼容定时任务密钥与管理员 Google SSO 会话）。
+   */
   @PostMapping("/admin/ai-analysis/prune")
   public Map<String, Object> pruneAiAnalyses(
       @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key,
-      @RequestParam(value = "keepDays", required = false) Integer keepDays) {
-    requireAdminKey(key);
+      @RequestParam(value = "keepDays", required = false) Integer keepDays,
+      HttpServletRequest request) {
+    requireAdminKeyOrSso(key, request);
     return aiAnalysisService.pruneExpired(keepDays);
   }
 
@@ -479,6 +494,17 @@ public class TianwenH5Controller {
         .build();
   }
 
+  private String resolveExpectedOrigin(HttpServletRequest request) {
+    String originHeader = request.getHeader("Origin");
+    if (originHeader != null && !originHeader.isBlank()) {
+      String trimmed = originHeader.trim().replaceAll("/+$", "");
+      if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+        return trimmed;
+      }
+    }
+    return resolvePublicOrigin(request);
+  }
+
   private String resolvePublicOrigin(HttpServletRequest request) {
     String host = request.getHeader("X-Forwarded-Host");
     if (host == null || host.isBlank()) {
@@ -501,22 +527,35 @@ public class TianwenH5Controller {
     return "https://sports.kitspry.com";
   }
 
-  /** 统一认证断言解析结果，包含已校验邮箱、Google 昵称与头像地址。 */
-  private static final class SsoClaims {
-    final String email;
-    final String name;
-    final String picture;
+  /**
+   * 统一认证断言解析结果，包含已校验邮箱、Google 昵称与头像地址。
+   */
+  public static final class SsoClaims {
+    public final String email;
+    public final String name;
+    public final String picture;
 
-    SsoClaims(String email, String name, String picture) {
+    public SsoClaims(String email, String name, String picture) {
       this.email = email;
       this.name = name;
       this.picture = picture;
     }
   }
 
-  /** 校验 auth.kitspry.com HMAC-SHA256 签名并提取邮箱、昵称与头像。 */
-  private SsoClaims verifyKitsprySsoClaims(String ssoToken, String expectedOrigin) {
-    String secret = properties.resolvedSsoSharedSecret();
+  /**
+   * 严格按 fail-closed 契约校验 {@code auth.kitspry.com} 下发的 HMAC-SHA256 短期 SSO 断言。
+   *
+   * <p>强制校验证书签发方 {@code iss == "auth.kitspry.com"}、{@code email_verified == true}、
+   * 数值型过期时间 {@code exp > nowSec}，以及在指定 {@code expectedOrigin} 时强制校验 {@code aud} 完全一致。
+   *
+   * @param ssoToken 原始 {@code sso_token} 字符串（{@code base64url(payload).hmac_sha256_hex}）
+   * @param sharedSecret 服务端共享密钥 {@code SSO_SHARED_SECRET}
+   * @param expectedOrigin 期望回调源站（非空时强校验 {@code aud} 字段）
+   * @return 校验通过时返回包含归一化邮箱、昵称与头像的 {@link SsoClaims}，否则返回 {@code null}
+   */
+  public static SsoClaims verifyKitsprySsoToken(
+      String ssoToken, String sharedSecret, String expectedOrigin) {
+    String secret = sharedSecret == null ? "" : sharedSecret.trim();
     if (secret.isEmpty() || ssoToken == null || !ssoToken.contains(".")) {
       return null;
     }
@@ -525,10 +564,15 @@ public class TianwenH5Controller {
       return null;
     }
     String bodyB64 = ssoToken.substring(0, idx);
-    String sig = ssoToken.substring(idx + 1);
+    String sig = ssoToken.substring(idx + 1).trim().toLowerCase(java.util.Locale.ROOT);
+    if (sig.isEmpty()) {
+      return null;
+    }
     try {
       javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
-      mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      mac.init(
+          new javax.crypto.spec.SecretKeySpec(
+              secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
       byte[] rawHmac = mac.doFinal(bodyB64.getBytes(StandardCharsets.UTF_8));
       StringBuilder sb = new StringBuilder(rawHmac.length * 2);
       for (byte b : rawHmac) {
@@ -546,15 +590,20 @@ public class TianwenH5Controller {
           || !Boolean.TRUE.equals(obj.getBoolean("email_verified"))) {
         return null;
       }
-      long exp = obj.getLongValue("exp", 0L);
-      if (exp < (System.currentTimeMillis() / 1000L)) {
+      Object expRaw = obj.get("exp");
+      if (!(expRaw instanceof Number)) {
         return null;
       }
-      String aud = obj.getString("aud");
+      long exp = ((Number) expRaw).longValue();
+      long nowSec = System.currentTimeMillis() / 1000L;
+      if (exp <= nowSec) {
+        return null;
+      }
       if (expectedOrigin != null && !expectedOrigin.isBlank()) {
-        String cleanAud = aud == null ? "" : aud.replaceAll("/+$", "");
-        String cleanExp = expectedOrigin.replaceAll("/+$", "");
-        if (!cleanAud.equals(cleanExp)) {
+        String aud = obj.getString("aud");
+        String cleanAud = aud == null ? "" : aud.trim().replaceAll("/+$", "");
+        String cleanExp = expectedOrigin.trim().replaceAll("/+$", "");
+        if (cleanAud.isEmpty() || !cleanAud.equals(cleanExp)) {
           return null;
         }
       }
@@ -565,12 +614,436 @@ public class TianwenH5Controller {
       String name = obj.getString("name");
       String picture = obj.getString("picture");
       return new SsoClaims(
-          email.trim().toLowerCase(),
+          email.trim().toLowerCase(java.util.Locale.ROOT),
           name == null ? "" : name.trim(),
           picture == null ? "" : picture.trim());
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /** 校验 auth.kitspry.com HMAC-SHA256 签名并提取邮箱、昵称与头像。 */
+  private SsoClaims verifyKitsprySsoClaims(String ssoToken, String expectedOrigin) {
+    return verifyKitsprySsoToken(ssoToken, properties.resolvedSsoSharedSecret(), expectedOrigin);
+  }
+
+  private static final String ADMIN_SESSION_COOKIE = "tw_admin_session";
+  private static final String ADMIN_SESSION_TYP = "tw_admin_session";
+  private static final long ADMIN_SESSION_TTL_SEC = 7L * 24 * 60 * 60;
+  private static final String ADMIN_FORBIDDEN_MSG = "当前账号暂无访问权限";
+
+  /**
+   * 管理员 Google SSO 会话校验结果枚举。
+   */
+  private enum AdminSessionState {
+    ALLOWED,
+    UNAUTHENTICATED,
+    FORBIDDEN
+  }
+
+  /**
+   * 管理员 Google SSO 会话校验快照。
+   */
+  private static final class AdminSessionResult {
+    final AdminSessionState state;
+    final SsoClaims claims;
+
+    AdminSessionResult(AdminSessionState state, SsoClaims claims) {
+      this.state = state;
+      this.claims = claims;
+    }
+  }
+
+  /**
+   * 跳转到统一登录中心发起天问 AI 分析后台管理员 Google 登录。
+   *
+   * @param returnTo 可选前端回跳目标（启用 {@code direct=1} 且与当前站同源时直接回跳目标地址）
+   * @param next 可选站内安全回跳相对路径（经 {@code sso-callback} 写入 HttpOnly 会话后跳转）
+   * @param direct 为 {@code 1} 时由前端页面直接接收 {@code sso_token} 并调用 {@code sso-exchange}
+   * @param prompt Google 账号选择提示策略（默认 {@code select_account}）
+   * @param request HTTP 请求对象
+   * @return 302 重定向到 {@code auth.kitspry.com/login}
+   */
+  @GetMapping("/admin/auth/google")
+  public ResponseEntity<Void> adminAuthGoogle(
+      @RequestParam(value = "return_to", required = false) String returnTo,
+      @RequestParam(value = "next", required = false) String next,
+      @RequestParam(value = "direct", required = false) String direct,
+      @RequestParam(value = "prompt", required = false) String prompt,
+      HttpServletRequest request) {
+    String origin = resolvePublicOrigin(request);
+    String resolvedPrompt = prompt == null ? "" : prompt.trim();
+    if (!"none".equals(resolvedPrompt) && !"login".equals(resolvedPrompt)) {
+      resolvedPrompt = "select_account";
+    }
+    String callbackTarget;
+    if ("1".equals(direct) && isSafeSameOriginUrl(returnTo, origin)) {
+      callbackTarget = returnTo.trim();
+    } else {
+      String candidateNext = (next != null && !next.isBlank()) ? next : returnTo;
+      String safeNext = sanitizeAdminNextPath(candidateNext, origin);
+      callbackTarget = origin + "/api/h5/admin/auth/sso-callback";
+      if (!"/tianwen-admin.html".equals(safeNext)) {
+        callbackTarget += "?next=" + java.net.URLEncoder.encode(safeNext, StandardCharsets.UTF_8);
+      }
+    }
+    String target = properties.resolvedSsoBaseUrl()
+        + "/login?return_to="
+        + java.net.URLEncoder.encode(callbackTarget, StandardCharsets.UTF_8)
+        + "&prompt="
+        + java.net.URLEncoder.encode(resolvedPrompt, StandardCharsets.UTF_8);
+    return ResponseEntity.status(HttpStatus.FOUND)
+        .header("Location", target)
+        .header("Cache-Control", "no-store")
+        .build();
+  }
+
+  /**
+   * 接收统一登录中心管理员回调，校验签名与白名单并签发 HttpOnly 管理员会话 Cookie。
+   *
+   * <p>非白名单 Google 账号一律返回 HTTP 403「当前账号暂无访问权限」，且绝不写入会话 Cookie。
+   *
+   * @param ssoToken 统一登录中心颁发的短期断言令牌
+   * @param ssoSilent 静默探测未登录标识（{@code 0} 表示未登录）
+   * @param next 可选站内回跳路径
+   * @param request HTTP 请求对象
+   * @return 成功时 302 跳回分析后台并写入 {@code tw_admin_session}，失败返回 401/403 或回跳错误态
+   */
+  @GetMapping("/admin/auth/sso-callback")
+  public ResponseEntity<?> adminAuthSsoCallback(
+      @RequestParam(value = "sso_token", required = false) String ssoToken,
+      @RequestParam(value = "sso_silent", required = false) String ssoSilent,
+      @RequestParam(value = "next", required = false) String next,
+      HttpServletRequest request) {
+    String origin = resolvePublicOrigin(request);
+    String safeNext = sanitizeAdminNextPath(next, origin);
+    if ("0".equals(ssoSilent)) {
+      return ResponseEntity.status(HttpStatus.FOUND)
+          .header("Location", appendQueryParam(safeNext, "sso_silent", "0"))
+          .header("Cache-Control", "no-store")
+          .build();
+    }
+    SsoClaims claims = verifyKitsprySsoClaims(ssoToken, origin);
+    if (claims == null) {
+      if (prefersHtmlResponse(request)) {
+        return ResponseEntity.status(HttpStatus.FOUND)
+            .header("Location", appendQueryParam(safeNext, "error", "invalid"))
+            .header("Cache-Control", "no-store")
+            .build();
+      }
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 401, "msg", "Google 登录凭证无效或已过期"));
+    }
+    if (!properties.isAdminEmailAllowed(claims.email)) {
+      if (prefersHtmlResponse(request)) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .header("Cache-Control", "no-store")
+            .contentType(new MediaType("text", "html", StandardCharsets.UTF_8))
+            .body(renderAdminForbiddenHtml(safeNext));
+      }
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
+    }
+    String sessionToken = signAdminSessionToken(claims);
+    if (sessionToken.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 500, "msg", "统一认证密钥未配置"));
+    }
+    return ResponseEntity.status(HttpStatus.FOUND)
+        .header("Location", safeNext)
+        .header("Cache-Control", "no-store")
+        .header("Set-Cookie", buildAdminSessionCookie(sessionToken, origin, ADMIN_SESSION_TTL_SEC))
+        .build();
+  }
+
+  /**
+   * 供 UniApp H5/App 分析后台用短期 {@code sso_token} 换取管理员签名 Bearer 令牌及会话 Cookie。
+   *
+   * @param body 包含 {@code ssoToken}（或 {@code sso_token}）的请求体
+   * @param request HTTP 请求对象
+   * @return 校验通过返回 200 及 {@code token}/{@code admin}，凭证无效返回 401，非白名单返回 403
+   */
+  @PostMapping("/admin/auth/sso-exchange")
+  public ResponseEntity<Map<String, Object>> adminAuthSsoExchange(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    String ssoToken = "";
+    if (body != null) {
+      Object tok = body.get("ssoToken");
+      if (tok == null) {
+        tok = body.get("sso_token");
+      }
+      ssoToken = tok == null ? "" : String.valueOf(tok).trim();
+    }
+    String expectedOrigin = resolveExpectedOrigin(request);
+    SsoClaims claims = verifyKitsprySsoClaims(ssoToken, expectedOrigin);
+    if (claims == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 401, "msg", "Google 登录凭证无效或已过期"));
+    }
+    if (!properties.isAdminEmailAllowed(claims.email)) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
+    }
+    String sessionToken = signAdminSessionToken(claims);
+    if (sessionToken.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 500, "msg", "统一认证密钥未配置"));
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("token", sessionToken);
+    out.put("admin", buildAdminProfile(claims));
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .header("Set-Cookie", buildAdminSessionCookie(sessionToken, expectedOrigin, ADMIN_SESSION_TTL_SEC))
+        .body(out);
+  }
+
+  /**
+   * 查询当前分析后台管理员 Google SSO 登录态，每次请求均实时重验白名单与签名。
+   *
+   * @param request HTTP 请求对象
+   * @return 已授权返回 200 及管理员信息，未登录返回 401，非白名单返回 403
+   */
+  @GetMapping("/admin/auth/me")
+  public ResponseEntity<Map<String, Object>> adminAuthMe(HttpServletRequest request) {
+    AdminSessionResult session = resolveAdminSession(request);
+    if (session.state == AdminSessionState.FORBIDDEN) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 403, "authenticated", false, "msg", ADMIN_FORBIDDEN_MSG));
+    }
+    if (session.state != AdminSessionState.ALLOWED || session.claims == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 401, "authenticated", false, "msg", "请使用管理员 Google 账号登录"));
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("authenticated", true);
+    out.put("admin", buildAdminProfile(session.claims));
+    return ResponseEntity.ok().header("Cache-Control", "no-store").body(out);
+  }
+
+  /**
+   * 注销分析后台管理员会话 Cookie。
+   *
+   * @param request HTTP 请求对象
+   * @return 成功响应并清除 {@code tw_admin_session} Cookie
+   */
+  @PostMapping("/admin/auth/logout")
+  public ResponseEntity<Map<String, Object>> adminAuthLogout(HttpServletRequest request) {
+    String origin = resolvePublicOrigin(request);
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .header("Set-Cookie", buildAdminSessionCookie("", origin, 0L))
+        .body(Map.of("code", 200, "ok", true));
+  }
+
+  private Map<String, Object> buildAdminProfile(SsoClaims claims) {
+    Map<String, Object> admin = new LinkedHashMap<>();
+    admin.put("email", claims.email);
+    admin.put("name", claims.name.isEmpty() ? claims.email : claims.name);
+    admin.put("picture", claims.picture);
+    admin.put("role", "ADMIN");
+    return admin;
+  }
+
+  private String signAdminSessionToken(SsoClaims claims) {
+    String secret = properties.resolvedSsoSharedSecret();
+    if (secret.isEmpty() || claims == null || claims.email.isEmpty()) {
+      return "";
+    }
+    long now = System.currentTimeMillis() / 1000L;
+    com.alibaba.fastjson2.JSONObject payload = new com.alibaba.fastjson2.JSONObject();
+    payload.put("typ", ADMIN_SESSION_TYP);
+    payload.put("email", claims.email);
+    payload.put("name", claims.name);
+    payload.put("picture", claims.picture);
+    payload.put("iat", now);
+    payload.put("exp", now + ADMIN_SESSION_TTL_SEC);
+    String bodyB64 =
+        java.util.Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(payload.toJSONString().getBytes(StandardCharsets.UTF_8));
+    try {
+      javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+      mac.init(
+          new javax.crypto.spec.SecretKeySpec(
+              secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      byte[] rawHmac = mac.doFinal(bodyB64.getBytes(StandardCharsets.UTF_8));
+      StringBuilder sb = new StringBuilder(rawHmac.length * 2);
+      for (byte b : rawHmac) {
+        sb.append(String.format("%02x", b));
+      }
+      return bodyB64 + "." + sb;
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  private AdminSessionResult resolveAdminSession(HttpServletRequest request) {
+    String token = readAdminSessionToken(request);
+    String secret = properties.resolvedSsoSharedSecret();
+    if (token.isEmpty() || secret.isEmpty() || !token.contains(".")) {
+      return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+    }
+    int idx = token.lastIndexOf('.');
+    if (idx <= 0) {
+      return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+    }
+    String bodyB64 = token.substring(0, idx);
+    String sig = token.substring(idx + 1).trim().toLowerCase(java.util.Locale.ROOT);
+    if (sig.isEmpty()) {
+      return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+    }
+    try {
+      javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+      mac.init(
+          new javax.crypto.spec.SecretKeySpec(
+              secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+      byte[] rawHmac = mac.doFinal(bodyB64.getBytes(StandardCharsets.UTF_8));
+      StringBuilder sb = new StringBuilder(rawHmac.length * 2);
+      for (byte b : rawHmac) {
+        sb.append(String.format("%02x", b));
+      }
+      if (!MessageDigest.isEqual(
+          sig.getBytes(StandardCharsets.UTF_8), sb.toString().getBytes(StandardCharsets.UTF_8))) {
+        return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+      }
+      byte[] jsonBytes = java.util.Base64.getUrlDecoder().decode(bodyB64);
+      com.alibaba.fastjson2.JSONObject obj =
+          com.alibaba.fastjson2.JSON.parseObject(new String(jsonBytes, StandardCharsets.UTF_8));
+      if (obj == null || !ADMIN_SESSION_TYP.equals(obj.getString("typ"))) {
+        return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+      }
+      Object expRaw = obj.get("exp");
+      if (!(expRaw instanceof Number)) {
+        return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+      }
+      long exp = ((Number) expRaw).longValue();
+      if (exp <= (System.currentTimeMillis() / 1000L)) {
+        return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+      }
+      String email = obj.getString("email");
+      if (email == null || email.isBlank()) {
+        return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+      }
+      SsoClaims claims =
+          new SsoClaims(
+              email.trim().toLowerCase(java.util.Locale.ROOT),
+              obj.getString("name") == null ? "" : obj.getString("name").trim(),
+              obj.getString("picture") == null ? "" : obj.getString("picture").trim());
+      if (!properties.isAdminEmailAllowed(claims.email)) {
+        return new AdminSessionResult(AdminSessionState.FORBIDDEN, claims);
+      }
+      return new AdminSessionResult(AdminSessionState.ALLOWED, claims);
+    } catch (Exception e) {
+      return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+    }
+  }
+
+  private String readAdminSessionToken(HttpServletRequest request) {
+    String custom = request.getHeader("X-Tianwen-Admin-Token");
+    if (custom != null && !custom.isBlank()) {
+      return custom.trim();
+    }
+    String auth = request.getHeader("Authorization");
+    if (auth != null && !auth.isBlank()) {
+      String trimmed = auth.trim();
+      if (trimmed.regionMatches(true, 0, "Bearer ", 0, 7)) {
+        return trimmed.substring(7).trim();
+      }
+    }
+    jakarta.servlet.http.Cookie[] cookies = request.getCookies();
+    if (cookies != null) {
+      for (jakarta.servlet.http.Cookie c : cookies) {
+        if (ADMIN_SESSION_COOKIE.equals(c.getName()) && c.getValue() != null && !c.getValue().isBlank()) {
+          return c.getValue().trim();
+        }
+      }
+    }
+    return "";
+  }
+
+  private static String buildAdminSessionCookie(String value, String origin, long maxAgeSec) {
+    StringBuilder sb = new StringBuilder();
+    sb.append(ADMIN_SESSION_COOKIE).append('=').append(value == null ? "" : value);
+    sb.append("; Path=/; HttpOnly; SameSite=Lax; Max-Age=").append(Math.max(0L, maxAgeSec));
+    if (origin != null && origin.startsWith("https://")) {
+      sb.append("; Secure");
+    }
+    return sb.toString();
+  }
+
+  private static boolean isSafeSameOriginUrl(String rawUrl, String origin) {
+    if (rawUrl == null || rawUrl.isBlank() || origin == null || origin.isBlank()) {
+      return false;
+    }
+    String trimmed = rawUrl.trim();
+    String cleanOrigin = origin.trim().replaceAll("/+$", "");
+    return trimmed.equals(cleanOrigin)
+        || trimmed.startsWith(cleanOrigin + "/")
+        || trimmed.startsWith(cleanOrigin + "?");
+  }
+
+  private static String sanitizeAdminNextPath(String rawNext, String origin) {
+    if (rawNext == null || rawNext.isBlank()) {
+      return "/tianwen-admin.html";
+    }
+    String trimmed = rawNext.trim();
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.contains("\r") && !trimmed.contains("\n")) {
+      return trimmed;
+    }
+    if (isSafeSameOriginUrl(trimmed, origin)) {
+      String cleanOrigin = origin.trim().replaceAll("/+$", "");
+      String rest = trimmed.substring(cleanOrigin.length());
+      return rest.isEmpty() ? "/" : rest;
+    }
+    return "/tianwen-admin.html";
+  }
+
+  private static String appendQueryParam(String path, String key, String value) {
+    String sep = path.contains("?") ? "&" : "?";
+    return path
+        + sep
+        + java.net.URLEncoder.encode(key, StandardCharsets.UTF_8)
+        + "="
+        + java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+  }
+
+  private static boolean prefersHtmlResponse(HttpServletRequest request) {
+    String accept = request.getHeader("Accept");
+    return accept != null && accept.toLowerCase(java.util.Locale.ROOT).contains("text/html");
+  }
+
+  private static String renderAdminForbiddenHtml(String backPath) {
+    String safeBack = "/tianwen-admin.html";
+    if (backPath != null && backPath.startsWith("/") && !backPath.startsWith("//")) {
+      safeBack = backPath.replace("\"", "").replace("<", "").replace(">", "");
+    }
+    return "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"/>"
+        + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"/>"
+        + "<meta name=\"robots\" content=\"noindex, nofollow\"/>"
+        + "<title>天问 AI 分析后台</title>"
+        + "<style>body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;"
+        + "padding:24px 16px;background:#FAF8FF;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#131B2E}"
+        + ".card{width:100%;max-width:400px;background:#fff;border:1px solid #E2E7FF;border-radius:20px;padding:34px 28px;text-align:center;"
+        + "box-shadow:0 24px 56px -14px rgba(99,91,255,.16)}"
+        + "h1{margin:0 0 10px;font-size:20px;font-weight:800}.msg{color:#E11D48;font-size:14px;font-weight:600;margin:0 0 22px}"
+        + ".btn{display:inline-flex;align-items:center;justify-content:center;width:100%;height:44px;border-radius:12px;"
+        + "background:linear-gradient(135deg,#635BFF 0%,#7928CA 100%);color:#fff;font-size:14px;font-weight:700;text-decoration:none}</style>"
+        + "</head><body><main class=\"card\"><h1>天问 AI 分析后台</h1><p class=\"msg\">"
+        + ADMIN_FORBIDDEN_MSG
+        + "</p><a class=\"btn\" href=\""
+        + safeBack
+        + "\">切换 Google 账号</a></main></body></html>";
   }
 
   @GetMapping("/recommendations/stats")
@@ -657,22 +1130,54 @@ public class TianwenH5Controller {
     return orderService.confirmPaid(orderNo, secret, channel);
   }
 
+  /**
+   * 获取指定日期和模型的 AI 分析后台预测汇总列表（仅限管理员 Google SSO 会话）。
+   *
+   * @param date 可选日期（{@code YYYY-MM-DD}）
+   * @param model 模型标识（{@code jiebao} / {@code nami}）
+   * @param request HTTP 请求对象
+   * @return 200 预测列表，未登录返回 401，非白名单返回 403
+   */
   @GetMapping("/admin/predictions")
-  public Map<String, Object> adminPredictions(
+  public ResponseEntity<Map<String, Object>> adminPredictions(
       @RequestParam(required = false) String date,
       @RequestParam(defaultValue = "jiebao") String model,
-      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key) {
-    requireAdminKey(key);
-    return recommendationService.adminPredictions(date, model);
+      HttpServletRequest request) {
+    AdminSessionResult session = resolveAdminSession(request);
+    if (session.state == AdminSessionState.FORBIDDEN) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
+    }
+    if (session.state != AdminSessionState.ALLOWED) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", "请先使用管理员 Google 账号登录"));
+    }
+    return ResponseEntity.ok(recommendationService.adminPredictions(date, model));
   }
 
+  /**
+   * 获取单场赛事的 AI 分析详情与泊松拆解（仅限管理员 Google SSO 会话）。
+   *
+   * @param model 模型标识
+   * @param matchId 赛事 ID
+   * @param request HTTP 请求对象
+   * @return 200 分析详情，未登录返回 401，非白名单返回 403
+   */
   @GetMapping("/admin/predictions/{model}/{matchId}")
-  public Map<String, Object> adminPredictionDetail(
+  public ResponseEntity<Map<String, Object>> adminPredictionDetail(
       @PathVariable String model,
       @PathVariable String matchId,
-      @RequestHeader(value = "X-Tianwen-Admin-Key", required = false) String key) {
-    requireAdminKey(key);
-    return recommendationService.adminPredictionDetail(model, matchId);
+      HttpServletRequest request) {
+    AdminSessionResult session = resolveAdminSession(request);
+    if (session.state == AdminSessionState.FORBIDDEN) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
+    }
+    if (session.state != AdminSessionState.ALLOWED) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", "请先使用管理员 Google 账号登录"));
+    }
+    return ResponseEntity.ok(recommendationService.adminPredictionDetail(model, matchId));
   }
 
   @GetMapping("/export/predictions")
@@ -680,7 +1185,7 @@ public class TianwenH5Controller {
       @RequestParam(required = false) String date,
       @RequestParam(defaultValue = "jiebao") String model,
       @RequestHeader(value = "X-Tianwen-Export-Key", required = false) String key) {
-    String expected = properties.getExportKey();
+    String expected = properties.resolvedExportKey();
     if (expected == null || expected.isBlank()) {
       throw new ServiceException("导出密钥未配置");
     }
@@ -688,6 +1193,23 @@ public class TianwenH5Controller {
       throw new ServiceException("导出密钥不正确");
     }
     return recommendationService.exportPredictions(date, model);
+  }
+
+  private void requireAdminKeyOrSso(String key, HttpServletRequest request) {
+    if (key != null && !key.isBlank()) {
+      requireAdminKey(key);
+      return;
+    }
+    if (request != null) {
+      AdminSessionResult session = resolveAdminSession(request);
+      if (session.state == AdminSessionState.ALLOWED) {
+        return;
+      }
+      if (session.state == AdminSessionState.FORBIDDEN) {
+        throw new ServiceException(ADMIN_FORBIDDEN_MSG, 403);
+      }
+    }
+    requireAdminKey(key);
   }
 
   private void requireAdminKey(String key) {

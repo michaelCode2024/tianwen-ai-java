@@ -158,8 +158,11 @@ tianwen:
     paid-unlock-amount: '9.90'
     allow-manual-paid-unlock: false
     payment-notify-secret: ''
-    export-key: ''
-    admin-key: ''
+    export-key: ${TIANWEN_EXPORT_KEY:}
+    admin-key: ${TIANWEN_ADMIN_KEY:}
+    sso-base-url: ${SSO_BASE_URL:https://auth.kitspry.com}
+    sso-shared-secret: ${SSO_SHARED_SECRET:}
+    admin-allowed-emails: ${ADMIN_ALLOWED_EMAILS:x1601046@gmail.com,w95138770@gmail.com,v8052494@gmail.com,lcmvp0224@gmail.com}
     poster-dir: ${TIANWEN_POSTER_DIR:}
     poster-keep-days: ${TIANWEN_POSTER_KEEP_DAYS:7}
     analysis-dir: ${TIANWEN_ANALYSIS_DIR:}

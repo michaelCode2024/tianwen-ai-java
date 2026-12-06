@@ -2,8 +2,12 @@ package com.ruoyi.web.controller.system;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,23 +19,30 @@ import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.domain.model.LoginBody;
 import com.ruoyi.common.core.domain.model.LoginUser;
 import com.ruoyi.common.core.text.Convert;
+import com.ruoyi.common.enums.UserStatus;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
+import com.ruoyi.common.utils.ip.IpUtils;
 import com.ruoyi.framework.web.service.SysLoginService;
 import com.ruoyi.framework.web.service.SysPermissionService;
 import com.ruoyi.framework.web.service.TokenService;
 import com.ruoyi.system.service.ISysConfigService;
 import com.ruoyi.system.service.ISysMenuService;
+import com.ruoyi.system.service.ISysUserService;
+import com.ruoyi.tianwen.config.TianwenAiProperties;
+import com.ruoyi.web.controller.tianwen.TianwenH5Controller;
 
 /**
- * 登录验证
+ * 若依管理后台登录验证控制器（已收口为 Google SSO 白名单登录）。
  * 
  * @author ruoyi
  */
 @RestController
 public class SysLoginController
 {
+    private static final String FORBIDDEN_MSG = "当前账号暂无访问权限";
+
     @Autowired
     private SysLoginService loginService;
 
@@ -47,21 +58,129 @@ public class SysLoginController
     @Autowired
     private ISysConfigService configService;
 
+    @Autowired
+    private ISysUserService userService;
+
+    @Autowired
+    private TianwenAiProperties tianwenAiProperties;
+
     /**
-     * 登录方法
-     * 
-     * @param loginBody 登录信息
-     * @return 结果
+     * 停用传统账号密码登录接口，统一引导至 Google SSO 白名单登录。
+     *
+     * @param loginBody 登录请求体
+     * @return 410 Gone 提示响应
      */
     @PostMapping("/login")
-    public AjaxResult login(@RequestBody LoginBody loginBody)
+    public ResponseEntity<AjaxResult> login(@RequestBody(required = false) LoginBody loginBody)
     {
+        return ResponseEntity.status(HttpStatus.GONE)
+                .body(AjaxResult.error(HttpStatus.GONE.value(), "已停用账号密码登录，请使用 Google 账号登录"));
+    }
+
+    /**
+     * 校验 {@code auth.kitspry.com} 下发的短期 {@code sso_token} 及管理员邮箱白名单，签发若依后台 JWT。
+     *
+     * @param body 包含 {@code ssoToken}（或 {@code sso_token}）的请求体
+     * @param request HTTP 请求对象
+     * @return 校验通过返回 200 及 JWT，断言无效返回 401，非白名单账号返回 403
+     */
+    @PostMapping("/auth/sso-login")
+    public ResponseEntity<AjaxResult> ssoLogin(
+            @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request)
+    {
+        String ssoToken = "";
+        if (body != null)
+        {
+            Object raw = body.get("ssoToken");
+            if (raw == null)
+            {
+                raw = body.get("sso_token");
+            }
+            ssoToken = raw == null ? "" : String.valueOf(raw).trim();
+        }
+        String expectedOrigin = resolveExpectedOrigin(request);
+        TianwenH5Controller.SsoClaims claims = TianwenH5Controller.verifyKitsprySsoToken(
+                ssoToken,
+                tianwenAiProperties == null ? "" : tianwenAiProperties.resolvedSsoSharedSecret(),
+                expectedOrigin);
+        if (claims == null)
+        {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(AjaxResult.error(HttpStatus.UNAUTHORIZED.value(), "Google 登录凭证无效或已过期"));
+        }
+        if (tianwenAiProperties == null || !tianwenAiProperties.isAdminEmailAllowed(claims.email))
+        {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(AjaxResult.error(HttpStatus.FORBIDDEN.value(), FORBIDDEN_MSG));
+        }
+        SysUser user = userService.selectUserByUserName(claims.email);
+        if (user == null)
+        {
+            user = userService.selectUserByUserName("admin");
+        }
+        if (user == null
+                || UserStatus.DELETED.getCode().equals(user.getDelFlag())
+                || UserStatus.DISABLE.getCode().equals(user.getStatus()))
+        {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(AjaxResult.error(HttpStatus.FORBIDDEN.value(), FORBIDDEN_MSG));
+        }
+        LoginUser loginUser = new LoginUser(
+                user.getUserId(), user.getDeptId(), user, permissionService.getMenuPermission(user));
+        try
+        {
+            userService.updateLoginInfo(user.getUserId(), IpUtils.getIpAddr(), DateUtils.getNowDate());
+        }
+        catch (Exception ignored)
+        {
+            // 测试或无请求上下文环境下忽略登录审计写入
+        }
+        String token = tokenService.createToken(loginUser);
         AjaxResult ajax = AjaxResult.success();
-        // 生成令牌
-        String token = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
-                loginBody.getUuid());
         ajax.put(Constants.TOKEN, token);
-        return ajax;
+        ajax.put("email", claims.email);
+        return ResponseEntity.ok(ajax);
+    }
+
+    private static String resolveExpectedOrigin(HttpServletRequest request)
+    {
+        if (request == null)
+        {
+            return null;
+        }
+        String originHeader = request.getHeader("Origin");
+        if (originHeader != null && !originHeader.isBlank())
+        {
+            String trimmed = originHeader.trim().replaceAll("/+$", "");
+            if (trimmed.startsWith("https://") || trimmed.startsWith("http://"))
+            {
+                return trimmed;
+            }
+        }
+        String host = request.getHeader("X-Forwarded-Host");
+        if (host == null || host.isBlank())
+        {
+            host = request.getHeader("Host");
+        }
+        if (host != null && host.contains(","))
+        {
+            host = host.split(",")[0].trim();
+        }
+        if (host == null || host.isBlank())
+        {
+            return null;
+        }
+        host = host.trim();
+        if (host.startsWith("127.0.0.1") || host.startsWith("localhost"))
+        {
+            return "http://" + host;
+        }
+        String proto = request.getHeader("X-Forwarded-Proto");
+        if (proto != null && proto.contains(","))
+        {
+            proto = proto.split(",")[0].trim();
+        }
+        return ((proto == null || proto.isBlank()) ? "https" : proto.trim()) + "://" + host;
     }
 
     /**
