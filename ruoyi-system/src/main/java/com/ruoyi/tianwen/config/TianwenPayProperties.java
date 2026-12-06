@@ -12,11 +12,15 @@ public class TianwenPayProperties {
     private String notifyUrl = "";
     private String returnUrl = "";
     private String defaultCoin = "USDT";
-    private String defaultChain = "auto";
+    private String defaultChain = "arb";
     private int expireSeconds = 1800;
 
     private String unlockUsdAmount = "1.50";
     private String unlockCnyAmount = "9.90";
+
+    private String weeklyUsdAmount = "9.90";
+    private String weeklyCnyAmount = "72.00";
+    private int weeklyDays = 7;
 
     private String vipUsdAmount = "13.90";
     private String vipCnyAmount = "98.00";
@@ -59,6 +63,15 @@ public class TianwenPayProperties {
 
     public String getUnlockCnyAmount() { return unlockCnyAmount; }
     public void setUnlockCnyAmount(String unlockCnyAmount) { this.unlockCnyAmount = unlockCnyAmount; }
+
+    public String getWeeklyUsdAmount() { return weeklyUsdAmount; }
+    public void setWeeklyUsdAmount(String weeklyUsdAmount) { this.weeklyUsdAmount = weeklyUsdAmount; }
+
+    public String getWeeklyCnyAmount() { return weeklyCnyAmount; }
+    public void setWeeklyCnyAmount(String weeklyCnyAmount) { this.weeklyCnyAmount = weeklyCnyAmount; }
+
+    public int getWeeklyDays() { return weeklyDays; }
+    public void setWeeklyDays(int weeklyDays) { this.weeklyDays = weeklyDays; }
 
     public String getVipUsdAmount() { return vipUsdAmount; }
     public void setVipUsdAmount(String vipUsdAmount) { this.vipUsdAmount = vipUsdAmount; }

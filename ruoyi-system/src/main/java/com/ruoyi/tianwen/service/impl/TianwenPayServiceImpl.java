@@ -137,19 +137,22 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         out.put("coins", List.of("USDT", "USDC"));
 
         List<Map<String, Object>> chains = new ArrayList<>();
-        chains.add(chainItem("auto", "收银台自选网络", "Select on Checkout", "推荐 · 多链支持", "Recommended · Multi-Chain"));
-        chains.add(chainItem("tron", "TRON (TRC-20)", "TRON (TRC-20)", "主流 USDT 网络", "Global USDT Standard"));
-        chains.add(chainItem("arb", "Arbitrum One", "Arbitrum One", "极速到账 · 低矿工费", "Fast · ~$0.02 Gas"));
+        chains.add(chainItem("arb", "Arbitrum One", "Arbitrum One", "极速到账 · 手续费 < $0.05", "Fast · <$0.05 Gas"));
+        chains.add(chainItem("base", "Base", "Base", "L2 极速确认 · 低手续费", "L2 Fast · Low Gas"));
         chains.add(chainItem("bsc", "BNB Smart Chain (BEP-20)", "BNB Smart Chain (BEP-20)", "低手续费 · 广泛支持", "Low Gas · BEP-20"));
-        chains.add(chainItem("base", "Base", "Base", "L2 极速确认", "L2 Fast Finality"));
+        chains.add(chainItem("tron", "TRON (TRC-20)", "TRON (TRC-20)", "主流 USDT 网络", "Global USDT Standard"));
         chains.add(chainItem("polygon", "Polygon", "Polygon", "低手续费 EVM", "Low Fee EVM"));
         chains.add(chainItem("solana", "Solana (SPL)", "Solana (SPL)", "秒级确认", "<1s Finality"));
+        chains.add(chainItem("auto", "收银台自选网络", "Select on Checkout", "备用 · 多链支持", "Fallback · Multi-Chain"));
         out.put("chains", chains);
 
         Map<String, Object> plans = new LinkedHashMap<>();
         plans.put("unlock", planItem("unlock", "unlock", 0, 0,
                 payProperties.getUnlockUsdAmount(), payProperties.getUnlockCnyAmount(),
                 "单场AI推荐解锁", "Single Match AI Unlock"));
+        plans.put("weekly", planItem("weekly", "member", 3, payProperties.getWeeklyDays(),
+                payProperties.getWeeklyUsdAmount(), payProperties.getWeeklyCnyAmount(),
+                "7天全站畅看周卡", "7-Day All-Access Pass"));
         plans.put("vip", planItem("vip", "member", 1, payProperties.getVipDays(),
                 payProperties.getVipUsdAmount(), payProperties.getVipCnyAmount(),
                 "VIP会员（月卡）", "VIP Membership (30 Days)"));
@@ -1081,6 +1084,15 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                         parsePositiveDecimal(payProperties.getUnlockCnyAmount(), "9.90")
                 );
             }
+            case "weekly":
+            case "week_pass":
+                return new PlanSpec(
+                        "member", "weekly",
+                        en ? "Tianwen 7-Day All-Access Pass" : "天问 7天全站畅看周卡",
+                        null, 3, Math.max(1, payProperties.getWeeklyDays()),
+                        parsePositiveDecimal(payProperties.getWeeklyUsdAmount(), "9.90"),
+                        parsePositiveDecimal(payProperties.getWeeklyCnyAmount(), "72.00")
+                );
             case "vip":
                 return new PlanSpec(
                         "member", "vip",
