@@ -39,6 +39,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -377,10 +378,13 @@ public class TianwenOpsAlertService {
         long totalUsers = queryLongSafe("SELECT COUNT(1) FROM tw_h5_user", 0L);
 
         String paidAmountSummary = "$" + paidUsd.setScale(2, RoundingMode.HALF_UP).toPlainString() + " USDT";
+        Map<String, Object> predToday = queryDailyHitSummaryMap(day);
+
         Map<String, Object> extra = new LinkedHashMap<>();
         extra.put("pendingWithdraws", pendingWithdraws);
         extra.put("pendingPayOrders", pendingPayOrders);
         extra.put("totalUsers", totalUsers);
+        extra.put("predictionToday", predToday);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
@@ -390,8 +394,151 @@ public class TianwenOpsAlertService {
         out.put("paidOrdersToday", paidOrdersToday);
         out.put("paidAmountSummary", paidAmountSummary);
         out.put("pendingCount", pendingWithdraws);
+        out.put("predictionToday", predToday);
         out.put("extra", extra);
         return out;
+    }
+
+    /**
+     * 每日中午 12:20（北京时间）自动汇总昨日全天及今日实时预测率并推送私密运营频道。
+     */
+    @Scheduled(cron = "0 20 12 * * ?", zone = "Asia/Shanghai")
+    public void pushNoonDailyHitRateReport() {
+        LocalDate today = LocalDate.now(SHANGHAI_ZONE);
+        String yesterday = today.minusDays(1L).toString();
+        String todayStr = today.toString();
+        Map<String, Object> ySum = queryDailyHitSummaryMap(yesterday);
+        Map<String, Object> tSum = queryDailyHitSummaryMap(todayStr);
+        long ySettled = toLongVal(ySum.get("settled"));
+        if (ySettled <= 0 && toLongVal(tSum.get("settled")) <= 0) {
+            return;
+        }
+        String banner = "昨日(" + yesterday + ") 全站预测率 " + ySum.get("hitRateText")
+                + "（" + ySum.get("hit") + "/" + ySettled + "）";
+        List<String> lines = new ArrayList<>();
+        lines.add("• <b>昨日全站主推：</b><code>" + ySum.get("hitRateText") + "</code>（"
+                + ySum.get("hit") + "中 / " + ySettled + "场，净胜率 " + ySum.get("netRateText") + "）");
+        lines.add("• <b>昨日精选 90+：</b><code>" + ySum.get("high90HitRateText") + "</code>（"
+                + ySum.get("high90Hit") + "中 / " + ySum.get("high90Settled") + "场）");
+        lines.add("• <b>昨日足球 / 篮球：</b>足球 <code>" + ySum.get("footballHitRateText")
+                + "</code> ｜ 篮球 <code>" + ySum.get("basketballHitRateText") + "</code>");
+        lines.add("");
+        lines.add("• <b>今日实时进度（" + todayStr + "）：</b><code>" + tSum.get("hitRateText")
+                + "</code>（" + tSum.get("hit") + "中 / " + tSum.get("settled") + "场）");
+        lines.add("• <b>汇报时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
+        sendOpsAlertSync(
+                "📊 【天问体育｜每日预测率日报】",
+                banner,
+                lines,
+                "tianwen:daily-hit-report:noon:" + todayStr,
+                43200);
+    }
+
+    /**
+     * 每日 23:30（北京时间）推送当日预测率阶段汇总日报（当日已结算满 5 场时触发）。
+     */
+    @Scheduled(cron = "0 30 23 * * ?", zone = "Asia/Shanghai")
+    public void pushNightDailyHitRateReport() {
+        String todayStr = LocalDate.now(SHANGHAI_ZONE).toString();
+        Map<String, Object> tSum = queryDailyHitSummaryMap(todayStr);
+        long settled = toLongVal(tSum.get("settled"));
+        if (settled < 5) {
+            return;
+        }
+        String banner = "今日(" + todayStr + ") 已结算 " + settled + " 场 · 总预测率 " + tSum.get("hitRateText");
+        List<String> lines = List.of(
+                "• <b>当日全站主推：</b><code>" + tSum.get("hitRateText") + "</code>（"
+                        + tSum.get("hit") + "中 / " + settled + "场，净胜率 " + tSum.get("netRateText") + "）",
+                "• <b>当日精选 90+：</b><code>" + tSum.get("high90HitRateText") + "</code>（"
+                        + tSum.get("high90Hit") + "中 / " + tSum.get("high90Settled") + "场）",
+                "• <b>足球 / 篮球分项：</b>足球 <code>" + tSum.get("footballHitRateText")
+                        + "</code> ｜ 篮球 <code>" + tSum.get("basketballHitRateText") + "</code>",
+                "",
+                "• <b>汇报时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
+        sendOpsAlertSync(
+                "📈 【天问体育｜晚间预测率汇总】",
+                banner,
+                lines,
+                "tianwen:daily-hit-report:night:" + todayStr,
+                43200);
+    }
+
+    private Map<String, Object> queryDailyHitSummaryMap(String day) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("day", day);
+        out.put("settled", 0L);
+        out.put("hit", 0L);
+        out.put("high90Settled", 0L);
+        out.put("high90Hit", 0L);
+        out.put("hitRateText", "-");
+        out.put("netRateText", "-");
+        out.put("high90HitRateText", "-");
+        out.put("footballHitRateText", "-");
+        out.put("basketballHitRateText", "-");
+        if (jdbcTemplate == null) {
+            return out;
+        }
+        try {
+            String sql = "SELECT "
+                    + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
+                    + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
+                    + "ROUND(100.0 * SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) "
+                    + "/ NULLIF(SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS hit_rate, "
+                    + "ROUND(100.0 * SUM(CASE WHEN result_status IN (1,4) THEN 1 ELSE 0 END) "
+                    + "/ NULLIF(SUM(CASE WHEN result_status IN (1,2,4,5) THEN 1 ELSE 0 END), 0), 1) AS net_rate, "
+                    + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS h90_settled, "
+                    + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) AS h90_hit, "
+                    + "ROUND(100.0 * SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) "
+                    + "/ NULLIF(SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS h90_rate, "
+                    + "ROUND(100.0 * SUM(CASE WHEN (sport IS NULL OR sport = '' OR sport = 'football') "
+                    + "AND (market IS NULL OR market NOT IN ('让分','大小分')) AND result_status IN (1,3,4) THEN 1 ELSE 0 END) "
+                    + "/ NULLIF(SUM(CASE WHEN (sport IS NULL OR sport = '' OR sport = 'football') "
+                    + "AND (market IS NULL OR market NOT IN ('让分','大小分')) AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS fb_rate, "
+                    + "ROUND(100.0 * SUM(CASE WHEN (sport = 'basketball' OR market IN ('让分','大小分','胜负')) "
+                    + "AND result_status IN (1,3,4) THEN 1 ELSE 0 END) "
+                    + "/ NULLIF(SUM(CASE WHEN (sport = 'basketball' OR market IN ('让分','大小分','胜负')) "
+                    + "AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS bk_rate "
+                    + "FROM football_ai_recommend_record "
+                    + "WHERE is_latest = 1 AND result_status != 9 AND (recommend_role = 'primary' OR recommend_role IS NULL) "
+                    + "AND DATE(match_time) = ?";
+            Map<String, Object> row = jdbcTemplate.queryForMap(sql, day);
+            if (row != null) {
+                out.put("settled", toLongVal(row.get("settled")));
+                out.put("hit", toLongVal(row.get("hit")));
+                out.put("high90Settled", toLongVal(row.get("h90_settled")));
+                out.put("high90Hit", toLongVal(row.get("h90_hit")));
+                out.put("hitRateText", formatPctText(row.get("hit_rate")));
+                out.put("netRateText", formatPctText(row.get("net_rate")));
+                out.put("high90HitRateText", formatPctText(row.get("h90_rate")));
+                out.put("footballHitRateText", formatPctText(row.get("fb_rate")));
+                out.put("basketballHitRateText", formatPctText(row.get("bk_rate")));
+            }
+        } catch (Exception e) {
+            log.debug("每日预测率汇总查询忽略异常: {}", e.getMessage());
+        }
+        return out;
+    }
+
+    private static long toLongVal(Object val) {
+        if (val instanceof Number n) {
+            return n.longValue();
+        }
+        try {
+            return val == null ? 0L : Long.parseLong(String.valueOf(val).trim());
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    private static String formatPctText(Object val) {
+        if (val == null) {
+            return "-";
+        }
+        try {
+            return String.format(Locale.US, "%.1f%%", Double.parseDouble(String.valueOf(val)));
+        } catch (Exception e) {
+            return "-";
+        }
     }
 
     /**

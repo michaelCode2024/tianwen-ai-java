@@ -1067,14 +1067,27 @@ public class TianwenH5Controller {
     return recommendationService.homeLatest(query, user);
   }
 
+  /**
+   * 获取赛前预测列表，支持按日期、模型、跨度天数、球类与排序方式筛选。
+   *
+   * @param date 起始日期（YYYY-MM-DD）
+   * @param model 模型标识（jiebao / nami）
+   * @param days 跨越天数（1~7）
+   * @param sport 球类过滤（all / football / basketball）
+   * @param sortBy 排序方式（hot / rate / match_time）
+   * @param request HTTP 请求对象
+   * @return 赛前预测列表响应
+   */
   @GetMapping("/predictions")
   public Map<String, Object> predictions(
       @RequestParam(required = false) String date,
       @RequestParam(defaultValue = "jiebao") String model,
       @RequestParam(defaultValue = "1") Integer days,
+      @RequestParam(defaultValue = "all") String sport,
+      @RequestParam(name = "sort_by", defaultValue = "hot") String sortBy,
       HttpServletRequest request) {
     TianwenH5User user = userService.currentUser(readToken(request));
-    return recommendationService.predictions(date, model, days, user);
+    return recommendationService.predictions(date, model, days, sport, sortBy, user);
   }
 
   @GetMapping("/recommendations/{id}")

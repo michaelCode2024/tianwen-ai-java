@@ -226,14 +226,36 @@
           V5 默认全部按“最新”倒序。
         -->
         <choose>
+            <when test="q.sortBy == 'hot'">
+                ORDER BY
+                    CASE
+                        WHEN r.league_name REGEXP 'U17|U19|U20|U21|U23|女足|女篮|预备|丁|丙' THEN 2
+                        WHEN r.league_name REGEXP '欧冠|英超|西甲|意甲|德甲|法甲|NBA|欧联|英冠|荷甲|葡超|日职|韩K|巴甲|美职' THEN 0
+                        ELSE 1
+                    END ASC,
+                    r.rate DESC,
+                    <choose>
+                        <when test="q.quick == 'upcoming'">r.match_time ASC</when>
+                        <otherwise>r.match_time DESC</otherwise>
+                    </choose>,
+                    r.id DESC
+            </when>
             <when test="q.sortBy == 'rate'">
-                ORDER BY r.rate DESC, r.create_time DESC, r.id DESC
+                ORDER BY r.rate DESC,
+                <choose>
+                    <when test="q.quick == 'upcoming'">r.match_time ASC</when>
+                    <otherwise>r.match_time DESC</otherwise>
+                </choose>,
+                r.id DESC
             </when>
             <when test="q.sortBy == 'create_time'">
                 ORDER BY r.create_time DESC, r.id DESC
             </when>
             <when test="q.sortBy == 'match_time_asc'">
-                ORDER BY r.match_time ASC, r.id DESC
+                ORDER BY r.match_time ASC, r.rate DESC, r.id DESC
+            </when>
+            <when test="q.quick == 'upcoming'">
+                ORDER BY r.match_time ASC, r.rate DESC, r.id DESC
             </when>
             <otherwise>
                 ORDER BY r.match_time DESC, r.create_time DESC, r.id DESC
@@ -587,6 +609,7 @@
             SELECT
                 r.match_id,
                 r.id AS recommendation_id,
+                r.rate AS ranking_rate,
                 r.result_status AS ranking_status,
                 r.market AS ranking_market,
                 r.direction AS ranking_direction,

@@ -686,16 +686,42 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       }
     }
 
-    Comparator<Map<String, Object>> cmp =
-        "rate".equals(sortBy)
-            ? Comparator.<Map<String, Object>>comparingDouble(
-                    r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
-                .thenComparing(r -> str(r.get("match_time")))
-            : Comparator.<Map<String, Object>, String>comparing(r -> str(r.get("match_time")))
-                .thenComparingDouble(
-                    r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D));
+    Comparator<Map<String, Object>> cmp = buildUpcomingComparator(sortBy);
     result.sort(cmp);
     return result;
+  }
+
+  /**
+   * 构造待开赛列表排序器，支持大赛精选、指数最高、最新发布与开赛时间四种维度。
+   *
+   * @param sortBy 前端传入的排序标识（hot / rate / create_time / match_time）
+   * @return 对应的比较器
+   */
+  private Comparator<Map<String, Object>> buildUpcomingComparator(String sortBy) {
+    String mode = trim(sortBy).toLowerCase(Locale.ROOT);
+    if ("hot".equals(mode)) {
+      return Comparator.<Map<String, Object>>comparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
+          .thenComparingInt(TianwenRecommendationServiceImpl::clubSpotlightRank)
+          .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+          .thenComparing(r -> str(r.get("match_time")));
+    }
+    if ("rate".equals(mode)) {
+      return Comparator.<Map<String, Object>>comparingDouble(
+              r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+          .thenComparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
+          .thenComparing(r -> str(r.get("match_time")));
+    }
+    if ("create_time".equals(mode)) {
+      return Comparator.<Map<String, Object>, String>comparing(
+              r -> {
+                String ct = str(r.get("create_time"));
+                return ct.isEmpty() ? str(r.get("match_time")) : ct;
+              },
+              Comparator.reverseOrder())
+          .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D));
+    }
+    return Comparator.<Map<String, Object>, String>comparing(r -> str(r.get("match_time")))
+        .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D));
   }
 
   private List<Map<String, Object>> pickBalancedUpcoming(
@@ -783,6 +809,10 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     row.put("match_time", pred.get("match_time"));
     row.put("home_team", pred.get("home_team"));
     row.put("guest_team", pred.get("away_team"));
+    // 青年赛与业余低级别赛事合成赛前单最高分封顶 84.5，避免挤占高分精选池
+    if (leagueSpotlightTier(row) >= 4 && rate > 84.5) {
+      rate = 84.5;
+    }
     row.put("stage", blankDefault(str(pred.get("snapshot_stage")), "赛前"));
     row.put("market", chosen.market);
     row.put("direction", chosen.direction);
@@ -971,7 +1001,18 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
     double score() {
       double ev = prob * decOdds - 1.0;
-      return prob * 0.65 + Math.max(-0.15, Math.min(0.30, ev)) * 1.4;
+      double base = prob * 0.65 + Math.max(-0.15, Math.min(0.30, ev)) * 1.4;
+      // 引入玩法历史稳健度系数：优先高胜率亚盘与主流欧赔，抑制高波动大小球无脑入榜
+      if ("亚盘".equals(market)) {
+        return base * 1.12;
+      }
+      if ("欧赔".equals(market)) {
+        return base * 1.06;
+      }
+      if ("大小球".equals(market)) {
+        return base * 0.88;
+      }
+      return base;
     }
   }
 
@@ -1192,15 +1233,40 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
   @Override
   public Map<String, Object> predictions(String date, String model, TianwenH5User user) {
-    return predictions(date, model, 1, user);
+    return predictions(date, model, 1, "all", "hot", user);
   }
 
   @Override
   public Map<String, Object> predictions(
       String date, String model, Integer days, TianwenH5User user) {
+    return predictions(date, model, days, "all", "hot", user);
+  }
+
+  /**
+   * 获取指定日期范围、模型、球类与排序方式的赛前预测集合。
+   *
+   * @param date 起始日期（YYYY-MM-DD）
+   * @param model 模型标识（jiebao / nami）
+   * @param days 跨度天数（1~7）
+   * @param sport 球类筛选（all / football / basketball）
+   * @param sortBy 排序方式（hot / rate / match_time）
+   * @param user 当前登录用户
+   * @return 赛前预测响应对象
+   */
+  @Override
+  public Map<String, Object> predictions(
+      String date, String model, Integer days, String sport, String sortBy, TianwenH5User user) {
     LocalDate day = predictionDay(date);
     int span = days == null ? 1 : Math.min(Math.max(days, 1), 7);
     String normalizedModel = normalizeModel(model);
+    String normalizedSport = trim(sport).toLowerCase(Locale.ROOT);
+    if (!"football".equals(normalizedSport) && !"basketball".equals(normalizedSport)) {
+      normalizedSport = "all";
+    }
+    String normalizedSort = trim(sortBy).toLowerCase(Locale.ROOT);
+    if (!"rate".equals(normalizedSort) && !"match_time".equals(normalizedSort)) {
+      normalizedSort = "hot";
+    }
     String platform = TianwenPredictionView.platformOf(normalizedModel);
     String startStr = dayStart(day);
     String endStr = day.plusDays(span).toString() + " 00:00:00";
@@ -1275,10 +1341,32 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       items.add(predictionFromRecommendation(rec, user, unlockedRecIds));
     }
 
-    items.sort(
-        Comparator.comparing(
-            item -> str(item.get("match_time")),
-            Comparator.nullsLast(String::compareTo)));
+    if (!"all".equals(normalizedSport)) {
+      final String targetSport = normalizedSport;
+      items =
+          items.stream()
+              .filter(item -> targetSport.equalsIgnoreCase(blankDefault(str(item.get("sport")), "football")))
+              .collect(Collectors.toList());
+    }
+
+    if ("rate".equals(normalizedSort)) {
+      items.sort(
+          Comparator.<Map<String, Object>>comparingDouble(
+                  r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+              .thenComparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
+              .thenComparing(r -> str(r.get("match_time"))));
+    } else if ("match_time".equals(normalizedSort)) {
+      items.sort(
+          Comparator.comparing(
+              item -> str(item.get("match_time")),
+              Comparator.nullsLast(String::compareTo)));
+    } else {
+      items.sort(
+          Comparator.<Map<String, Object>>comparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
+              .thenComparingInt(TianwenRecommendationServiceImpl::clubSpotlightRank)
+              .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+              .thenComparing(r -> str(r.get("match_time"))));
+    }
 
     List<Map<String, Object>> availableDays = cachedPredictionDays(platform, normalizedModel);
 
@@ -1288,6 +1376,8 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     out.put("days", span);
     out.put("dateEnd", day.plusDays(span - 1L).toString());
     out.put("model", normalizedModel);
+    out.put("sport", normalizedSport);
+    out.put("sortBy", normalizedSort);
     out.put("platform", platform);
     out.put("items", items);
     out.put("count", items.size());
@@ -1413,6 +1503,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       Map<String, Object> rec = recByMatch.get(str(row.get("match_id")));
       if (rec != null) {
         copy.put("recommendation_id", rec.get("recommendation_id"));
+        copy.put("ranking_rate", rec.get("ranking_rate"));
         copy.put("ranking_status", rec.get("ranking_status"));
         copy.put("ranking_market", rec.get("ranking_market"));
         copy.put("ranking_direction", rec.get("ranking_direction"));

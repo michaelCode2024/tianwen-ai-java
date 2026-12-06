@@ -50,6 +50,8 @@ public final class TianwenPredictionView {
     view.put("home_team", row.get("home_team"));
     view.put("guest_team", row.get("away_team"));
     view.put("stage", row.get("snapshot_stage"));
+    view.put("sport", "football");
+    view.put("rate", resolveDisplayRate(row));
     view.put("locked", !allowed);
     view.put(
         "markets",
@@ -292,5 +294,33 @@ public final class TianwenPredictionView {
 
   private static String text(Object value) {
     return value == null ? "" : String.valueOf(value).trim();
+  }
+
+  /**
+   * 为赛前预测条目计算展示与排序用 AI 指数。
+   * 优先采用关联主推记录的真实分值；无关联时依据三套赛前概率估算并约束低级别赛事上限。
+   *
+   * @param row 数据库赛前预测行
+   * @return 规范化后的 AI 指数分值
+   */
+  private static double resolveDisplayRate(Map<String, Object> row) {
+    Double rankingRate = parseLine(row.get("ranking_rate"));
+    if (rankingRate != null && rankingRate > 0) {
+      return Math.round(rankingRate * 100.0) / 100.0;
+    }
+    double maxProb = 0.50;
+    for (String key : List.of("asia_prob", "ou_prob", "euro_prob", "p_home", "p_away")) {
+      Double p = parseLine(row.get(key));
+      if (p != null && p > maxProb && p <= 0.95) {
+        maxProb = p;
+      }
+    }
+    double score = 80.0 + Math.min(1.0, Math.max(0.0, maxProb - 0.50) / 0.18) * 13.5;
+    String lg = text(row.get("league_name")).toUpperCase(Locale.ROOT);
+    if (lg.contains("U17") || lg.contains("U19") || lg.contains("U20") || lg.contains("U21")
+        || lg.contains("U23") || lg.contains("女") || lg.contains("青") || lg.contains("预备")) {
+      score = Math.min(score, 84.0);
+    }
+    return Math.round(Math.max(80.0, Math.min(93.5, score)) * 100.0) / 100.0;
   }
 }

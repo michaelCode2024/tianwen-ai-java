@@ -63,6 +63,7 @@ public class TianwenAnalyticsServiceImpl
             performance(Map.of("days", "30", "min_rate", "80"));
             dataOverview(Map.of("days", "7", "min_rate", "90"));
             dataOverview(Map.of("days", "30", "min_rate", "90"));
+            dailyReports(Map.of("days", "14"));
         } catch (Exception ignored) {
             // 预热/后台刷新失败不影响主请求
         }
@@ -206,6 +207,45 @@ public class TianwenAnalyticsServiceImpl
             out.put("items", modelStats);
             out.put("bestModel", best(modelStats));
 
+            return out;
+        });
+    }
+
+    /**
+     * 按自然日倒序查询全站每日预测率汇总日报，包含今日实时、昨日完场与近 N 日明细。
+     *
+     * @param query 查询参数（days 默认 14）
+     * @return 日报结构化结果
+     */
+    @Override
+    public Map<String,Object> dailyReports(
+            Map<String,String> query) {
+
+        Map<String,String> normalized = new LinkedHashMap<>(query == null ? Collections.emptyMap() : query);
+        normalized.putIfAbsent("days", "14");
+        QuerySpec spec = parse(normalized);
+        return getOrCompute("dailyReports", spec.db, () -> {
+            List<Map<String,Object>> items = safeList(analyticsMapper.selectDailyReportSummary(spec.db));
+            String todayStr = LocalDate.now().toString();
+            String yesterdayStr = LocalDate.now().minusDays(1L).toString();
+            Map<String,Object> todaySummary = null;
+            Map<String,Object> yesterdaySummary = null;
+            for (Map<String,Object> row : items) {
+                String d = String.valueOf(row.get("stat_date"));
+                if (todayStr.equals(d)) {
+                    todaySummary = row;
+                } else if (yesterdayStr.equals(d)) {
+                    yesterdaySummary = row;
+                }
+            }
+            Map<String,Object> out = new LinkedHashMap<>();
+            out.put("code", 200);
+            out.put("days", spec.days);
+            out.put("todayDate", todayStr);
+            out.put("yesterdayDate", yesterdayStr);
+            out.put("todaySummary", todaySummary);
+            out.put("yesterdaySummary", yesterdaySummary);
+            out.put("items", items);
             return out;
         });
     }

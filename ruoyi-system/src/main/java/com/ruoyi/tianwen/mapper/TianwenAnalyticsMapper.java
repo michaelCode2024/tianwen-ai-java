@@ -43,4 +43,14 @@ public interface TianwenAnalyticsMapper {
     List<Map<String,Object>> selectSportStats(
             @Param("q") Map<String,Object> q
     );
+
+    /**
+     * 按自然日倒序聚合全站主推的每日预测率日报明细。
+     *
+     * @param q 包含时间窗口与可选筛选条件的查询参数
+     * @return 每日预测率汇总行列表
+     */
+    List<Map<String,Object>> selectDailyReportSummary(
+            @Param("q") Map<String,Object> q
+    );
 }

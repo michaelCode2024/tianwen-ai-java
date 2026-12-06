@@ -47,4 +47,16 @@ public class TianwenAnalyticsController {
             @RequestParam Map<String,String> query) {
         return analyticsService.dataModels(query);
     }
+
+    /**
+     * 获取全站每日预测率汇总日报（今日实时、昨日完场及近 N 日自然日成绩单）。
+     *
+     * @param query 查询参数（days 默认 14）
+     * @return 每日预测率日报响应
+     */
+    @GetMapping("/daily-reports")
+    public Map<String,Object> dailyReports(
+            @RequestParam Map<String,String> query) {
+        return analyticsService.dailyReports(query);
+    }
 }
