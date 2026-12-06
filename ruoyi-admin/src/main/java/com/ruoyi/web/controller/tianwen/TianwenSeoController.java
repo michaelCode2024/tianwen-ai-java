@@ -1539,9 +1539,6 @@ public class TianwenSeoController {
     sb.append("    <p class=\"disclaimer\">")
         .append(esc(TianwenSeoI18n.tx(lang, "footer.disclaimer")))
         .append("</p>");
-    sb.append("    <p class=\"privacy-note\">")
-        .append(esc(privacyNotice(lang)))
-        .append("</p>");
     sb.append("    <div class=\"footer-row\">");
     sb.append("      <span>© ").append(LocalDate.now(SHANGHAI_ZONE).getYear()).append(" Tianwen Sports · Part of <a href=\"")
         .append(PARENT_BRAND_URL).append("\" style=\"color:#2563eb;font-weight:600\">KitSpry Cloud</a></span>");

@@ -1118,7 +1118,63 @@ public class TianwenOpsAlertService {
     }
 
     /**
-     * 按全生态统一留白卡片规范构造 Telegram HTML 文本。
+     * 将天问体育运营标题统一转换为「可爱清爽风」（5 色轻重圆点 + 场景小图标 + ✦/✿ 标点）。
+     *
+     * @param rawTitle 原始标题
+     * @return 规范后的可爱清爽风标题
+     */
+    private static String stylizeCuteTitle(String rawTitle) {
+        String t = trimToEmpty(rawTitle);
+        if (t.isEmpty()) {
+            return "🔵 ⚽ ✦ 天问体育 · 运营通知 ✦";
+        }
+        if (t.startsWith("🔴") || t.startsWith("🟠") || t.startsWith("🟡") || t.startsWith("🟢") || t.startsWith("🔵")) {
+            return t;
+        }
+        String core = t.replaceFirst("^[\\p{So}\\p{Sk}\\uFE0F\\u200D\\s]+", "")
+                .replace("【", "")
+                .replace("】", "")
+                .replace("｜", " · ")
+                .replace("|", " · ")
+                .trim();
+        if (core.contains("异常") || core.contains("失败") || core.contains("告警")) {
+            return "🔴 🛠️ ✦ " + core + " ✦";
+        }
+        if (core.contains("提现") || core.contains("待审") || core.contains("咨询")) {
+            return "🟠 💸 ✦ " + core + " ✦";
+        }
+        if (core.contains("到账") || core.contains("履约") || core.contains("开通")) {
+            return "🟢 🎉 ✿ " + core + " ✿";
+        }
+        String icon = core.contains("注册") ? "🌱" : core.contains("日报") || core.contains("汇总") ? "🌙" : core.contains("互动") ? "💬" : "⚽";
+        return "🔵 " + icon + " ✦ " + core + " ✦";
+    }
+
+    /**
+     * 将单调的黑点正文条目升级为精致语义小图标。
+     *
+     * @param entry 原始条目文本
+     * @return 升级后的条目文本
+     */
+    private static String stylizeCuteLine(String entry) {
+        if (entry == null || !entry.startsWith("• ")) {
+            return entry == null ? "" : entry;
+        }
+        String rest = entry.substring(2);
+        if (rest.contains("金额") || rest.contains("实付") || rest.contains("实收") || rest.contains("余额")) return "💵 " + rest;
+        if (rest.contains("通道") || rest.contains("支付") || rest.contains("币种") || rest.contains("公链")) return "💳 " + rest;
+        if (rest.contains("套餐") || rest.contains("商品") || rest.contains("方案")) return "🎁 " + rest;
+        if (rest.contains("用户") || rest.contains("账号") || rest.contains("昵称") || rest.contains("会员")) return "👤 " + rest;
+        if (rest.contains("地区") || rest.contains("国家") || rest.contains("设备")) return "🌍 " + rest;
+        if (rest.contains("来源") || rest.contains("渠道")) return "🔗 " + rest;
+        if (rest.contains("单号") || rest.contains("订单")) return "🧾 " + rest;
+        if (rest.contains("命中") || rest.contains("预测") || rest.contains("胜率")) return "🎯 " + rest;
+        if (rest.contains("内容") || rest.contains("评论") || rest.contains("动态")) return "💬 " + rest;
+        return "▫️ " + rest;
+    }
+
+    /**
+     * 按全生态统一「可爱清爽风」卡片规范构造 Telegram HTML 文本。
      *
      * @param title 卡片标题（含表情与【天问体育】标签）
      * @param banner 引用摘要横幅文案
@@ -1126,11 +1182,14 @@ public class TianwenOpsAlertService {
      * @return 符合 Telegram HTML parse_mode 的卡片全文
      */
     static String formatWhitespaceCardHtml(String title, String banner, List<String> lines) {
-        String header = "<b>" + htmlEsc(trimToEmpty(title)) + "</b>";
-        String cleanBanner = trimToEmpty(banner).replaceFirst("^📌\\s*", "");
+        String styledTitle = stylizeCuteTitle(title);
+        String header = "<b>" + htmlEsc(styledTitle) + "</b>";
+        String divider = styledTitle.startsWith("🟢") ? "┄┄┄┄ ♡ ┄┄┄┄" : "┄┄┄┄ ✦ ┄┄┄┄";
+        String cleanBanner = trimToEmpty(banner).replaceFirst("^[📌✨💡]\\s*", "");
+        String bannerIcon = (styledTitle.startsWith("🔴") || styledTitle.startsWith("🟠") || styledTitle.startsWith("🟡")) ? "💡" : "✨";
         String bannerBlock = cleanBanner.isEmpty()
                 ? ""
-                : "<blockquote><b>📌 " + htmlEsc(cleanBanner) + "</b></blockquote>";
+                : "<blockquote><b>" + bannerIcon + " " + htmlEsc(cleanBanner) + "</b></blockquote>";
 
         String timeFooter = "";
         List<String> kept = new ArrayList<>();
@@ -1151,7 +1210,7 @@ public class TianwenOpsAlertService {
                         continue;
                     }
                 }
-                kept.add(entry);
+                kept.add(stylizeCuteLine(entry));
             }
         }
         while (!kept.isEmpty() && kept.get(kept.size() - 1).isEmpty()) {
@@ -1183,7 +1242,7 @@ public class TianwenOpsAlertService {
             parts.add(bannerBlock);
         }
         if (!sections.isEmpty()) {
-            parts.add(String.join("\n\n", sections));
+            parts.add(String.join("\n\n" + divider + "\n\n", sections));
         }
         parts.add(timeFooter);
         return String.join("\n\n", parts);
