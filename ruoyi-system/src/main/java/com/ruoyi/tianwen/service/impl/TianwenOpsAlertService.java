@@ -33,6 +33,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -164,6 +168,7 @@ public class TianwenOpsAlertService {
         String masked = maskAccount(user.getPhone());
         int freeViews = user.getFreeViewsRemaining() == null ? 0 : user.getFreeViewsRemaining();
         String nowBj = nowBeijing();
+        Map<String, Object> visitorContext = extractCurrentVisitorContext();
         List<String> lines = List.of(
                 "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
                 "• <b>用户编号：</b><code>#" + user.getId() + "</code>",
@@ -177,7 +182,47 @@ public class TianwenOpsAlertService {
                 "新会员注册成功（" + ch + "）",
                 lines,
                 "tianwen:reg:" + user.getId(),
-                3600);
+                3600,
+                visitorContext);
+    }
+
+    /**
+     * 在当前请求线程中同步提取访客 IP、地区头、UA、语种与页面来源，供异步桥接推送使用。
+     */
+    private Map<String, Object> extractCurrentVisitorContext() {
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            if (!(attrs instanceof ServletRequestAttributes sra)) {
+                return null;
+            }
+            HttpServletRequest req = sra.getRequest();
+            if (req == null) {
+                return null;
+            }
+            String cfIp = trimToEmpty(req.getHeader("CF-Connecting-IP"));
+            String xff = trimToEmpty(req.getHeader("X-Forwarded-For"));
+            String clientIp = !cfIp.isEmpty() ? cfIp : (!xff.isEmpty() ? xff.split(",")[0].trim() : trimToEmpty(req.getRemoteAddr()));
+            Map<String, Object> ctx = new LinkedHashMap<>();
+            if (!clientIp.isEmpty()) ctx.put("clientIp", clientIp);
+            String cfCountry = trimToEmpty(req.getHeader("CF-IPCountry"));
+            if (!cfCountry.isEmpty()) ctx.put("cfCountry", cfCountry.toUpperCase(Locale.ROOT));
+            String ua = trimToEmpty(req.getHeader("User-Agent"));
+            if (!ua.isEmpty()) ctx.put("userAgent", ua);
+            String lang = trimToEmpty(req.getHeader("Accept-Language"));
+            if (!lang.isEmpty()) ctx.put("acceptLanguage", lang);
+            String ref = trimToEmpty(req.getHeader("Referer"));
+            if (!ref.isEmpty()) ctx.put("referer", ref);
+            String uri = trimToEmpty(req.getRequestURI());
+            if (!uri.isEmpty()) ctx.put("entryUrl", uri);
+            String fromParam = trimToEmpty(req.getParameter("from"));
+            if (fromParam.isEmpty()) fromParam = trimToEmpty(req.getParameter("ref"));
+            if (!fromParam.isEmpty()) ctx.put("fromParam", fromParam);
+            String utm = trimToEmpty(req.getParameter("utm_source"));
+            if (!utm.isEmpty()) ctx.put("utmSource", utm);
+            return ctx.isEmpty() ? null : ctx;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     /**
@@ -404,11 +449,21 @@ public class TianwenOpsAlertService {
             List<String> lines,
             String alertKey,
             int cooldownSeconds) {
+        dispatchAfterCommit(title, banner, lines, alertKey, cooldownSeconds, null);
+    }
+
+    private void dispatchAfterCommit(
+            String title,
+            String banner,
+            List<String> lines,
+            String alertKey,
+            int cooldownSeconds,
+            Map<String, Object> visitorContext) {
         if (!isDispatchConfigured()) {
             return;
         }
         Runnable task = () -> asyncExecutor.execute(
-                () -> sendOpsAlertSync(title, banner, lines, alertKey, cooldownSeconds));
+                () -> sendOpsAlertSync(title, banner, lines, alertKey, cooldownSeconds, visitorContext));
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -437,6 +492,16 @@ public class TianwenOpsAlertService {
             List<String> lines,
             String alertKey,
             int cooldownSeconds) {
+        return sendOpsAlertSync(title, banner, lines, alertKey, cooldownSeconds, null);
+    }
+
+    boolean sendOpsAlertSync(
+            String title,
+            String banner,
+            List<String> lines,
+            String alertKey,
+            int cooldownSeconds,
+            Map<String, Object> visitorContext) {
         if (!isDispatchConfigured()) {
             return false;
         }
@@ -445,7 +510,7 @@ public class TianwenOpsAlertService {
         }
         try {
             if (!bridgeUrl.isEmpty() && !bridgeSecret.isEmpty()) {
-                return postToOpsBridge(title, banner, lines, alertKey, cooldownSeconds);
+                return postToOpsBridge(title, banner, lines, alertKey, cooldownSeconds, visitorContext);
             }
             if (!botToken.isEmpty() && !chatId.isEmpty()) {
                 return postDirectTelegram(title, banner, lines);
@@ -462,7 +527,8 @@ public class TianwenOpsAlertService {
             String banner,
             List<String> lines,
             String alertKey,
-            int cooldownSeconds) throws Exception {
+            int cooldownSeconds,
+            Map<String, Object> visitorContext) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", title);
         body.put("banner", banner);
@@ -474,6 +540,9 @@ public class TianwenOpsAlertService {
         }
         if (cooldownSeconds > 0) {
             body.put("cooldownSeconds", cooldownSeconds);
+        }
+        if (visitorContext != null && !visitorContext.isEmpty()) {
+            body.put("visitorContext", visitorContext);
         }
 
         HttpRequest req = HttpRequest.newBuilder()
