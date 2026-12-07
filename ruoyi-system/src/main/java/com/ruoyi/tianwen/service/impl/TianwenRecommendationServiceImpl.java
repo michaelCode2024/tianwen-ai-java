@@ -2633,6 +2633,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     m.put("handicap", null);
     m.put("display_handicap", null);
     m.put("odds", null);
+    m.put("score_home", null);
+    m.put("score_away", null);
+    m.put("hasPoissonScore", Boolean.FALSE);
 
     Map<String, Object> script = new LinkedHashMap<>();
 

@@ -822,6 +822,206 @@
       max-width: 240px;
     }
 
+    /* Luminous 无边框紫靛柔滑胶囊开关 */
+    .ks-switch {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: 44px;
+      height: 24px;
+      padding: 2px;
+      border: 0;
+      border-radius: 999px;
+      background: #CBD5E1;
+      cursor: pointer;
+      transition: background .22s ease, opacity .18s ease;
+      vertical-align: middle;
+    }
+    .ks-switch.on {
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      box-shadow: 0 4px 12px rgba(99, 91, 255, 0.28);
+    }
+    .ks-switch.loading { opacity: 0.72; pointer-events: none; }
+    .ks-switch-knob {
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+      transform: translateX(0);
+      transition: transform .22s cubic-bezier(.4, 0, .2, 1);
+      display: grid;
+      place-items: center;
+    }
+    .ks-switch.on .ks-switch-knob { transform: translateX(20px); }
+    .ks-switch-spin {
+      width: 11px;
+      height: 11px;
+      border: 2px solid rgba(99, 91, 255, 0.25);
+      border-top-color: #635BFF;
+      border-radius: 999px;
+      animation: ksSpin .65s linear infinite;
+      display: none;
+    }
+    .ks-switch.loading .ks-switch-spin { display: block; }
+    @keyframes ksSpin { to { transform: rotate(360deg); } }
+
+    /* 3D 彩色圆角托盘通知铃铛与通知中心抽屉 */
+    .ks-notify-tray {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border: 0;
+      border-radius: 11px;
+      background: linear-gradient(145deg, #635BFF 0%, #7928CA 100%);
+      box-shadow: 0 6px 16px rgba(99, 91, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      display: inline-grid;
+      place-items: center;
+      cursor: pointer;
+      transition: transform .16s ease, box-shadow .16s ease;
+    }
+    .ks-notify-tray:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(99, 91, 255, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    }
+    .ks-notify-badge {
+      position: absolute;
+      top: -5px;
+      right: -5px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #E11D48;
+      color: #FFFFFF;
+      font-size: 10.5px;
+      font-weight: 800;
+      line-height: 18px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(225, 29, 72, 0.4), 0 0 0 2px #FFFFFF;
+    }
+    .ks-notify-badge.hide { display: none; }
+    .notify-drawer-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 75;
+      background: rgba(19, 27, 46, 0.28);
+      backdrop-filter: blur(4px);
+      display: none;
+      justify-content: flex-end;
+    }
+    .notify-drawer-mask.open { display: flex; }
+    .notify-drawer {
+      width: min(460px, 100vw);
+      height: 100%;
+      background: #FAF8FF;
+      border-left: 1px solid #E2E7FF;
+      box-shadow: -18px 0 42px rgba(19, 27, 46, 0.14);
+      display: flex;
+      flex-direction: column;
+    }
+    .notify-drawer-head {
+      padding: 16px 18px 12px;
+      background: rgba(255, 255, 255, 0.92);
+      border-bottom: 1px solid #E2E7FF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .notify-drawer-controls {
+      padding: 10px 18px;
+      background: #FFFFFF;
+      border-bottom: 1px solid #EEF1FF;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .notify-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .notify-pill {
+      border: 1px solid #E2E7FF;
+      background: #F6F7FF;
+      color: #475569;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .notify-pill.on {
+      border-color: transparent;
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      color: #FFFFFF;
+    }
+    .notify-drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .notify-card {
+      background: #FFFFFF;
+      border: 1px solid #E2E7FF;
+      border-radius: 14px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: transform .14s ease, box-shadow .14s ease;
+    }
+    .notify-card:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 8px 20px rgba(99, 91, 255, 0.1);
+    }
+    .notify-card.unread { border-left: 3px solid #635BFF; }
+    .notify-lvl {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+    }
+    .notify-lvl.INFO { background: #EEF2FF; color: #4338CA; }
+    .notify-lvl.WARN { background: #FEF3C7; color: #B45309; }
+    .notify-lvl.ERROR, .notify-lvl.CRITICAL { background: #FFE4E6; color: #BE123C; }
+    .notify-empty-stack {
+      position: relative;
+      margin: 44px auto 0;
+      width: 260px;
+      padding: 22px 18px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(12px);
+      border: 1px solid #E2E7FF;
+      box-shadow: 0 18px 36px rgba(99, 91, 255, 0.08);
+      text-align: center;
+      color: #64748B;
+      font-size: 13px;
+    }
+    .notify-empty-stack::before {
+      content: "";
+      position: absolute;
+      inset: -8px 12px auto;
+      height: 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.55);
+      border: 1px solid #E2E7FF;
+      z-index: -1;
+    }
+    .toast-item.notify-toast {
+      cursor: pointer;
+      border-color: #C7D2FE;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+    }
+
     /* 轻量 Toast 与模态确认弹窗 */
     .toast-stack {
       position: fixed;
@@ -1149,6 +1349,7 @@
           <div class="seg-group" role="tablist" aria-label="工作区切换" id="viewSwitcher">
             <button type="button" class="seg-btn on" data-view="analysis">赛事分析</button>
             <button type="button" class="seg-btn" data-view="community">观赛圈管理</button>
+            <button type="button" class="seg-btn" data-view="announcements">系统公告</button>
             <button type="button" class="seg-btn" data-view="logs">日志分析</button>
           </div>
           <div class="seg-group" id="modelSwitchGroup" role="tablist" aria-label="数据源切换">
@@ -1163,6 +1364,19 @@
           </a>
           <button type="button" class="ks-icon-btn" id="btnRefresh" title="刷新当前状态" aria-label="刷新当前状态">
             <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+          <button type="button" class="ks-notify-tray" id="btnNotifyBell" title="通知中心" aria-label="通知中心">
+            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+              <defs>
+                <linearGradient id="twBell3d" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FFFFFF"/>
+                  <stop offset="100%" stop-color="#DDD6FE"/>
+                </linearGradient>
+              </defs>
+              <path d="M12 3a6 6 0 0 0-6 6v4.3l-1.5 2.4c-.3.5.1 1.3.7 1.3h13.6c.6 0 1-.8.7-1.3L18 13.3V9a6 6 0 0 0-6-6Z" fill="url(#twBell3d)"/>
+              <path d="M9.6 18.2a2.6 2.6 0 0 0 4.8 0h-4.8Z" fill="#FFFFFF" opacity="0.95"/>
+            </svg>
+            <span class="ks-notify-badge hide" id="notifyUnreadBadge">0</span>
           </button>
           <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
             <span class="account-avatar" id="profileAvatar">管</span>
@@ -1190,6 +1404,7 @@
       </div>
 
       <section id="communityView" class="cm-stack hide" aria-label="观赛圈管理"></section>
+      <section id="announcementsView" class="cm-stack hide" aria-label="系统公告管理"></section>
       <section id="logsView" class="cm-stack hide" aria-label="日志分析"></section>
     </main>
   </div>
@@ -1213,6 +1428,47 @@
 
   <!-- Toast 轻提示容器 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <!-- 实时通知中心抽屉 -->
+  <div class="notify-drawer-mask" id="notifyDrawerMask" aria-hidden="true">
+    <aside class="notify-drawer" role="dialog" aria-label="后台通知中心">
+      <div class="notify-drawer-head">
+        <div>
+          <div style="font-size:15px;font-weight:800;color:#131B2E;">后台通知中心</div>
+          <div style="font-size:11.5px;color:#64748B;" id="notifyDrawerMeta">每 15 秒自动同步多源事件</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="btn-ghost" id="btnNotifyMarkAllRead" style="padding:5px 10px;font-size:12px;">全部已读</button>
+          <button type="button" class="btn-ghost" id="btnNotifyClose" style="padding:5px 10px;font-size:12px;">关闭</button>
+        </div>
+      </div>
+      <div class="notify-drawer-controls">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#334155;">
+            <span>声音提醒</span>
+            <button type="button" class="ks-switch on" id="notifySoundToggle" role="switch" aria-checked="true" aria-label="声音提醒开关">
+              <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
+            </button>
+          </div>
+          <button type="button" class="btn-ghost" id="btnNotifyTestSound" style="padding:4px 10px;font-size:12px;">试听音效</button>
+        </div>
+        <div class="notify-pills" id="notifyCatPills">
+          <button type="button" class="notify-pill on" data-cat="ALL">全部</button>
+          <button type="button" class="notify-pill" data-cat="ORDER_FINANCE">订单财务</button>
+          <button type="button" class="notify-pill" data-cat="USER_COMMUNITY">用户动态</button>
+          <button type="button" class="notify-pill" data-cat="LOG">日志</button>
+        </div>
+        <div class="notify-pills" id="notifyLvlPills">
+          <button type="button" class="notify-pill on" data-lvl="ALL">全部分级</button>
+          <button type="button" class="notify-pill" data-lvl="INFO">INFO</button>
+          <button type="button" class="notify-pill" data-lvl="WARN">WARN</button>
+          <button type="button" class="notify-pill" data-lvl="ERROR">ERROR</button>
+          <button type="button" class="notify-pill" data-lvl="CRITICAL">CRITICAL</button>
+        </div>
+      </div>
+      <div class="notify-drawer-body" id="notifyDrawerBody"></div>
+    </aside>
+  </div>
 
   <script>
     const state = {
@@ -1431,6 +1687,7 @@
           state.admin = data.admin;
           errEl.textContent = "";
           syncAuthView();
+          startNotifyPolling();
           await loadList("");
           return;
         }
@@ -1448,6 +1705,8 @@
     async function logout(message) {
       closeSheet();
       closeCmModal();
+      closeNotifyDrawer();
+      stopNotifyPolling();
       try {
         await fetch("/api/h5/admin/auth/logout", { method: "POST", credentials: "include" });
       } catch (e) {}
@@ -1816,17 +2075,20 @@
       if (mask) mask.classList.remove("open");
     }
 
-    /** 切换顶栏工作区视图（赛事分析 / 观赛圈管理 / 日志分析）并同步控件显隐。 */
+    /** 切换顶栏工作区视图（赛事分析 / 观赛圈管理 / 系统公告 / 日志分析）并同步控件显隐。 */
     function syncViewMode() {
       const isAnalysis = state.view === "analysis";
       const isCommunity = state.view === "community";
+      const isAnnouncements = state.view === "announcements";
       const isLogs = state.view === "logs";
       const analysisEl = document.getElementById("analysisView");
       const communityEl = document.getElementById("communityView");
+      const annEl = document.getElementById("announcementsView");
       const logsEl = document.getElementById("logsView");
       const modelGroup = document.getElementById("modelSwitchGroup");
       if (analysisEl) analysisEl.classList.toggle("hide", !isAnalysis);
       if (communityEl) communityEl.classList.toggle("hide", !isCommunity);
+      if (annEl) annEl.classList.toggle("hide", !isAnnouncements);
       if (logsEl) logsEl.classList.toggle("hide", !isLogs);
       if (modelGroup) modelGroup.classList.toggle("hide", !isAnalysis);
       document.querySelectorAll("#viewSwitcher .seg-btn[data-view]").forEach(el => {
@@ -1834,17 +2096,124 @@
       });
     }
 
-    /** 切换当前工作区视图；首次进入观赛圈管理或日志分析时自动拉取数据。 */
+    /** 切换当前工作区视图；首次进入观赛圈管理、系统公告或日志分析时自动拉取数据。 */
     async function switchView(nextView) {
-      const normalized = nextView === "community" ? "community" : (nextView === "logs" ? "logs" : "analysis");
+      const normalized = ["community", "announcements", "logs"].includes(nextView) ? nextView : "analysis";
       if (state.view === normalized) return;
       state.view = normalized;
       closeSheet();
       syncViewMode();
       if (state.view === "community" && !state.community.loaded) {
         await loadCommunityAll();
+      } else if (state.view === "announcements") {
+        await loadAnnouncementsView();
       } else if (state.view === "logs" && !state.logs.loaded) {
         await loadLogsAnalytics();
+      }
+    }
+
+    /** 公告展示形态编码转中文标签。 */
+    function annModeLabel(noticeType) {
+      const t = String(noticeType || "2");
+      if (t === "1") return "仅首页顶部条";
+      if (t === "3") return "弹窗 + 顶部条";
+      return "居中活动弹窗";
+    }
+
+    /** 加载并渲染天问系统公告管理视图。 */
+    async function loadAnnouncementsView() {
+      const wrap = document.getElementById("announcementsView");
+      if (!wrap) return;
+      try {
+        const res = await api("/api/h5/admin/announcements");
+        const items = Array.isArray(res.items) ? res.items : [];
+        wrap.innerHTML = `
+          <div class="table-card" style="padding:18px 20px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <div>
+                <h3 style="margin:0;font-size:16px;">发布天问 H5 系统公告与活动弹窗</h3>
+                <div style="font-size:12.5px;color:#64748b;margin-top:3px;">开启后将实时同步到天问体育 H5 首页弹窗或顶部通知条，修改后当日立即对用户重新触达</div>
+              </div>
+              <button type="button" class="btn-pri" id="twAnnAddBtn">保存并发布</button>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+              <input id="twAnnTitle" class="input" placeholder="公告角标标题（如：年末限时礼遇 · 至12月31日）" />
+              <select id="twAnnType" class="input">
+                <option value="2">居中活动弹窗（推荐默认）</option>
+                <option value="3">弹窗 + 首页顶部条</option>
+                <option value="1">仅首页顶部条</option>
+              </select>
+              <input id="twAnnContent" class="input" placeholder="公告正文内容..." style="grid-column:span 2;" />
+            </div>
+          </div>
+          <div class="table-card" style="padding:18px 20px;">
+            <h3 style="margin:0 0 12px 0;font-size:15px;">已发布公告（${items.length} 条）</h3>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>展示状态</th><th>操作</th></tr></thead>
+                <tbody>
+                  ${items.length ? items.map(a => `
+                    <tr>
+                      <td class="mono">#${a.id}</td>
+                      <td><strong>${esc(a.title)}</strong></td>
+                      <td><span class="badge" style="background:#EEF2FF;color:#4338CA;">${annModeLabel(a.noticeType)}</span></td>
+                      <td style="max-width:360px;">${esc(a.content)}</td>
+                      <td>
+                        <div style="display:inline-flex;align-items:center;gap:8px;">
+                          <button type="button" class="ks-switch ${a.enabled ? "on" : ""}" role="switch" aria-checked="${a.enabled ? "true" : "false"}" data-tw-ann-toggle="${a.id}" data-enabled="${a.enabled ? "1" : "0"}">
+                            <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
+                          </button>
+                          <span style="font-size:12.5px;color:#475569;">${a.enabled ? "展示中" : "已停用"}</span>
+                        </div>
+                      </td>
+                      <td><button type="button" class="btn-ghost" data-tw-ann-del="${a.id}">删除</button></td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px;">暂无系统公告</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        document.getElementById("twAnnAddBtn").onclick = async () => {
+          const title = String(document.getElementById("twAnnTitle")?.value || "").trim();
+          const content = String(document.getElementById("twAnnContent")?.value || "").trim();
+          const noticeType = String(document.getElementById("twAnnType")?.value || "2");
+          if (!title || !content) return;
+          await apiPostJson("/api/h5/admin/announcements", { title, content, noticeType, enabled: true });
+          showToast("系统公告已发布并同步前台");
+          await loadAnnouncementsView();
+        };
+        wrap.querySelectorAll("[data-tw-ann-toggle]").forEach(btn => {
+          btn.onclick = async () => {
+            if (btn.classList.contains("loading")) return;
+            const nextEnabled = btn.dataset.enabled !== "1";
+            btn.classList.add("loading");
+            try {
+              await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnToggle)}`, {
+                method: "PUT",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ enabled: nextEnabled })
+              });
+              showToast(nextEnabled ? "公告已启用" : "公告已停用");
+              await loadAnnouncementsView();
+            } finally {
+              btn.classList.remove("loading");
+            }
+          };
+        });
+        wrap.querySelectorAll("[data-tw-ann-del]").forEach(btn => {
+          btn.onclick = async () => {
+            await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnDel)}`, {
+              method: "DELETE",
+              credentials: "include"
+            });
+            showToast("公告已删除");
+            await loadAnnouncementsView();
+          };
+        });
+      } catch (err) {
+        wrap.innerHTML = renderEmptyCard("加载公告失败", err?.message || "请检查登录状态");
       }
     }
 
@@ -2826,6 +3195,8 @@
       document.getElementById("btnRefresh").onclick = () => {
         if (state.view === "community") {
           loadCommunityAll();
+        } else if (state.view === "announcements") {
+          loadAnnouncementsView();
         } else if (state.view === "logs") {
           loadLogsAnalytics();
         } else {
@@ -2833,6 +3204,31 @@
         }
       };
       document.getElementById("btnProfile").onclick = openProfileDrawer;
+      document.getElementById("btnNotifyBell").onclick = openNotifyDrawer;
+      document.getElementById("btnNotifyClose").onclick = closeNotifyDrawer;
+      document.getElementById("notifyDrawerMask").onclick = e => {
+        if (e.target.id === "notifyDrawerMask") closeNotifyDrawer();
+      };
+      document.getElementById("btnNotifyMarkAllRead").onclick = markAllNotificationsRead;
+      document.getElementById("notifySoundToggle").onclick = toggleNotifySound;
+      document.getElementById("btnNotifyTestSound").onclick = testNotifySound;
+      document.querySelectorAll("#notifyCatPills .notify-pill").forEach(btn => {
+        btn.onclick = () => {
+          notifyState.cat = btn.dataset.cat || "ALL";
+          document.querySelectorAll("#notifyCatPills .notify-pill").forEach(p => p.classList.toggle("on", p === btn));
+          renderNotifyDrawer();
+        };
+      });
+      document.querySelectorAll("#notifyLvlPills .notify-pill").forEach(btn => {
+        btn.onclick = () => {
+          notifyState.lvl = btn.dataset.lvl || "ALL";
+          document.querySelectorAll("#notifyLvlPills .notify-pill").forEach(p => p.classList.toggle("on", p === btn));
+          renderNotifyDrawer();
+        };
+      });
+      ["pointerdown", "keydown"].forEach(evt => {
+        document.addEventListener(evt, unlockNotifyAudio, { once: true, passive: true });
+      });
       document.getElementById("sheet").onclick = e => {
         if (e.target.id === "sheet") closeSheet();
       };
@@ -2844,12 +3240,264 @@
         if (e.key === "Escape") {
           closeSheet();
           closeCmModal();
+          closeNotifyDrawer();
         }
       };
 
       syncViewMode();
       syncAuthView();
       bootstrapSession();
+    }
+
+    /** 通知中心运行时状态与已读集合。 */
+    const notifyState = {
+      items: [],
+      seenIds: new Set(),
+      readIds: new Set(),
+      baselineReady: false,
+      timer: null,
+      cat: "ALL",
+      lvl: "ALL",
+      soundOn: localStorage.getItem("tw_admin_notify_sound") !== "0",
+      audioCtx: null
+    };
+
+    /** 解锁浏览器 Web Audio API 上下文，确保后续事件播音可用。 */
+    function unlockNotifyAudio() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        if (!notifyState.audioCtx) notifyState.audioCtx = new Ctx();
+        if (notifyState.audioCtx.state === "suspended") {
+          notifyState.audioCtx.resume().catch(() => {});
+        }
+        return notifyState.audioCtx;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    /** 基于 Web Audio API 播放四级通知合成音效（order / info / warn / error）。 */
+    function playNotifySound(soundType, force = false) {
+      if (!force && !notifyState.soundOn) return;
+      const ctx = unlockNotifyAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const tone = (freq, start, dur, gainVal, type = "sine") => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.0001, now + start);
+        gain.gain.exponentialRampToValueAtTime(gainVal, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      };
+      if (soundType === "order") {
+        tone(587.33, 0, 0.14, 0.09, "triangle");
+        tone(880, 0.11, 0.22, 0.09, "triangle");
+      } else if (soundType === "warn") {
+        tone(523.25, 0, 0.15, 0.08, "sine");
+        tone(440, 0.16, 0.2, 0.08, "sine");
+      } else if (soundType === "error") {
+        tone(783.99, 0, 0.11, 0.09, "sawtooth");
+        tone(587.33, 0.13, 0.11, 0.09, "sawtooth");
+        tone(783.99, 0.26, 0.18, 0.09, "sawtooth");
+      } else {
+        tone(659.25, 0, 0.18, 0.07, "sine");
+      }
+    }
+
+    /** 切换通知声音开关状态并持久化。 */
+    function toggleNotifySound() {
+      notifyState.soundOn = !notifyState.soundOn;
+      localStorage.setItem("tw_admin_notify_sound", notifyState.soundOn ? "1" : "0");
+      const btn = document.getElementById("notifySoundToggle");
+      if (btn) {
+        btn.classList.toggle("on", notifyState.soundOn);
+        btn.setAttribute("aria-checked", notifyState.soundOn ? "true" : "false");
+      }
+      if (notifyState.soundOn) playNotifySound("info", true);
+    }
+
+    /** 试听当前通知音效。 */
+    function testNotifySound() {
+      playNotifySound("order", true);
+      showToast("已播放通知提示音");
+    }
+
+    /** 更新顶栏铃铛未读角标数字。 */
+    function updateNotifyBadge() {
+      const badge = document.getElementById("notifyUnreadBadge");
+      if (!badge) return;
+      const unread = notifyState.items.filter(it => !notifyState.readIds.has(it.id)).length;
+      badge.textContent = unread > 99 ? "99+" : String(unread);
+      badge.classList.toggle("hide", unread <= 0);
+    }
+
+    /** 弹出可点击跳转的右上角 Luminous 实时通知 Toast 卡片。 */
+    function showNotifyToast(item) {
+      const stack = document.getElementById("toastStack");
+      if (!stack || !item) return;
+      const el = document.createElement("div");
+      el.className = "toast-item notify-toast";
+      el.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;">
+          <span class="notify-lvl ${esc(item.level || "INFO")}">${esc(item.level || "INFO")}</span>
+          <span style="font-size:11px;color:#64748B;">${esc(item.createdAt || "")}</span>
+        </div>
+        <div style="font-size:13px;font-weight:700;color:#131B2E;">${esc(item.title || "新事件通知")}</div>
+        <div style="font-size:12px;color:#475569;font-weight:500;">${esc(item.summary || "")}</div>
+      `;
+      el.onclick = () => {
+        notifyState.readIds.add(item.id);
+        updateNotifyBadge();
+        switchView(item.targetView || "logs");
+        el.remove();
+      };
+      stack.appendChild(el);
+      setTimeout(() => { el.remove(); }, 5200);
+    }
+
+    /** 渲染通知中心抽屉内的筛选结果列表。 */
+    function renderNotifyDrawer() {
+      const body = document.getElementById("notifyDrawerBody");
+      if (!body) return;
+      const filtered = notifyState.items.filter(it => {
+        if (notifyState.cat === "ORDER_FINANCE" && it.category !== "ORDER" && it.category !== "FINANCE") return false;
+        if (notifyState.cat === "USER_COMMUNITY" && it.category !== "USER" && it.category !== "COMMUNITY") return false;
+        if (notifyState.cat === "LOG" && it.category !== "LOG") return false;
+        if (notifyState.lvl !== "ALL" && it.level !== notifyState.lvl) return false;
+        return true;
+      });
+      if (!filtered.length) {
+        body.innerHTML = `
+          <div class="notify-empty-stack">
+            <div style="font-weight:800;color:#131B2E;margin-bottom:4px;">当前筛选暂无通知</div>
+            <div>多源事件每 15 秒自动同步一次</div>
+          </div>
+        `;
+        return;
+      }
+      body.innerHTML = filtered.map(it => {
+        const unread = !notifyState.readIds.has(it.id);
+        return `
+          <div class="notify-card ${unread ? "unread" : ""}" data-notify-id="${esc(it.id)}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span class="notify-lvl ${esc(it.level || "INFO")}">${esc(it.level || "INFO")}</span>
+                <span style="font-size:11.5px;font-weight:700;color:#635BFF;">${esc(it.category || "LOG")}</span>
+              </div>
+              <span style="font-size:11px;color:#94A3B8;">${esc(it.createdAt || "")}</span>
+            </div>
+            <div style="font-size:13.5px;font-weight:800;color:#131B2E;margin-bottom:4px;">${esc(it.title || "")}</div>
+            <div style="font-size:12.5px;color:#475569;line-height:1.45;">${esc(it.summary || "")}</div>
+            <div style="font-size:11.5px;color:#64748B;margin-top:6px;">主体：${esc(it.actor || "-")}</div>
+          </div>
+        `;
+      }).join("");
+      body.querySelectorAll("[data-notify-id]").forEach(card => {
+        card.onclick = () => {
+          const item = notifyState.items.find(x => x.id === card.dataset.notifyId);
+          if (!item) return;
+          notifyState.readIds.add(item.id);
+          updateNotifyBadge();
+          closeNotifyDrawer();
+          switchView(item.targetView || "logs");
+        };
+      });
+    }
+
+    /** 轮询管理后台多源通知流，首轮仅建基线不炸音，后续增量事件播音并弹 Toast。 */
+    async function pollNotifications() {
+      if (!state.authed) return;
+      try {
+        const res = await api("/api/h5/admin/notifications/poll?limit=40");
+        const items = Array.isArray(res && res.items) ? res.items : [];
+        const newItems = [];
+        for (const it of items) {
+          if (!notifyState.seenIds.has(it.id)) {
+            notifyState.seenIds.add(it.id);
+            if (!notifyState.baselineReady) {
+              notifyState.readIds.add(it.id);
+            } else {
+              newItems.push(it);
+            }
+          }
+        }
+        notifyState.items = items;
+        if (!notifyState.baselineReady) {
+          notifyState.baselineReady = true;
+        } else if (newItems.length > 0) {
+          const prio = { error: 3, warn: 2, order: 1, info: 0 };
+          let topSound = "info";
+          for (const ni of newItems) {
+            if ((prio[ni.soundType] || 0) > (prio[topSound] || 0)) topSound = ni.soundType;
+          }
+          playNotifySound(topSound);
+          newItems.slice(0, 3).forEach(showNotifyToast);
+        }
+        updateNotifyBadge();
+        const mask = document.getElementById("notifyDrawerMask");
+        if (mask && mask.classList.contains("open")) renderNotifyDrawer();
+      } catch (e) {
+        // 轮询失败静默忽略，等待下一周期重试
+      }
+    }
+
+    /** 启动 15 秒通知中心轮询定时器。 */
+    function startNotifyPolling() {
+      stopNotifyPolling();
+      const soundBtn = document.getElementById("notifySoundToggle");
+      if (soundBtn) {
+        soundBtn.classList.toggle("on", notifyState.soundOn);
+        soundBtn.setAttribute("aria-checked", notifyState.soundOn ? "true" : "false");
+      }
+      pollNotifications();
+      notifyState.timer = window.setInterval(() => {
+        if (document.visibilityState !== "hidden") pollNotifications();
+      }, 15000);
+    }
+
+    /** 停止通知中心轮询并重置基线状态。 */
+    function stopNotifyPolling() {
+      if (notifyState.timer) {
+        clearInterval(notifyState.timer);
+        notifyState.timer = null;
+      }
+      notifyState.baselineReady = false;
+      notifyState.seenIds.clear();
+      notifyState.readIds.clear();
+      notifyState.items = [];
+      updateNotifyBadge();
+    }
+
+    /** 打开右侧通知中心抽屉并立即渲染列表。 */
+    function openNotifyDrawer() {
+      const mask = document.getElementById("notifyDrawerMask");
+      if (!mask) return;
+      mask.classList.add("open");
+      mask.setAttribute("aria-hidden", "false");
+      renderNotifyDrawer();
+      pollNotifications();
+    }
+
+    /** 关闭右侧通知中心抽屉。 */
+    function closeNotifyDrawer() {
+      const mask = document.getElementById("notifyDrawerMask");
+      if (!mask) return;
+      mask.classList.remove("open");
+      mask.setAttribute("aria-hidden", "true");
+    }
+
+    /** 将当前通知中心全部条目标记为已读。 */
+    function markAllNotificationsRead() {
+      notifyState.items.forEach(it => notifyState.readIds.add(it.id));
+      updateNotifyBadge();
+      renderNotifyDrawer();
     }
 
     init();

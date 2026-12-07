@@ -183,6 +183,38 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         return loginOrRegisterByGoogle(email, "", "");
     }
 
+    /** 仅当 Google 邮箱对应账号已存在时签发登录态，未注册时不自动建号。 */
+    @Override
+    @Transactional
+    public Map<String, Object> loginExistingByGoogle(String email, String nickname, String avatar) {
+        String cleanEmail = email == null ? "" : email.trim().toLowerCase();
+        if (cleanEmail.isEmpty() || !cleanEmail.contains("@") || cleanEmail.length() > 120) {
+            return null;
+        }
+        TianwenH5User existing = userMapper.selectByPhone(cleanEmail);
+        if (existing == null) {
+            return null;
+        }
+        String cleanNick = trimToEmpty(nickname);
+        if (cleanNick.length() > 120) {
+            cleanNick = cleanNick.substring(0, 120);
+        }
+        String cleanAvatar = trimToEmpty(avatar);
+        if (cleanAvatar.length() > 500) {
+            cleanAvatar = cleanAvatar.substring(0, 500);
+        }
+        String nextNick = cleanNick.isEmpty() ? trimToEmpty(existing.getNickname()) : cleanNick;
+        String nextAvatar = cleanAvatar.isEmpty() ? trimToEmpty(existing.getAvatar()) : cleanAvatar;
+        if (!nextNick.equals(trimToEmpty(existing.getNickname()))
+                || !nextAvatar.equals(trimToEmpty(existing.getAvatar()))) {
+            userMapper.updateProfile(existing.getId(), nextNick, nextAvatar);
+            existing.setNickname(nextNick);
+            existing.setAvatar(nextAvatar);
+            evictUserCacheById(existing.getId());
+        }
+        return authResult("登录成功", existing);
+    }
+
     /** 通过 Google 邮箱登录或自动注册，并按需刷新最新的 Google 昵称与头像。 */
     @Override
     @Transactional

@@ -461,6 +461,221 @@ public class TianwenAuditLogService {
         }
     }
 
+    /**
+     * 聚合管理后台通知中心所需的多源实时事件流（支付订单、提现申请、新注册用户、观赛圈待审与安全审计日志）。
+     *
+     * @param limit 最大返回条数（1 到 100，默认 40）
+     * @return 包含 serverTime、counts 与按时间倒序排列的 items 映射
+     */
+    public Map<String, Object> pollAdminNotifications(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        int fetchEach = Math.min(safeLimit, 30);
+        List<Map<String, Object>> events = new ArrayList<>();
+
+        try {
+            List<Map<String, Object>> payRows = jdbcTemplate.queryForList(
+                    "SELECT id, mch_order_no, user_id, title, usd_amount, coin, chain_key, status, paid_at, created_at " +
+                    "FROM tw_h5_pay_order ORDER BY id DESC LIMIT ?",
+                    fetchEach
+            );
+            for (Map<String, Object> p : payRows) {
+                String status = strOrDefault(p.get("status"), "PENDING").toUpperCase(Locale.ROOT);
+                boolean paid = "PAID".equals(status) || "SUCCESS".equals(status) || "COMPLETED".equals(status);
+                Object ts = paid && p.get("paid_at") != null ? p.get("paid_at") : p.get("created_at");
+                Map<String, Object> ev = new LinkedHashMap<>();
+                ev.put("id", "order-" + str(p.get("id")) + "-" + status);
+                ev.put("category", "ORDER");
+                ev.put("level", "INFO");
+                ev.put("soundType", "order");
+                ev.put("title", paid ? "订单支付成功" : "新增支付订单");
+                ev.put("summary", String.format("%s · %s U (%s) · %s",
+                        strOrDefault(p.get("title"), "会员/解锁订单"),
+                        strOrDefault(p.get("usd_amount"), "0"),
+                        strOrDefault(p.get("coin"), "USDT"),
+                        strOrDefault(p.get("mch_order_no"), "-")));
+                ev.put("actor", "用户#" + strOrDefault(p.get("user_id"), "-"));
+                ev.put("createdAt", formatTime(ts));
+                ev.put("targetView", "logs");
+                ev.put("_sortEpoch", toEpochMillis(ts));
+                events.add(ev);
+            }
+        } catch (Exception ignored) {
+            // 支付订单表未初始化时忽略
+        }
+
+        try {
+            List<Map<String, Object>> wdRows = jdbcTemplate.queryForList(
+                    "SELECT id, withdraw_no, user_id, chain_key, coin, amount, status, created_at " +
+                    "FROM tw_h5_withdraw_order ORDER BY id DESC LIMIT ?",
+                    fetchEach
+            );
+            for (Map<String, Object> w : wdRows) {
+                String status = strOrDefault(w.get("status"), "PENDING_AUDIT").toUpperCase(Locale.ROOT);
+                String level = "INFO";
+                String soundType = "info";
+                String title = "提现申请更新";
+                if ("PENDING_AUDIT".equals(status)) {
+                    level = "WARN";
+                    soundType = "warn";
+                    title = "提现待人工审核";
+                } else if ("FAILED".equals(status) || "REJECTED".equals(status)) {
+                    level = "ERROR";
+                    soundType = "error";
+                    title = "提现处理异常";
+                } else if ("PAID".equals(status) || "APPROVED".equals(status)) {
+                    title = "提现已放款";
+                }
+                Map<String, Object> ev = new LinkedHashMap<>();
+                ev.put("id", "withdraw-" + str(w.get("id")) + "-" + status);
+                ev.put("category", "FINANCE");
+                ev.put("level", level);
+                ev.put("soundType", soundType);
+                ev.put("title", title);
+                ev.put("summary", String.format("%s %s (%s) · 单号 %s",
+                        strOrDefault(w.get("amount"), "0"),
+                        strOrDefault(w.get("coin"), "USDT"),
+                        strOrDefault(w.get("chain_key"), "-"),
+                        strOrDefault(w.get("withdraw_no"), "-")));
+                ev.put("actor", "用户#" + strOrDefault(w.get("user_id"), "-"));
+                ev.put("createdAt", formatTime(w.get("created_at")));
+                ev.put("targetView", "logs");
+                ev.put("_sortEpoch", toEpochMillis(w.get("created_at")));
+                events.add(ev);
+            }
+        } catch (Exception ignored) {
+            // 提现表未初始化时忽略
+        }
+
+        try {
+            List<Map<String, Object>> userRows = jdbcTemplate.queryForList(
+                    "SELECT id, phone, nickname, created_at FROM tw_h5_user ORDER BY id DESC LIMIT ?",
+                    fetchEach
+            );
+            for (Map<String, Object> u : userRows) {
+                String phone = strOrDefault(u.get("phone"), "");
+                String nick = strOrDefault(u.get("nickname"), "");
+                Map<String, Object> ev = new LinkedHashMap<>();
+                ev.put("id", "reg-" + str(u.get("id")));
+                ev.put("category", "USER");
+                ev.put("level", "INFO");
+                ev.put("soundType", "info");
+                ev.put("title", "新用户注册");
+                ev.put("summary", nick.isEmpty() ? "新账号完成注册" : ("昵称：" + nick));
+                ev.put("actor", phone.isEmpty() ? ("用户#" + str(u.get("id"))) : phone);
+                ev.put("createdAt", formatTime(u.get("created_at")));
+                ev.put("targetView", "logs");
+                ev.put("_sortEpoch", toEpochMillis(u.get("created_at")));
+                events.add(ev);
+            }
+        } catch (Exception ignored) {
+            // 用户表未初始化时忽略
+        }
+
+        try {
+            List<Map<String, Object>> postRows = jdbcTemplate.queryForList(
+                    "SELECT id, author_name, content, created_at FROM tw_community_post " +
+                    "WHERE status = 'PENDING' ORDER BY id DESC LIMIT ?",
+                    fetchEach
+            );
+            for (Map<String, Object> cp : postRows) {
+                String content = strOrDefault(cp.get("content"), "");
+                String preview = content.length() > 48 ? content.substring(0, 48) + "..." : content;
+                Map<String, Object> ev = new LinkedHashMap<>();
+                ev.put("id", "post-" + str(cp.get("id")));
+                ev.put("category", "COMMUNITY");
+                ev.put("level", "INFO");
+                ev.put("soundType", "info");
+                ev.put("title", "观赛圈动态待审核");
+                ev.put("summary", preview.isEmpty() ? "收到一条待审核动态" : preview);
+                ev.put("actor", strOrDefault(cp.get("author_name"), "球友"));
+                ev.put("createdAt", formatTime(cp.get("created_at")));
+                ev.put("targetView", "community");
+                ev.put("_sortEpoch", toEpochMillis(cp.get("created_at")));
+                events.add(ev);
+            }
+        } catch (Exception ignored) {
+            // 观赛圈表未初始化时忽略
+        }
+
+        try {
+            List<Map<String, Object>> auditRows = jdbcTemplate.queryForList(
+                    "SELECT id, category, action, actor, target_id, client_ip, created_at " +
+                    "FROM tw_security_audit_log ORDER BY id DESC LIMIT ?",
+                    fetchEach
+            );
+            for (Map<String, Object> a : auditRows) {
+                String cat = strOrDefault(a.get("category"), "admin").toLowerCase(Locale.ROOT);
+                String action = strOrDefault(a.get("action"), "UNKNOWN").toUpperCase(Locale.ROOT);
+                String level = "INFO";
+                String soundType = "info";
+                if ("risk_block".equals(cat)) {
+                    level = "WARN";
+                    soundType = "warn";
+                } else if ("anomaly".equals(cat) || isAnomalyEvent(cat, action)) {
+                    level = action.contains("FORBIDDEN") || "anomaly".equals(cat) ? "CRITICAL" : "ERROR";
+                    soundType = "error";
+                }
+                Map<String, Object> ev = new LinkedHashMap<>();
+                ev.put("id", "audit-" + str(a.get("id")));
+                ev.put("category", "LOG");
+                ev.put("level", level);
+                ev.put("soundType", soundType);
+                ev.put("title", actionLabel(action));
+                ev.put("summary", String.format("分类：%s · 目标：%s%s",
+                        categoryLabel(cat),
+                        strOrDefault(a.get("target_id"), "-"),
+                        str(a.get("client_ip")).isEmpty() ? "" : (" · IP " + str(a.get("client_ip")))));
+                ev.put("actor", strOrDefault(a.get("actor"), "系统"));
+                ev.put("createdAt", formatTime(a.get("created_at")));
+                ev.put("targetView", "logs");
+                ev.put("_sortEpoch", toEpochMillis(a.get("created_at")));
+                events.add(ev);
+            }
+        } catch (Exception ignored) {
+            // 审计日志表未初始化时忽略
+        }
+
+        events.sort((a, b) -> Long.compare(
+                ((Number) b.getOrDefault("_sortEpoch", 0L)).longValue(),
+                ((Number) a.getOrDefault("_sortEpoch", 0L)).longValue()
+        ));
+
+        List<Map<String, Object>> limited = new ArrayList<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("total", 0);
+        counts.put("order", 0);
+        counts.put("finance", 0);
+        counts.put("user", 0);
+        counts.put("community", 0);
+        counts.put("log", 0);
+        counts.put("info", 0);
+        counts.put("warn", 0);
+        counts.put("error", 0);
+        counts.put("critical", 0);
+
+        for (int i = 0; i < events.size() && i < safeLimit; i++) {
+            Map<String, Object> ev = new LinkedHashMap<>(events.get(i));
+            ev.remove("_sortEpoch");
+            limited.add(ev);
+            String catKey = str(ev.get("category")).toLowerCase(Locale.ROOT);
+            String lvlKey = str(ev.get("level")).toLowerCase(Locale.ROOT);
+            counts.put("total", counts.get("total") + 1);
+            if (counts.containsKey(catKey)) {
+                counts.put(catKey, counts.get(catKey) + 1);
+            }
+            if (counts.containsKey(lvlKey)) {
+                counts.put(lvlKey, counts.get(lvlKey) + 1);
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("code", 200);
+        result.put("serverTime", System.currentTimeMillis());
+        result.put("counts", counts);
+        result.put("items", limited);
+        return result;
+    }
+
     private static boolean isAnomalyEvent(String category, String action) {
         return "risk_block".equals(category)
                 || "anomaly".equals(category)

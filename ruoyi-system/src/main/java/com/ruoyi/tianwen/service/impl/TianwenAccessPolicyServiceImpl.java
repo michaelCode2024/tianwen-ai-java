@@ -37,7 +37,7 @@ public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyServi
     TianwenVipLevel level = active ? raw : TianwenVipLevel.NORMAL;
     if (SETTLED.contains(status))
       return allow("settled_public", "已结算推荐公开查看", user, level, active, null, rate);
-    if ("9".equals(status) || "0".equals(latest))
+    if ("9".equals(status))
       return allow("history_public", "历史推荐公开查看", user, level, active, null, rate);
     if (unlocked) return allow("manual_unlock", "本场已单独解锁", user, level, active, null, rate);
     // 任意未过期付费会员等级（含历史 VIP/SVIP/至尊）均平滑享全站全分数段畅看权限

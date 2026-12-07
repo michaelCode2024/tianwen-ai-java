@@ -2,6 +2,8 @@ package com.ruoyi.web.controller.tianwen;
 
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.system.domain.SysNotice;
+import com.ruoyi.system.service.ISysNoticeService;
 import com.ruoyi.tianwen.config.TianwenAiProperties;
 import com.ruoyi.tianwen.domain.TianwenH5User;
 import com.ruoyi.tianwen.domain.TianwenVipLevel;
@@ -52,6 +54,8 @@ public class TianwenH5Controller {
   private TianwenAuditLogService auditLogService;
   @Autowired(required = false)
   private TianwenAdminSessionHelper adminSessionHelper;
+  @Autowired(required = false)
+  private ISysNoticeService sysNoticeService;
   private static final long REGISTER_WINDOW_MS = 3600_000L;
   private static final int REGISTER_MAX_PER_IP = 5;
   private static final int MAX_REGISTER_IP_BUCKETS = 2000;
@@ -583,7 +587,10 @@ public class TianwenH5Controller {
     if (claims == null) {
       return ResponseEntity.ok().header("Cache-Control", "no-store").body(unauth);
     }
-    Map<String, Object> res = userService.loginOrRegisterByGoogle(claims.email, claims.name, claims.picture);
+    Map<String, Object> res = userService.loginExistingByGoogle(claims.email, claims.name, claims.picture);
+    if (res == null) {
+      return ResponseEntity.ok().header("Cache-Control", "no-store").body(unauth);
+    }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
     out.put("authenticated", true);
@@ -1363,6 +1370,260 @@ public class TianwenH5Controller {
       ));
     }
     return ResponseEntity.ok(auditLogService.buildAnalytics(days, category, q));
+  }
+
+  /**
+   * 清理 RuoYi 默认示例公告并在尚无业务公告时，幂等写入默认启用的年末活动居中弹窗公告。
+   */
+  private void ensureDefaultYearEndAnnouncement() {
+    if (sysNoticeService == null) {
+      return;
+    }
+    try {
+      java.util.List<SysNotice> existing = sysNoticeService.selectNoticeList(new SysNotice());
+      boolean hasRealNotice = false;
+      if (existing != null) {
+        for (SysNotice item : existing) {
+          String title = item.getNoticeTitle() == null ? "" : item.getNoticeTitle();
+          if (title.contains("若依") || title.contains("2018-07-01")) {
+            if ("0".equals(item.getStatus())) {
+              item.setStatus("1");
+              sysNoticeService.updateNotice(item);
+            }
+          } else {
+            hasRealNotice = true;
+          }
+        }
+      }
+      if (hasRealNotice) {
+        return;
+      }
+      SysNotice def = new SysNotice();
+      def.setNoticeTitle("年末限时礼遇 · 至 12 月 31 日");
+      def.setNoticeContent("新老用户注册登录即享 7 天全站免解锁直看！活动期间点开任意赛事直看 AI 预测方向与参考比分；续费月卡 9.9U · 季卡 19.9U · 年卡 39.9U（立省 20U）。");
+      def.setNoticeType("2");
+      def.setStatus("0");
+      def.setCreateBy("system");
+      sysNoticeService.insertNotice(def);
+    } catch (Exception ignored) {
+      // 首次初始化幂等容错，不阻断接口返回
+    }
+  }
+
+  /**
+   * 将 sys_notice.noticeType 映射为前台展示形态标识（popup / banner / both）。
+   */
+  private static String resolveAnnouncementDisplayMode(String noticeType) {
+    if ("1".equals(noticeType)) return "banner";
+    if ("3".equals(noticeType)) return "both";
+    return "popup";
+  }
+
+  /**
+   * 提取公告更新时间毫秒字符串指纹，用于前端弹窗版本更新感知。
+   */
+  private static String resolveAnnouncementUpdateFingerprint(SysNotice n) {
+    java.util.Date t = n.getUpdateTime() != null ? n.getUpdateTime() : n.getCreateTime();
+    return t == null ? "" : String.valueOf(t.getTime());
+  }
+
+  /**
+   * 公开获取当前启用的天问体育前台系统公告与活动弹窗（复用 RuoYi sys_notice 表，status='0' 为展示中）。
+   */
+  @GetMapping("/announcements")
+  public ResponseEntity<Map<String, Object>> publicAnnouncements() {
+    if (sysNoticeService == null) {
+      return ResponseEntity.ok(Map.of("code", 200, "items", java.util.List.of()));
+    }
+    ensureDefaultYearEndAnnouncement();
+    SysNotice query = new SysNotice();
+    query.setStatus("0");
+    java.util.List<SysNotice> rows = sysNoticeService.selectNoticeList(query);
+    java.util.List<Map<String, Object>> items = new java.util.ArrayList<>();
+    for (SysNotice n : rows) {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("id", n.getNoticeId());
+      row.put("title", n.getNoticeTitle());
+      row.put("content", n.getNoticeContent());
+      row.put("noticeType", n.getNoticeType());
+      row.put("displayMode", resolveAnnouncementDisplayMode(n.getNoticeType()));
+      row.put("enabled", "0".equals(n.getStatus()));
+      row.put("updateTime", resolveAnnouncementUpdateFingerprint(n));
+      items.add(row);
+    }
+    return ResponseEntity.ok(Map.of("code", 200, "items", items));
+  }
+
+  /**
+   * 天问独立管理后台查询全部系统公告列表（含已停用记录）。
+   */
+  @GetMapping("/admin/announcements")
+  public ResponseEntity<Map<String, Object>> adminListAnnouncements(HttpServletRequest request) {
+    if (adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) return denied;
+    if (sysNoticeService == null) {
+      return ResponseEntity.ok(Map.of("code", 200, "items", java.util.List.of()));
+    }
+    ensureDefaultYearEndAnnouncement();
+    java.util.List<SysNotice> rows = sysNoticeService.selectNoticeList(new SysNotice());
+    java.util.List<Map<String, Object>> items = new java.util.ArrayList<>();
+    for (SysNotice n : rows) {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("id", n.getNoticeId());
+      row.put("title", n.getNoticeTitle());
+      row.put("content", n.getNoticeContent());
+      row.put("noticeType", n.getNoticeType());
+      row.put("displayMode", resolveAnnouncementDisplayMode(n.getNoticeType()));
+      row.put("enabled", "0".equals(n.getStatus()));
+      row.put("updateTime", resolveAnnouncementUpdateFingerprint(n));
+      items.add(row);
+    }
+    return ResponseEntity.ok(Map.of("code", 200, "items", items));
+  }
+
+  /**
+   * 天问独立管理后台新增或更新系统公告（status: 0 展示中 / 1 已停用；noticeType: 2 居中弹窗 / 1 顶部条 / 3 联动）。
+   */
+  @PostMapping("/admin/announcements")
+  public ResponseEntity<Map<String, Object>> adminSaveAnnouncement(
+      @RequestBody(required = false) Map<String, Object> body,
+      HttpServletRequest request) {
+    if (adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) return denied;
+    if (sysNoticeService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("code", 503, "msg", "公告服务未装配"));
+    }
+    String title = body == null || body.get("title") == null ? "" : String.valueOf(body.get("title")).trim();
+    String content = body == null || body.get("content") == null ? "" : String.valueOf(body.get("content")).trim();
+    if (title.isEmpty() || content.isEmpty()) {
+      return ResponseEntity.badRequest().body(Map.of("code", 400, "msg", "公告标题与正文不能为空"));
+    }
+    SysNotice rec = new SysNotice();
+    if (body != null && body.get("id") != null) {
+      try {
+        rec.setNoticeId(Long.parseLong(String.valueOf(body.get("id"))));
+      } catch (NumberFormatException ignored) {}
+    }
+    rec.setNoticeTitle(title.length() > 50 ? title.substring(0, 50) : title);
+    rec.setNoticeContent(content);
+    String nType = body != null && body.get("noticeType") != null ? String.valueOf(body.get("noticeType")).trim() : "2";
+    rec.setNoticeType("1".equals(nType) ? "1" : ("3".equals(nType) ? "3" : "2"));
+    boolean enabled = body == null || body.get("enabled") == null || Boolean.parseBoolean(String.valueOf(body.get("enabled")));
+    rec.setStatus(enabled ? "0" : "1");
+    String actor = session != null && session.email != null ? session.email : "admin";
+    if (rec.getNoticeId() != null) {
+      rec.setUpdateBy(actor);
+      sysNoticeService.updateNotice(rec);
+    } else {
+      rec.setCreateBy(actor);
+      sysNoticeService.insertNotice(rec);
+    }
+    return ResponseEntity.ok(Map.of("code", 200, "msg", "系统公告已保存"));
+  }
+
+  /**
+   * 天问独立管理后台更新指定系统公告内容、展示形态或启用状态。
+   */
+  @PutMapping("/admin/announcements/{id}")
+  public ResponseEntity<Map<String, Object>> adminToggleAnnouncement(
+      @PathVariable("id") Long id,
+      @RequestBody(required = false) Map<String, Object> body,
+      HttpServletRequest request) {
+    if (adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) return denied;
+    if (sysNoticeService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("code", 503, "msg", "公告服务未装配"));
+    }
+    SysNotice existing = sysNoticeService.selectNoticeById(id);
+    if (existing == null) {
+      return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("code", 404, "msg", "公告不存在"));
+    }
+    if (body != null && body.containsKey("enabled") && body.get("enabled") != null) {
+      boolean enabled = Boolean.parseBoolean(String.valueOf(body.get("enabled")));
+      existing.setStatus(enabled ? "0" : "1");
+    }
+    if (body != null && body.get("title") != null) {
+      String title = String.valueOf(body.get("title")).trim();
+      if (!title.isEmpty()) {
+        existing.setNoticeTitle(title.length() > 50 ? title.substring(0, 50) : title);
+      }
+    }
+    if (body != null && body.get("content") != null) {
+      String content = String.valueOf(body.get("content")).trim();
+      if (!content.isEmpty()) {
+        existing.setNoticeContent(content);
+      }
+    }
+    if (body != null && body.get("noticeType") != null) {
+      String nType = String.valueOf(body.get("noticeType")).trim();
+      existing.setNoticeType("1".equals(nType) ? "1" : ("3".equals(nType) ? "3" : "2"));
+    }
+    existing.setUpdateBy(session != null && session.email != null ? session.email : "admin");
+    sysNoticeService.updateNotice(existing);
+    return ResponseEntity.ok(Map.of("code", 200, "msg", "公告状态已更新"));
+  }
+
+  /**
+   * 天问独立管理后台通知中心轮询接口，聚合订单、提现、用户注册、观赛圈待审与安全审计日志。
+   *
+   * @param limit   最大返回条数（1 到 100，默认 40）
+   * @param request HTTP 请求上下文
+   * @return 聚合通知事件列表与分项计数
+   */
+  @GetMapping("/admin/notifications/poll")
+  public ResponseEntity<Map<String, Object>> adminPollNotifications(
+      @RequestParam(value = "limit", defaultValue = "40") int limit,
+      HttpServletRequest request) {
+    if (adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) return denied;
+    if (auditLogService == null) {
+      return ResponseEntity.ok(Map.of(
+          "code", 200,
+          "serverTime", System.currentTimeMillis(),
+          "counts", Map.of("total", 0),
+          "items", java.util.List.of()));
+    }
+    return ResponseEntity.ok(auditLogService.pollAdminNotifications(limit));
+  }
+
+  /**
+   * 天问独立管理后台删除指定系统公告。
+   */
+  @DeleteMapping("/admin/announcements/{id}")
+  public ResponseEntity<Map<String, Object>> adminDeleteAnnouncement(
+      @PathVariable("id") Long id,
+      HttpServletRequest request) {
+    if (adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) return denied;
+    if (sysNoticeService != null) {
+      sysNoticeService.deleteNoticeById(id);
+    }
+    return ResponseEntity.ok(Map.of("code", 200, "msg", "公告已删除"));
   }
 
   /**
