@@ -62,7 +62,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             "arb", new BigDecimal("0.1"),
             "bsc", new BigDecimal("0.3")
     );
-    private static final BigDecimal MIN_TOPUP_USD = new BigDecimal("5");
+    private static final BigDecimal MIN_TOPUP_USD = new BigDecimal("10");
     private static final BigDecimal MIN_WITHDRAW_USD = new BigDecimal("10");
     /** 单笔波场订单满 30 USDT 时触发后台隐形能量护航 */
     private static final BigDecimal SILENT_ENERGY_MIN_USD = new BigDecimal("30.00");
@@ -149,26 +149,20 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         out.put("chains", chains);
 
         Map<String, Object> plans = new LinkedHashMap<>();
-        plans.put("unlock", planItem("unlock", "unlock", 0, 0,
-                payProperties.getUnlockUsdAmount(), payProperties.getUnlockCnyAmount(),
-                "单场AI推荐解锁", "Single Match AI Unlock"));
         plans.put("weekly", planItem("weekly", "member", 3, payProperties.getWeeklyDays(),
                 payProperties.getWeeklyUsdAmount(), payProperties.getWeeklyCnyAmount(),
                 "7天全站畅看周卡", "7-Day All-Access Pass"));
-        plans.put("vip", planItem("vip", "member", 1, payProperties.getVipDays(),
-                payProperties.getVipUsdAmount(), payProperties.getVipCnyAmount(),
-                "VIP会员（月卡）", "VIP Membership (30 Days)"));
-        plans.put("svip", planItem("svip", "member", 2, payProperties.getSvipDays(),
-                payProperties.getSvipUsdAmount(), payProperties.getSvipCnyAmount(),
-                "SVIP会员（月卡）", "SVIP Membership (30 Days)"));
-        plans.put("king", planItem("king", "member", 3, payProperties.getSupremeDays(),
-                payProperties.getSupremeUsdAmount(), payProperties.getSupremeCnyAmount(),
-                "至尊VIP（月卡）", "Supreme VIP (30 Days)"));
+        plans.put("quarterly", planItem("quarterly", "member", 3, payProperties.getQuarterlyDays(),
+                payProperties.getQuarterlyUsdAmount(), payProperties.getQuarterlyCnyAmount(),
+                "至尊季卡 · 90天全站畅看", "Quarterly All-Access (90 Days)"));
+        plans.put("yearly", planItem("yearly", "member", 3, payProperties.getYearlyDays(),
+                payProperties.getYearlyUsdAmount(), payProperties.getYearlyCnyAmount(),
+                "年度黑金卡 · 365天全站畅看", "Annual Black Gold (365 Days)"));
         out.put("plans", plans);
         out.put("pointsPerUsd", 100);
         out.put("maxPointDiscountRatio", 0.50D);
         out.put("checkinRewardPoints", 10);
-        out.put("minPayUsdAfterDiscount", "0.50");
+        out.put("minPayUsdAfterDiscount", "8.00");
         return out;
     }
 
@@ -935,24 +929,15 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 userMapper.addBalance(userId, topupAmt);
             }
 
-            int bonusFreeViews = 0;
-            if ("topup_30".equalsIgnoreCase(planCode)) {
-                bonusFreeViews = 1;
-            } else if ("topup_50".equalsIgnoreCase(planCode)) {
-                bonusFreeViews = 3;
-            }
-            if (bonusFreeViews > 0) {
-                userMapper.addFreeViews(userId, bonusFreeViews);
-            }
             if ("topup_100".equalsIgnoreCase(planCode)) {
-                grantVipMembership(userId, 1, vipDays > 0 ? vipDays : 30);
+                grantVipMembership(userId, 3, vipDays > 0 ? vipDays : 90);
             }
 
             TianwenH5User freshUser = userMapper.selectById(userId);
             recordAccountLogQuietly(
                     userId,
                     topupAmt,
-                    bonusFreeViews,
+                    0,
                     freshUser,
                     "U钱包链上储值:" + planCode + "(" + mchOrderNo + ")",
                     "system_pay"
@@ -1093,87 +1078,67 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     }
 
     /**
-     * 解析套餐编码对应的订单规格，涵盖单场解锁、会员订阅与 U 钱包储值档位。
+     * 解析套餐编码对应的订单规格：支持周卡、季卡、年卡全站畅看及 U 钱包储值档位，已下线单场付费解锁下单。
      *
      * @param planCode 套餐编码
-     * @param recommendationId 单场解锁关联的推荐 ID
+     * @param recommendationId 单场解锁关联的推荐 ID（已停用付费单场解锁）
      * @param user 当前登录用户
      * @param lang 客户端语言
-     * @param customAmountUsd 自定义储值金额（仅 topup_custom 使用，最低 5 U）
+     * @param customAmountUsd 自定义储值金额（仅 topup_custom 使用，最低 10 U）
      * @return 解析后的套餐规格
      */
     private PlanSpec resolvePlanSpec(
             String planCode, String recommendationId, TianwenH5User user, String lang, BigDecimal customAmountUsd) {
         boolean en = "en".equals(lang);
         switch (planCode) {
-            case "unlock": {
-                String recId = trimToEmpty(recommendationId);
-                if (recId.isEmpty()) {
-                    throw new ServiceException(en ? "Missing recommendationId" : "缺少待解锁的推荐ID");
-                }
-                if (!recId.matches("^(\\d+|pm_(jiebao|nami)_[A-Za-z0-9_-]{1,48})$")) {
-                    throw new ServiceException(en ? "Invalid recommendationId" : "推荐ID格式错误");
-                }
-                if (unlockMapper.selectOne(user.getId(), recId) != null) {
-                    throw new ServiceException(en ? "This match is already unlocked" : "本场推荐已解锁，无需重复购买");
-                }
-                return new PlanSpec(
-                        "unlock", "unlock",
-                        en ? ("Single Match AI Unlock #" + recId) : ("单场AI推荐解锁 #" + recId),
-                        recId, 0, 0,
-                        parsePositiveDecimal(payProperties.getUnlockUsdAmount(), "1.50"),
-                        parsePositiveDecimal(payProperties.getUnlockCnyAmount(), "9.90")
-                );
-            }
+            case "unlock":
+                throw new ServiceException(en
+                        ? "Paid single-match unlock has been retired. Please use your 2 free trial unlocks or open a Weekly / Quarterly / Yearly All-Access Pass."
+                        : "单场付费解锁已下线，请使用新用户 2 次免费体验或开通周卡 / 季卡 / 年卡全站畅看");
             case "weekly":
             case "week_pass":
                 return new PlanSpec(
                         "member", "weekly",
                         en ? "Tianwen 7-Day All-Access Pass" : "天问 7天全站畅看周卡",
                         null, 3, Math.max(1, payProperties.getWeeklyDays()),
-                        parsePositiveDecimal(payProperties.getWeeklyUsdAmount(), "9.90"),
+                        parsePositiveDecimal(payProperties.getWeeklyUsdAmount(), "10.00"),
                         parsePositiveDecimal(payProperties.getWeeklyCnyAmount(), "72.00")
                 );
-            case "vip":
+            case "quarterly":
+            case "quarter":
                 return new PlanSpec(
-                        "member", "vip",
-                        en ? "Tianwen VIP Membership (30 Days)" : "天问 VIP会员（30天）",
-                        null, 1, Math.max(1, payProperties.getVipDays()),
-                        parsePositiveDecimal(payProperties.getVipUsdAmount(), "13.90"),
-                        parsePositiveDecimal(payProperties.getVipCnyAmount(), "98.00")
+                        "member", "quarterly",
+                        en ? "Tianwen Quarterly All-Access Pass (90 Days)" : "天问 至尊季卡 · 90天全站畅看",
+                        null, 3, Math.max(1, payProperties.getQuarterlyDays()),
+                        parsePositiveDecimal(payProperties.getQuarterlyUsdAmount(), "20.00"),
+                        parsePositiveDecimal(payProperties.getQuarterlyCnyAmount(), "144.00")
                 );
-            case "svip":
-                return new PlanSpec(
-                        "member", "svip",
-                        en ? "Tianwen SVIP Membership (30 Days)" : "天问 SVIP会员（30天）",
-                        null, 2, Math.max(1, payProperties.getSvipDays()),
-                        parsePositiveDecimal(payProperties.getSvipUsdAmount(), "41.90"),
-                        parsePositiveDecimal(payProperties.getSvipCnyAmount(), "298.00")
-                );
+            case "yearly":
+            case "year":
             case "king":
             case "supreme":
                 return new PlanSpec(
-                        "member", "king",
-                        en ? "Tianwen Supreme VIP (30 Days)" : "天问 至尊VIP（30天）",
-                        null, 3, Math.max(1, payProperties.getSupremeDays()),
-                        parsePositiveDecimal(payProperties.getSupremeUsdAmount(), "139.00"),
-                        parsePositiveDecimal(payProperties.getSupremeCnyAmount(), "998.00")
+                        "member", "yearly",
+                        en ? "Tianwen Annual Black Gold Pass (365 Days)" : "天问 年度黑金卡 · 365天全站畅看",
+                        null, 3, Math.max(1, payProperties.getYearlyDays()),
+                        parsePositiveDecimal(payProperties.getYearlyUsdAmount(), "50.00"),
+                        parsePositiveDecimal(payProperties.getYearlyCnyAmount(), "360.00")
                 );
             case "topup_10":
                 return buildTopupSpec("topup_10", new BigDecimal("10.00"), 0, 0,
                         en ? "U Wallet Top-up 10 USDT" : "U钱包储值 10U");
             case "topup_30":
                 return buildTopupSpec("topup_30", new BigDecimal("30.00"), 0, 0,
-                        en ? "U Wallet Top-up 30 USDT (+1 Free Unlock)" : "U钱包储值 30U（赠1次免费解锁）");
+                        en ? "U Wallet Top-up 30 USDT" : "U钱包储值 30U");
             case "topup_50":
                 return buildTopupSpec("topup_50", new BigDecimal("50.00"), 0, 0,
-                        en ? "U Wallet Top-up 50 USDT (+3 Free Unlocks)" : "U钱包储值 50U（赠3次免费解锁）");
+                        en ? "U Wallet Top-up 50 USDT" : "U钱包储值 50U");
             case "topup_100":
-                return buildTopupSpec("topup_100", new BigDecimal("100.00"), 1, 30,
-                        en ? "U Wallet Top-up 100 USDT (+30D VIP)" : "U钱包储值 100U（直升30天VIP）");
+                return buildTopupSpec("topup_100", new BigDecimal("100.00"), 3, 90,
+                        en ? "U Wallet Top-up 100 USDT (+90D All-Access)" : "U钱包储值 100U（赠90天全站畅看）");
             case "topup_custom": {
                 if (customAmountUsd == null || customAmountUsd.compareTo(MIN_TOPUP_USD) < 0) {
-                    throw new ServiceException(en ? "Minimum custom top-up is 5 USDT" : "自定义储值金额最低 5 U");
+                    throw new ServiceException(en ? "Minimum custom top-up is 10 USDT" : "自定义储值金额最低 10 U");
                 }
                 BigDecimal usd = customAmountUsd.setScale(2, RoundingMode.HALF_UP);
                 return buildTopupSpec("topup_custom", usd, 0, 0,
@@ -1418,7 +1383,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
         TianwenH5User fresh = userMapper.selectById(user.getId());
         int availablePoints = (fresh != null && fresh.getDeductPoints() != null) ? fresh.getDeductPoints() : 0;
-        BigDecimal minPayUsd = new BigDecimal("0.50");
+        BigDecimal minPayUsd = new BigDecimal("8.00");
         if (availablePoints <= 0 || spec.usdAmount.compareTo(minPayUsd) <= 0) {
             return new DiscountedSpec(spec.usdAmount, spec.cnyAmount, 0, BigDecimal.ZERO);
         }

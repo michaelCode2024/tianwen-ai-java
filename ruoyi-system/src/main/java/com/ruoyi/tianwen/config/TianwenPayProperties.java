@@ -18,9 +18,17 @@ public class TianwenPayProperties {
     private String unlockUsdAmount = "1.50";
     private String unlockCnyAmount = "9.90";
 
-    private String weeklyUsdAmount = "9.90";
+    private String weeklyUsdAmount = "10.00";
     private String weeklyCnyAmount = "72.00";
     private int weeklyDays = 7;
+
+    private String quarterlyUsdAmount = "20.00";
+    private String quarterlyCnyAmount = "144.00";
+    private int quarterlyDays = 90;
+
+    private String yearlyUsdAmount = "50.00";
+    private String yearlyCnyAmount = "360.00";
+    private int yearlyDays = 365;
 
     private String vipUsdAmount = "13.90";
     private String vipCnyAmount = "98.00";
@@ -99,4 +107,28 @@ public class TianwenPayProperties {
 
     public int getSupremeDays() { return supremeDays; }
     public void setSupremeDays(int supremeDays) { this.supremeDays = supremeDays; }
+
+    /** 获取季卡全站畅看 USD 售价（默认 20.00）。 */
+    public String getQuarterlyUsdAmount() { return quarterlyUsdAmount; }
+    public void setQuarterlyUsdAmount(String quarterlyUsdAmount) { this.quarterlyUsdAmount = quarterlyUsdAmount; }
+
+    /** 获取季卡全站畅看 CNY 售价（默认 144.00）。 */
+    public String getQuarterlyCnyAmount() { return quarterlyCnyAmount; }
+    public void setQuarterlyCnyAmount(String quarterlyCnyAmount) { this.quarterlyCnyAmount = quarterlyCnyAmount; }
+
+    /** 获取季卡有效天数（默认 90 天）。 */
+    public int getQuarterlyDays() { return quarterlyDays; }
+    public void setQuarterlyDays(int quarterlyDays) { this.quarterlyDays = quarterlyDays; }
+
+    /** 获取年卡全站畅看 USD 售价（默认 50.00）。 */
+    public String getYearlyUsdAmount() { return yearlyUsdAmount; }
+    public void setYearlyUsdAmount(String yearlyUsdAmount) { this.yearlyUsdAmount = yearlyUsdAmount; }
+
+    /** 获取年卡全站畅看 CNY 售价（默认 360.00）。 */
+    public String getYearlyCnyAmount() { return yearlyCnyAmount; }
+    public void setYearlyCnyAmount(String yearlyCnyAmount) { this.yearlyCnyAmount = yearlyCnyAmount; }
+
+    /** 获取年卡有效天数（默认 365 天）。 */
+    public int getYearlyDays() { return yearlyDays; }
+    public void setYearlyDays(int yearlyDays) { this.yearlyDays = yearlyDays; }
 }

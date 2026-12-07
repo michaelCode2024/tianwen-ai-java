@@ -643,7 +643,7 @@ public class TianwenOpsAlertService {
             displayName = acct;
         }
         String targetText = nonEmptyOrDefault(targetSummary, "观赛圈");
-        String snippet = abbreviateText(content, 180);
+        String snippet = abbreviateText(content, 400);
         String nowBj = nowBeijing();
 
         List<String> lines = new ArrayList<>();
@@ -683,7 +683,7 @@ public class TianwenOpsAlertService {
                 ? "完场命中复盘"
                 : ("MATCH_PREVIEW".equalsIgnoreCase(postType) ? "焦点赛事预告" : "官方动态");
         String matchRef = trimToEmpty(post.getMatchId());
-        String snippet = abbreviateText(post.getContent(), 180);
+        String snippet = abbreviateText(post.getContent(), 400);
         String nowBj = nowBeijing();
 
         List<String> lines = new ArrayList<>();
@@ -707,12 +707,20 @@ public class TianwenOpsAlertService {
                 60);
     }
 
+    /**
+     * 规整并按较大阈值截断动态正文预览，避免常规帖子摘要出现不必要省略号。
+     *
+     * @param raw    原始正文
+     * @param maxLen 最大展示长度，低于 320 时按 320 处理
+     * @return 单行规整后的预览文本
+     */
     private static String abbreviateText(String raw, int maxLen) {
         String clean = trimToEmpty(raw).replaceAll("[\\r\\n]+", " ");
-        if (clean.length() <= maxLen) {
+        int effectiveMax = Math.max(maxLen, 320);
+        if (clean.length() <= effectiveMax) {
             return clean;
         }
-        return clean.substring(0, maxLen) + "...";
+        return clean.substring(0, effectiveMax) + "...";
     }
 
     /**
@@ -924,32 +932,17 @@ public class TianwenOpsAlertService {
     }
 
     /**
-     * 对用户手机号、邮箱或账号标识做严格脱敏处理，避免在通知频道暴露明文 PII。
+     * 清洗用户手机号、邮箱或账号标识，在私有运维 Telegram 通知中直接返回完整去空格文本。
      *
-     * @param raw 原始手机号或邮箱字符串
-     * @return 脱敏后的展示文本
+     * @param raw 原始手机号、邮箱或账号字符串
+     * @return 清洗后的展示文本；为空时返回「匿名用户」
      */
     public static String maskAccount(String raw) {
         String s = trimToEmpty(raw);
         if (s.isEmpty()) {
             return "匿名用户";
         }
-        int atIdx = s.indexOf('@');
-        if (atIdx > 0 && atIdx < s.length() - 1) {
-            String local = s.substring(0, atIdx);
-            String domain = s.substring(atIdx);
-            String prefix = local.length() <= 3 ? local.substring(0, 1) : local.substring(0, 3);
-            return prefix + "***" + domain;
-        }
-        if (s.matches("^\\+?\\d{7,18}$")) {
-            return s.substring(0, Math.min(3, s.length()))
-                    + "****"
-                    + s.substring(Math.max(0, s.length() - 4));
-        }
-        if (s.length() <= 4) {
-            return s.substring(0, 1) + "***";
-        }
-        return s.substring(0, 2) + "***" + s.substring(s.length() - 2);
+        return s;
     }
 
     /**
