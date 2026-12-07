@@ -154,9 +154,9 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         out.put("chains", chains);
 
         Map<String, Object> plans = new LinkedHashMap<>();
-        plans.put("weekly", planItem("weekly", "member", 3, payProperties.getWeeklyDays(),
-                payProperties.getWeeklyUsdAmount(), payProperties.getWeeklyCnyAmount(),
-                "7天全站畅看周卡", "7-Day All-Access Pass"));
+        plans.put("monthly", planItem("monthly", "member", 3, payProperties.getMonthlyDays(),
+                payProperties.getMonthlyUsdAmount(), payProperties.getMonthlyCnyAmount(),
+                "全站畅看月卡 · 30天", "Monthly All-Access (30 Days)"));
         plans.put("quarterly", planItem("quarterly", "member", 3, payProperties.getQuarterlyDays(),
                 payProperties.getQuarterlyUsdAmount(), payProperties.getQuarterlyCnyAmount(),
                 "至尊季卡 · 90天全站畅看", "Quarterly All-Access (90 Days)"));
@@ -164,10 +164,10 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 payProperties.getYearlyUsdAmount(), payProperties.getYearlyCnyAmount(),
                 "年度黑金卡 · 365天全站畅看", "Annual Black Gold (365 Days)"));
         out.put("plans", plans);
-        out.put("pointsPerUsd", 100);
-        out.put("maxPointDiscountRatio", 0.50D);
-        out.put("checkinRewardPoints", 10);
-        out.put("minPayUsdAfterDiscount", "8.00");
+        out.put("pointsPerUsd", 0);
+        out.put("maxPointDiscountRatio", 0.0D);
+        out.put("checkinRewardPoints", 0);
+        out.put("minPayUsdAfterDiscount", "9.90");
         return out;
     }
 
@@ -1112,16 +1112,22 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         switch (planCode) {
             case "unlock":
                 throw new ServiceException(en
-                        ? "Paid single-match unlock has been retired. Please use your 2 free trial unlocks or open a Weekly / Quarterly / Yearly All-Access Pass."
-                        : "单场付费解锁已下线，请使用新用户 2 次免费体验或开通周卡 / 季卡 / 年卡全站畅看");
+                        ? "Single-match unlock has been retired. Sign in for 7-day free all-access or choose Monthly / Quarterly / Yearly Pass."
+                        : "单场付费解锁已下线，登录即享 7 天全站免解锁直看，或开通月卡 / 季卡 / 年卡");
             case "weekly":
             case "week_pass":
+                throw new ServiceException(en
+                        ? "Weekly pass has been retired. Sign in for 7-day free access or choose Monthly (9.9U) / Quarterly (19.9U) / Yearly (39.9U)."
+                        : "周卡已下线，登录即享 7 天免费直看，续费请选择月卡（9.9U）/ 季卡（19.9U）/ 年卡（39.9U）");
+            case "monthly":
+            case "month":
+            case "vip":
                 return new PlanSpec(
-                        "member", "weekly",
-                        en ? "Tianwen 7-Day All-Access Pass" : "天问 7天全站畅看周卡",
-                        null, 3, Math.max(1, payProperties.getWeeklyDays()),
-                        parsePositiveDecimal(payProperties.getWeeklyUsdAmount(), "10.00"),
-                        parsePositiveDecimal(payProperties.getWeeklyCnyAmount(), "72.00")
+                        "member", "monthly",
+                        en ? "Tianwen Monthly All-Access Pass (30 Days)" : "天问 全站畅看月卡 · 30天",
+                        null, 3, Math.max(1, payProperties.getMonthlyDays()),
+                        parsePositiveDecimal(payProperties.getMonthlyUsdAmount(), "9.90"),
+                        parsePositiveDecimal(payProperties.getMonthlyCnyAmount(), "72.00")
                 );
             case "quarterly":
             case "quarter":
@@ -1129,7 +1135,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                         "member", "quarterly",
                         en ? "Tianwen Quarterly All-Access Pass (90 Days)" : "天问 至尊季卡 · 90天全站畅看",
                         null, 3, Math.max(1, payProperties.getQuarterlyDays()),
-                        parsePositiveDecimal(payProperties.getQuarterlyUsdAmount(), "20.00"),
+                        parsePositiveDecimal(payProperties.getQuarterlyUsdAmount(), "19.90"),
                         parsePositiveDecimal(payProperties.getQuarterlyCnyAmount(), "144.00")
                 );
             case "yearly":
@@ -1140,8 +1146,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                         "member", "yearly",
                         en ? "Tianwen Annual Black Gold Pass (365 Days)" : "天问 年度黑金卡 · 365天全站畅看",
                         null, 3, Math.max(1, payProperties.getYearlyDays()),
-                        parsePositiveDecimal(payProperties.getYearlyUsdAmount(), "50.00"),
-                        parsePositiveDecimal(payProperties.getYearlyCnyAmount(), "360.00")
+                        parsePositiveDecimal(payProperties.getYearlyUsdAmount(), "39.90"),
+                        parsePositiveDecimal(payProperties.getYearlyCnyAmount(), "289.00")
                 );
             case "topup_10":
                 return buildTopupSpec("topup_10", new BigDecimal("10.00"), 0, 0,

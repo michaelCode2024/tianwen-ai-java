@@ -18,16 +18,20 @@ public class TianwenPayProperties {
     private String unlockUsdAmount = "1.50";
     private String unlockCnyAmount = "9.90";
 
-    private String weeklyUsdAmount = "10.00";
-    private String weeklyCnyAmount = "72.00";
-    private int weeklyDays = 7;
+    private String monthlyUsdAmount = "9.90";
+    private String monthlyCnyAmount = "72.00";
+    private int monthlyDays = 30;
 
-    private String quarterlyUsdAmount = "20.00";
+    private String weeklyUsdAmount = "9.90";
+    private String weeklyCnyAmount = "72.00";
+    private int weeklyDays = 30;
+
+    private String quarterlyUsdAmount = "19.90";
     private String quarterlyCnyAmount = "144.00";
     private int quarterlyDays = 90;
 
-    private String yearlyUsdAmount = "50.00";
-    private String yearlyCnyAmount = "360.00";
+    private String yearlyUsdAmount = "39.90";
+    private String yearlyCnyAmount = "289.00";
     private int yearlyDays = 365;
 
     private String vipUsdAmount = "13.90";
@@ -71,6 +75,18 @@ public class TianwenPayProperties {
 
     public String getUnlockCnyAmount() { return unlockCnyAmount; }
     public void setUnlockCnyAmount(String unlockCnyAmount) { this.unlockCnyAmount = unlockCnyAmount; }
+
+    /** 获取月卡全站畅看 USD 售价（默认 9.90）。 */
+    public String getMonthlyUsdAmount() { return monthlyUsdAmount; }
+    public void setMonthlyUsdAmount(String monthlyUsdAmount) { this.monthlyUsdAmount = monthlyUsdAmount; }
+
+    /** 获取月卡全站畅看 CNY 售价（默认 72.00）。 */
+    public String getMonthlyCnyAmount() { return monthlyCnyAmount; }
+    public void setMonthlyCnyAmount(String monthlyCnyAmount) { this.monthlyCnyAmount = monthlyCnyAmount; }
+
+    /** 获取月卡有效天数（默认 30 天）。 */
+    public int getMonthlyDays() { return monthlyDays; }
+    public void setMonthlyDays(int monthlyDays) { this.monthlyDays = monthlyDays; }
 
     public String getWeeklyUsdAmount() { return weeklyUsdAmount; }
     public void setWeeklyUsdAmount(String weeklyUsdAmount) { this.weeklyUsdAmount = weeklyUsdAmount; }

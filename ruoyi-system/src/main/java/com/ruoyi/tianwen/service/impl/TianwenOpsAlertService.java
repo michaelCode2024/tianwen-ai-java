@@ -315,7 +315,7 @@ public class TianwenOpsAlertService {
                 "• <b>会员账号：</b><code>" + htmlEsc(masked) + "</code>",
                 "",
                 "• <b>注册渠道：</b>" + htmlEsc(ch),
-                "• <b>初始赠送：</b><code>" + freeViews + " 次免费解锁</code>",
+                "• <b>初始赠送：</b><code>7 天全站免解锁直看</code>",
                 "• <b>注册时间：</b><code>" + nowBj + "</code>（北京时间）");
         dispatchAfterCommit(
                 title,

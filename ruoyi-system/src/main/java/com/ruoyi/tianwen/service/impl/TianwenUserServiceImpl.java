@@ -137,6 +137,20 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                 if (autoPwdCnt != null && autoPwdCnt == 0) {
                     jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN password_auto_generated TINYINT(1) NOT NULL DEFAULT 0 AFTER salt");
                 }
+                Integer promo7dCnt = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM information_schema.COLUMNS "
+                                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_user' AND COLUMN_NAME = 'promo_202612_7d'",
+                        Integer.class);
+                if (promo7dCnt != null && promo7dCnt == 0) {
+                    jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN promo_202612_7d TINYINT(1) NOT NULL DEFAULT 0");
+                }
+                // 2026-12 年末活动：存量用户幂等补足 7 天全站免解锁直看体验 VIP（新老用户同享）
+                jdbcTemplate.execute(
+                        "UPDATE tw_h5_user SET vip_level = 3, "
+                                + "vip_start_at = COALESCE(vip_start_at, NOW()), "
+                                + "vip_expire_at = GREATEST(COALESCE(vip_expire_at, NOW()), DATE_ADD(NOW(), INTERVAL 7 DAY)), "
+                                + "promo_202612_7d = 1 "
+                                + "WHERE promo_202612_7d = 0");
                 Integer orderTableCnt = jdbcTemplate.queryForObject(
                         "SELECT COUNT(1) FROM information_schema.TABLES "
                                 + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_pay_order'",
@@ -209,11 +223,11 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         user.setFreeViewsRemaining(properties.getFreeViewCount());
         user.setDeductPoints(0);
-        // 新注册用户赠送 3 天全站畅看体验 VIP（仅限首次建号，不影响老用户）
+        // 年末活动（至 2026-12-31）：新注册用户赠送 7 天全站免解锁直看体验 VIP
         LocalDateTime trialStart = LocalDateTime.now();
         user.setVipLevel(3);
         user.setVipStartAt(trialStart);
-        user.setVipExpireAt(trialStart.plusDays(3));
+        user.setVipExpireAt(trialStart.plusDays(7));
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
@@ -259,11 +273,11 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         user.setFreeViewsRemaining(properties.getFreeViewCount());
         user.setDeductPoints(0);
-        // 新注册用户赠送 3 天全站畅看体验 VIP（仅限首次建号，不影响老用户）
+        // 年末活动（至 2026-12-31）：新注册用户赠送 7 天全站免解锁直看体验 VIP
         LocalDateTime trialStart = LocalDateTime.now();
         user.setVipLevel(3);
         user.setVipStartAt(trialStart);
-        user.setVipExpireAt(trialStart.plusDays(3));
+        user.setVipExpireAt(trialStart.plusDays(7));
 
         try {
             userMapper.insert(user);
