@@ -6,11 +6,13 @@ import com.ruoyi.tianwen.domain.TianwenH5User;
 import com.ruoyi.tianwen.service.ITianwenUserService;
 import com.ruoyi.tianwen.service.impl.TianwenAdminSessionHelper;
 import com.ruoyi.tianwen.service.impl.TianwenAdminSessionHelper.AdminSession;
+import com.ruoyi.tianwen.service.impl.TianwenAuditLogService;
 import com.ruoyi.tianwen.service.impl.TianwenCommunityService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +34,8 @@ public class TianwenCommunityController {
     private final ITianwenUserService userService;
     private final TianwenCommunityService communityService;
     private final TianwenAdminSessionHelper adminSessionHelper;
+    @Autowired(required = false)
+    private TianwenAuditLogService auditLogService;
 
     /**
      * 构造观赛圈控制器。
@@ -305,7 +309,11 @@ public class TianwenCommunityController {
             return denied;
         }
         String action = body == null || body.get("action") == null ? "" : String.valueOf(body.get("action"));
-        return executeWithHttpStatus(() -> communityService.moderatePost(id, action));
+        ResponseEntity<Map<String, Object>> resp = executeWithHttpStatus(() -> communityService.moderatePost(id, action));
+        if (resp.getStatusCode().is2xxSuccessful()) {
+            recordCommunityAudit("COMMUNITY_POST_MODERATE", String.valueOf(id), request, Map.of("action", action));
+        }
+        return resp;
     }
 
     /**
@@ -329,7 +337,11 @@ public class TianwenCommunityController {
         String authorBadge = body == null || body.get("authorBadge") == null
                 ? ""
                 : String.valueOf(body.get("authorBadge"));
-        return executeWithHttpStatus(() -> communityService.updatePostBadge(id, isRealUser, authorBadge));
+        ResponseEntity<Map<String, Object>> resp = executeWithHttpStatus(() -> communityService.updatePostBadge(id, isRealUser, authorBadge));
+        if (resp.getStatusCode().is2xxSuccessful()) {
+            recordCommunityAudit("COMMUNITY_POST_BADGE", String.valueOf(id), request, Map.of("authorBadge", authorBadge));
+        }
+        return resp;
     }
 
     /**
@@ -374,7 +386,11 @@ public class TianwenCommunityController {
             return denied;
         }
         String action = body == null || body.get("action") == null ? "" : String.valueOf(body.get("action"));
-        return executeWithHttpStatus(() -> communityService.moderateComment(id, action));
+        ResponseEntity<Map<String, Object>> resp = executeWithHttpStatus(() -> communityService.moderateComment(id, action));
+        if (resp.getStatusCode().is2xxSuccessful()) {
+            recordCommunityAudit("COMMUNITY_COMMENT_MODERATE", String.valueOf(id), request, Map.of("action", action));
+        }
+        return resp;
     }
 
     /**
@@ -409,7 +425,9 @@ public class TianwenCommunityController {
         if (denied != null) {
             return denied;
         }
-        return ResponseEntity.ok(communityService.saveConfig(body));
+        Map<String, Object> res = communityService.saveConfig(body);
+        recordCommunityAudit("COMMUNITY_CONFIG_SAVE", "community-config", request, body);
+        return ResponseEntity.ok(res);
     }
 
     /**
@@ -427,7 +445,26 @@ public class TianwenCommunityController {
             return denied;
         }
         String type = body == null || body.get("type") == null ? "both" : String.valueOf(body.get("type"));
-        return ResponseEntity.ok(communityService.generateOfficialReports(type));
+        Map<String, Object> res = communityService.generateOfficialReports(type);
+        recordCommunityAudit("COMMUNITY_OFFICIAL_GENERATE", type, request, Map.of("type", type));
+        return ResponseEntity.ok(res);
+    }
+
+    /**
+     * 记录观赛圈后台管理操作审计日志。
+     *
+     * @param action   动作编码
+     * @param targetId 目标对象标识
+     * @param request  HTTP 请求对象
+     * @param detail   操作参数详情
+     */
+    private void recordCommunityAudit(String action, String targetId, HttpServletRequest request, Map<String, Object> detail) {
+        if (auditLogService == null) {
+            return;
+        }
+        AdminSession session = adminSessionHelper.resolveSession(request);
+        String actor = session != null && session.isAllowed() ? session.email : "admin";
+        auditLogService.recordEvent("admin", action, actor, targetId, TianwenAuditLogService.resolveClientIp(request), detail);
     }
 
     private ResponseEntity<Map<String, Object>> guardAdmin(HttpServletRequest request) {

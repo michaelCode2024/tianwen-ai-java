@@ -9,7 +9,9 @@ import com.ruoyi.tianwen.dto.AuthRequest;
 import com.ruoyi.tianwen.dto.UnlockRequest;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.service.ITianwenUserService;
+import com.ruoyi.tianwen.service.impl.TianwenAdminSessionHelper;
 import com.ruoyi.tianwen.service.impl.TianwenAiAnalysisService;
+import com.ruoyi.tianwen.service.impl.TianwenAuditLogService;
 import com.ruoyi.tianwen.service.impl.TianwenHeroPosterService;
 import com.ruoyi.tianwen.service.impl.TianwenOpsAlertService;
 import com.ruoyi.tianwen.service.impl.TianwenOrderService;
@@ -24,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -45,6 +48,10 @@ public class TianwenH5Controller {
   private final TianwenAiAnalysisService aiAnalysisService;
   private final TianwenAiProperties properties;
   private final TianwenOpsAlertService opsAlertService;
+  @Autowired(required = false)
+  private TianwenAuditLogService auditLogService;
+  @Autowired(required = false)
+  private TianwenAdminSessionHelper adminSessionHelper;
   private static final long REGISTER_WINDOW_MS = 3600_000L;
   private static final int REGISTER_MAX_PER_IP = 5;
   private static final int MAX_REGISTER_IP_BUCKETS = 2000;
@@ -292,7 +299,7 @@ public class TianwenH5Controller {
       @RequestParam(value = "date", required = false) String date,
       HttpServletRequest request) {
     requireAdminKeyOrSso(key, request);
-    return heroPosterService.savePoster(
+    Map<String, Object> res = heroPosterService.savePoster(
         fileZh,
         fileEn,
         matchId,
@@ -305,6 +312,8 @@ public class TianwenH5Controller {
         rate,
         source,
         date);
+    recordAudit("admin", "HERO_POSTER_UPLOAD", resolveAdminActor(request), matchId, request, Map.of("sport", String.valueOf(sport)));
+    return res;
   }
 
   /**
@@ -316,7 +325,9 @@ public class TianwenH5Controller {
       @RequestParam(value = "keepDays", required = false) Integer keepDays,
       HttpServletRequest request) {
     requireAdminKeyOrSso(key, request);
-    return heroPosterService.pruneExpired(keepDays);
+    Map<String, Object> res = heroPosterService.pruneExpired(keepDays);
+    recordAudit("admin", "HERO_POSTER_PRUNE", resolveAdminActor(request), String.valueOf(keepDays), request, null);
+    return res;
   }
 
   /** 拉取全部赛前/滚球/近期完场 AI 分析候选场次（供批量预生成脚本增量比对，兼容管理员 Google SSO 会话）。 */
@@ -345,7 +356,9 @@ public class TianwenH5Controller {
             ? (java.util.List<Map<String, Object>>) list
             : java.util.List.of();
     boolean force = body != null && Boolean.TRUE.equals(body.get("force"));
-    return aiAnalysisService.upsertAnalyses(items, force);
+    Map<String, Object> res = aiAnalysisService.upsertAnalyses(items, force);
+    recordAudit("admin", "AI_BATCH_UPSERT", resolveAdminActor(request), "count=" + items.size(), request, Map.of("force", force));
+    return res;
   }
 
   /** 更新每日盘路早报与战绩风向标（兼容定时任务密钥与管理员 Google SSO 会话）。 */
@@ -355,7 +368,9 @@ public class TianwenH5Controller {
       @RequestBody Map<String, Object> body,
       HttpServletRequest request) {
     requireAdminKeyOrSso(key, request);
-    return aiAnalysisService.upsertDailyBriefing(body);
+    Map<String, Object> res = aiAnalysisService.upsertDailyBriefing(body);
+    recordAudit("admin", "AI_BRIEFING_UPDATE", resolveAdminActor(request), "daily-briefing", request, null);
+    return res;
   }
 
   /** 上传每日早报或焦点赛事中英双语语音解说（兼容定时任务密钥与管理员 Google SSO 会话）。 */
@@ -369,7 +384,9 @@ public class TianwenH5Controller {
       @RequestParam(value = "fileEn", required = false) MultipartFile fileEn,
       HttpServletRequest request) {
     requireAdminKeyOrSso(key, request);
-    return aiAnalysisService.saveAudio(scope, entryKey, date, fileZh, fileEn);
+    Map<String, Object> res = aiAnalysisService.saveAudio(scope, entryKey, date, fileZh, fileEn);
+    recordAudit("admin", "AI_AUDIO_UPLOAD", resolveAdminActor(request), entryKey == null ? scope : entryKey, request, null);
+    return res;
   }
 
   /**
@@ -381,7 +398,9 @@ public class TianwenH5Controller {
       @RequestParam(value = "keepDays", required = false) Integer keepDays,
       HttpServletRequest request) {
     requireAdminKeyOrSso(key, request);
-    return aiAnalysisService.pruneExpired(keepDays);
+    Map<String, Object> res = aiAnalysisService.pruneExpired(keepDays);
+    recordAudit("admin", "AI_ANALYSIS_PRUNE", resolveAdminActor(request), String.valueOf(keepDays), request, null);
+    return res;
   }
 
   /**
@@ -447,18 +466,37 @@ public class TianwenH5Controller {
   @PostMapping("/auth/register")
   public Map<String, Object> register(@RequestBody AuthRequest body, HttpServletRequest request) {
     String clientIp = resolveClientIp(request);
+    String phone = body == null || body.getPhone() == null ? "" : body.getPhone().trim();
     if (!allowRegisterByIp(clientIp)) {
+      recordAudit("risk_block", "H5_REGISTER_RATE_LIMITED", phone, phone, request,
+          Map.of("reason", "单 IP 1 小时内注册超过 5 次"));
       if (opsAlertService != null) {
-        opsAlertService.notifyRegisterBlocked(body == null ? "" : body.getPhone(), clientIp, "单 IP 1 小时内注册超过 5 次");
+        opsAlertService.notifyRegisterBlocked(phone, clientIp, "单 IP 1 小时内注册超过 5 次");
       }
       throw new ServiceException("当前网络注册过于频繁，请稍后再试");
     }
-    return userService.register(body.getPhone(), body.getPassword());
+    Map<String, Object> res = userService.register(body.getPhone(), body.getPassword());
+    recordAudit("auth", "H5_REGISTER", phone, phone, request, Map.of("phone", phone));
+    return res;
   }
 
+  /**
+   * 校验 H5 用户登录凭证并签发业务令牌，校验失败时记录安全审计日志。
+   *
+   * @param body    登录请求体
+   * @param request HTTP 请求对象
+   * @return 登录令牌与用户信息
+   */
   @PostMapping("/auth/login")
-  public Map<String, Object> login(@RequestBody AuthRequest body) {
-    return userService.login(body.getPhone(), body.getPassword());
+  public Map<String, Object> login(@RequestBody AuthRequest body, HttpServletRequest request) {
+    String phone = body == null || body.getPhone() == null ? "" : body.getPhone().trim();
+    try {
+      return userService.login(body.getPhone(), body.getPassword());
+    } catch (RuntimeException ex) {
+      recordAudit("auth", "H5_LOGIN_FAILED", phone, phone, request,
+          Map.of("reason", ex.getMessage() == null ? "登录校验失败" : ex.getMessage()));
+      throw ex;
+    }
   }
 
   /** 修改或首次设置独立登录密码（Google SSO 用户首次设置可免填原密码）。 */
@@ -810,6 +848,8 @@ public class TianwenH5Controller {
           .body(Map.of("code", 401, "msg", "Google 登录凭证无效或已过期"));
     }
     if (!properties.isAdminEmailAllowed(claims.email)) {
+      recordAudit("risk_block", "ADMIN_SSO_FORBIDDEN", claims.email, claims.email, request,
+          Map.of("reason", "非管理员白名单邮箱尝试回调登录"));
       if (prefersHtmlResponse(request)) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
             .header("Cache-Control", "no-store")
@@ -826,6 +866,8 @@ public class TianwenH5Controller {
           .header("Cache-Control", "no-store")
           .body(Map.of("code", 500, "msg", "统一认证密钥未配置"));
     }
+    recordAudit("auth", "ADMIN_SSO_LOGIN", claims.email, claims.email, request,
+        Map.of("name", claims.name == null ? "" : claims.name));
     return ResponseEntity.status(HttpStatus.FOUND)
         .header("Location", safeNext)
         .header("Cache-Control", "no-store")
@@ -859,6 +901,8 @@ public class TianwenH5Controller {
           .body(Map.of("code", 401, "msg", "Google 登录凭证无效或已过期"));
     }
     if (!properties.isAdminEmailAllowed(claims.email)) {
+      recordAudit("risk_block", "ADMIN_SSO_FORBIDDEN", claims.email, claims.email, request,
+          Map.of("reason", "非管理员白名单邮箱尝试换票登录"));
       return ResponseEntity.status(HttpStatus.FORBIDDEN)
           .header("Cache-Control", "no-store")
           .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
@@ -869,6 +913,8 @@ public class TianwenH5Controller {
           .header("Cache-Control", "no-store")
           .body(Map.of("code", 500, "msg", "统一认证密钥未配置"));
     }
+    recordAudit("auth", "ADMIN_SSO_LOGIN", claims.email, claims.email, request,
+        Map.of("name", claims.name == null ? "" : claims.name));
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
     out.put("token", sessionToken);
@@ -894,9 +940,9 @@ public class TianwenH5Controller {
           .body(Map.of("code", 403, "authenticated", false, "msg", ADMIN_FORBIDDEN_MSG));
     }
     if (session.state != AdminSessionState.ALLOWED || session.claims == null) {
-      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+      return ResponseEntity.ok()
           .header("Cache-Control", "no-store")
-          .body(Map.of("code", 401, "authenticated", false, "msg", "请使用管理员 Google 账号登录"));
+          .body(Map.of("code", 200, "authenticated", false, "msg", "请使用管理员 Google 账号登录"));
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
@@ -1280,6 +1326,66 @@ public class TianwenH5Controller {
       throw new ServiceException("导出密钥不正确");
     }
     return recommendationService.exportPredictions(date, model);
+  }
+
+  /**
+   * 分析后台查询安全审计与用户行为聚合分析数据（强制白名单管理员 Google SSO 校验）。
+   *
+   * @param days     统计天数窗口（1、7 或 30，默认 7）
+   * @param category 可选分类过滤
+   * @param q        可选关键词过滤
+   * @param request  HTTP 请求对象
+   * @return 聚合分析指标、来源排行与明细列表
+   */
+  @GetMapping("/admin/audit/analytics")
+  public ResponseEntity<Map<String, Object>> adminAuditAnalytics(
+      @RequestParam(value = "days", defaultValue = "7") int days,
+      @RequestParam(value = "category", required = false) String category,
+      @RequestParam(value = "q", required = false) String q,
+      HttpServletRequest request) {
+    if (adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) {
+      return denied;
+    }
+    if (auditLogService == null) {
+      return ResponseEntity.ok(Map.of(
+          "code", 200,
+          "days", days,
+          "kpis", Map.of("riskBlocks", 0, "authEvents", 0, "anomalies", 0, "adminOps", 0, "totalEvents", 0),
+          "topSources", java.util.List.of(),
+          "byCategory", java.util.List.of(),
+          "items", java.util.List.of()
+      ));
+    }
+    return ResponseEntity.ok(auditLogService.buildAnalytics(days, category, q));
+  }
+
+  /**
+   * 写入安全审计事件（服务未装配时静默跳过）。
+   */
+  private void recordAudit(String category, String action, String actor, String targetId,
+                           HttpServletRequest request, Map<String, Object> detail) {
+    if (auditLogService != null) {
+      auditLogService.recordEvent(category, action, actor, targetId, resolveClientIp(request), detail);
+    }
+  }
+
+  /**
+   * 解析当前管理操作主体标识（优先管理员邮箱，其次自动化任务）。
+   */
+  private String resolveAdminActor(HttpServletRequest request) {
+    if (adminSessionHelper != null && request != null) {
+      TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+      if (session != null && session.isAllowed()) {
+        return session.email;
+      }
+    }
+    return "admin-task";
   }
 
   private void requireAdminKeyOrSso(String key, HttpServletRequest request) {

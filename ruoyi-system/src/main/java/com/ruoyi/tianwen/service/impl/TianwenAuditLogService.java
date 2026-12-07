@@ -1,0 +1,552 @@
+package com.ruoyi.tianwen.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+/**
+ * 天问体育安全审计与运营日志分析服务，负责建表落库、异步上报 Pulse 及聚合分析查询。
+ */
+@Service
+public class TianwenAuditLogService {
+
+    /**
+     * Pulse 安全审计上报接口地址。
+     */
+    private static final String PULSE_AUDIT_URL = "https://pulse.kitspry.com/api/pulse/audit";
+
+    /**
+     * 当前站点在 Pulse 监控中心的标识域名。
+     */
+    private static final String PULSE_SITE = "sports.kitspry.com";
+
+    /**
+     * 日志展示时间格式。
+     */
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    /**
+     * 共享异步 HTTP 客户端。
+     */
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(3))
+            .build();
+
+    private final JdbcTemplate jdbcTemplate;
+
+    /**
+     * 构造天问安全审计日志服务。
+     *
+     * @param jdbcTemplate JDBC 模板
+     */
+    public TianwenAuditLogService(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    /**
+     * 应用启动时幂等创建 tw_security_audit_log 审计日志表。
+     */
+    @PostConstruct
+    public void ensureTable() {
+        try {
+            jdbcTemplate.execute(
+                    "CREATE TABLE IF NOT EXISTS tw_security_audit_log (" +
+                    "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY, " +
+                    "category VARCHAR(32) NOT NULL, " +
+                    "action VARCHAR(64) NOT NULL, " +
+                    "actor VARCHAR(128) NOT NULL, " +
+                    "target_id VARCHAR(128) DEFAULT NULL, " +
+                    "client_ip VARCHAR(64) DEFAULT NULL, " +
+                    "detail_json TEXT DEFAULT NULL, " +
+                    "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, " +
+                    "KEY idx_tw_audit_created (created_at), " +
+                    "KEY idx_tw_audit_cat_created (category, created_at)" +
+                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            );
+        } catch (Exception ignored) {
+            // 建表异常不阻断容器启动
+        }
+    }
+
+    /**
+     * 记录一条安全审计或管理操作事件，写入 MySQL 并异步非阻塞上报至 Pulse。
+     *
+     * @param category 事件分类（risk_block、auth、admin、anomaly）
+     * @param action   动作编码（如 H5_REGISTER_RATE_LIMITED、ADMIN_SSO_LOGIN）
+     * @param actor    操作主体或账号标识
+     * @param targetId 目标对象标识
+     * @param clientIp 客户端真实公网 IP
+     * @param detail   可选补充上下文映射
+     */
+    public void recordEvent(String category, String action, String actor,
+                            String targetId, String clientIp, Map<String, Object> detail) {
+        String safeCategory = truncate(category, 32, "admin").toLowerCase(Locale.ROOT);
+        String safeAction = truncate(action, 64, "UNKNOWN").toUpperCase(Locale.ROOT);
+        String safeActor = truncate(actor, 128, "system");
+        String safeTarget = truncate(targetId, 128, "-");
+        String safeIp = truncate(clientIp, 64, "");
+        String detailJson = null;
+        try {
+            detailJson = detail == null || detail.isEmpty() ? null : JSON.toJSONString(detail);
+            jdbcTemplate.update(
+                    "INSERT INTO tw_security_audit_log (category, action, actor, target_id, client_ip, detail_json) VALUES (?, ?, ?, ?, ?, ?)",
+                    safeCategory, safeAction, safeActor, safeTarget,
+                    safeIp.isEmpty() ? null : safeIp, detailJson
+            );
+        } catch (Exception ignored) {
+            // 审计落库失败不阻断主流程
+        }
+        reportToPulseAsync(safeCategory, safeAction, safeActor, safeTarget, safeIp, detailJson);
+    }
+
+    /**
+     * 聚合指定时间窗内的安全审计日志与存量用户注册、调账、提现流水，输出分析看板数据。
+     *
+     * @param days     统计天数窗口（1 到 90，默认 7）
+     * @param category 可选分类筛选（risk_block、auth、anomaly、admin）
+     * @param q        可选关键词筛选
+     * @return 包含 kpis、topSources、byCategory 与明细 items 的结果映射
+     */
+    public Map<String, Object> buildAnalytics(int days, String category, String q) {
+        int safeDays = Math.max(1, Math.min(days, 90));
+        Timestamp cutoff = Timestamp.valueOf(LocalDateTime.now().minusDays(safeDays));
+
+        List<Map<String, Object>> allEvents = new ArrayList<>();
+        Set<String> recordedRegisterPhones = new HashSet<>();
+
+        try {
+            List<Map<String, Object>> auditRows = jdbcTemplate.queryForList(
+                    "SELECT id, category, action, actor, target_id, client_ip, detail_json, created_at " +
+                    "FROM tw_security_audit_log WHERE created_at >= ? ORDER BY id DESC LIMIT 600",
+                    cutoff
+            );
+            for (Map<String, Object> row : auditRows) {
+                String cat = strOrDefault(row.get("category"), "admin").toLowerCase(Locale.ROOT);
+                String action = strOrDefault(row.get("action"), "UNKNOWN").toUpperCase(Locale.ROOT);
+                String actor = strOrDefault(row.get("actor"), "系统");
+                if ("H5_REGISTER".equals(action) && !actor.isEmpty()) {
+                    recordedRegisterPhones.add(actor);
+                }
+                boolean anomaly = isAnomalyEvent(cat, action);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "audit-" + str(row.get("id")));
+                item.put("category", cat);
+                item.put("categoryLabel", categoryLabel(cat));
+                item.put("isAnomaly", anomaly);
+                item.put("action", action);
+                item.put("actionLabel", actionLabel(action));
+                item.put("actor", actor);
+                item.put("targetId", strOrDefault(row.get("target_id"), "-"));
+                item.put("clientIp", strOrDefault(row.get("client_ip"), ""));
+                item.put("detail", strOrDefault(row.get("detail_json"), ""));
+                item.put("createdAt", formatTime(row.get("created_at")));
+                item.put("sortEpoch", toEpochMillis(row.get("created_at")));
+                allEvents.add(item);
+            }
+        } catch (Exception ignored) {
+            // 审计表尚未创建时忽略
+        }
+
+        try {
+            List<Map<String, Object>> userRows = jdbcTemplate.queryForList(
+                    "SELECT id, phone, nickname, vip_level, created_at FROM tw_h5_user WHERE created_at >= ? ORDER BY id DESC LIMIT 300",
+                    cutoff
+            );
+            for (Map<String, Object> u : userRows) {
+                String phone = strOrDefault(u.get("phone"), "");
+                if (!phone.isEmpty() && recordedRegisterPhones.contains(phone)) {
+                    continue;
+                }
+                String userId = str(u.get("id"));
+                String nickname = strOrDefault(u.get("nickname"), "");
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "user-" + userId);
+                item.put("category", "auth");
+                item.put("categoryLabel", categoryLabel("auth"));
+                item.put("isAnomaly", false);
+                item.put("action", "H5_REGISTER");
+                item.put("actionLabel", "H5 新用户注册");
+                item.put("actor", phone.isEmpty() ? ("用户#" + userId) : phone);
+                item.put("targetId", userId);
+                item.put("clientIp", "");
+                item.put("detail", nickname.isEmpty() ? "新用户注册" : ("昵称: " + nickname));
+                item.put("createdAt", formatTime(u.get("created_at")));
+                item.put("sortEpoch", toEpochMillis(u.get("created_at")));
+                allEvents.add(item);
+            }
+        } catch (Exception ignored) {
+            // 用户表查询失败时忽略
+        }
+
+        try {
+            List<Map<String, Object>> accountRows = jdbcTemplate.queryForList(
+                    "SELECT id, user_id, balance_delta, free_views_delta, remark, admin_username, created_at " +
+                    "FROM tw_h5_account_log WHERE created_at >= ? ORDER BY id DESC LIMIT 200",
+                    cutoff
+            );
+            for (Map<String, Object> a : accountRows) {
+                String adminName = strOrDefault(a.get("admin_username"), "系统");
+                String detailText = String.format("余额变动 %s · 次数变动 %s · %s",
+                        strOrDefault(a.get("balance_delta"), "0"),
+                        strOrDefault(a.get("free_views_delta"), "0"),
+                        strOrDefault(a.get("remark"), "账户调账"));
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "acct-" + str(a.get("id")));
+                item.put("category", "admin");
+                item.put("categoryLabel", categoryLabel("admin"));
+                item.put("isAnomaly", false);
+                item.put("action", "ACCOUNT_ADJUST");
+                item.put("actionLabel", "用户账户调账");
+                item.put("actor", adminName);
+                item.put("targetId", strOrDefault(a.get("user_id"), "-"));
+                item.put("clientIp", "");
+                item.put("detail", detailText);
+                item.put("createdAt", formatTime(a.get("created_at")));
+                item.put("sortEpoch", toEpochMillis(a.get("created_at")));
+                allEvents.add(item);
+            }
+        } catch (Exception ignored) {
+            // 调账流水表查询失败时忽略
+        }
+
+        try {
+            List<Map<String, Object>> withdrawRows = jdbcTemplate.queryForList(
+                    "SELECT id, withdraw_no, user_id, chain_key, coin, amount, status, created_at " +
+                    "FROM tw_h5_withdraw_order WHERE created_at >= ? ORDER BY id DESC LIMIT 200",
+                    cutoff
+            );
+            for (Map<String, Object> w : withdrawRows) {
+                String status = strOrDefault(w.get("status"), "PENDING_AUDIT").toUpperCase(Locale.ROOT);
+                boolean anomaly = "REJECTED".equals(status) || "FAILED".equals(status);
+                String detailText = String.format("%s %s (%s) · 状态 %s",
+                        strOrDefault(w.get("amount"), "0"),
+                        strOrDefault(w.get("coin"), "USDT"),
+                        strOrDefault(w.get("chain_key"), ""),
+                        status);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "wd-" + str(w.get("id")));
+                item.put("category", anomaly ? "anomaly" : "admin");
+                item.put("categoryLabel", anomaly ? categoryLabel("anomaly") : "资金申请");
+                item.put("isAnomaly", anomaly);
+                item.put("action", "WITHDRAW_ORDER");
+                item.put("actionLabel", "链上提现申请");
+                item.put("actor", "用户#" + strOrDefault(w.get("user_id"), "-"));
+                item.put("targetId", strOrDefault(w.get("withdraw_no"), "-"));
+                item.put("clientIp", "");
+                item.put("detail", detailText);
+                item.put("createdAt", formatTime(w.get("created_at")));
+                item.put("sortEpoch", toEpochMillis(w.get("created_at")));
+                allEvents.add(item);
+            }
+        } catch (Exception ignored) {
+            // 提现表尚未初始化时忽略
+        }
+
+        allEvents.sort((a, b) -> Long.compare(
+                ((Number) b.getOrDefault("sortEpoch", 0L)).longValue(),
+                ((Number) a.getOrDefault("sortEpoch", 0L)).longValue()
+        ));
+
+        long riskBlocks = 0L;
+        long authEvents = 0L;
+        long anomalies = 0L;
+        long adminOps = 0L;
+
+        Map<String, SourceStat> sourceMap = new LinkedHashMap<>();
+        Map<String, Long> categoryCountMap = new LinkedHashMap<>();
+
+        for (Map<String, Object> ev : allEvents) {
+            String cat = str(ev.get("category"));
+            boolean anomaly = Boolean.TRUE.equals(ev.get("isAnomaly"));
+            if ("risk_block".equals(cat)) {
+                riskBlocks++;
+            } else if ("auth".equals(cat)) {
+                authEvents++;
+            } else if ("admin".equals(cat)) {
+                adminOps++;
+            }
+            if (anomaly) {
+                anomalies++;
+            }
+
+            categoryCountMap.merge(cat, 1L, Long::sum);
+
+            String ip = str(ev.get("clientIp"));
+            String actor = str(ev.get("actor"));
+            String sourceKey = !ip.isEmpty() ? ip : actor;
+            if (!sourceKey.isEmpty()) {
+                SourceStat stat = sourceMap.computeIfAbsent(sourceKey, k -> new SourceStat(k, !ip.isEmpty()));
+                stat.count++;
+                if ("risk_block".equals(cat) || anomaly) {
+                    stat.riskCount++;
+                }
+                if (stat.lastSeenAt.isEmpty()) {
+                    stat.lastSeenAt = str(ev.get("createdAt"));
+                }
+            }
+        }
+
+        List<Map<String, Object>> topSources = sourceMap.values().stream()
+                .sorted((a, b) -> Long.compare(b.count, a.count))
+                .limit(8)
+                .map(s -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("source", s.source);
+                    m.put("isIp", s.isIp);
+                    m.put("count", s.count);
+                    m.put("riskCount", s.riskCount);
+                    m.put("lastSeenAt", s.lastSeenAt);
+                    return m;
+                })
+                .toList();
+
+        List<Map<String, Object>> byCategory = categoryCountMap.entrySet().stream()
+                .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
+                .map(e -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("category", e.getKey());
+                    m.put("label", categoryLabel(e.getKey()));
+                    m.put("count", e.getValue());
+                    return m;
+                })
+                .toList();
+
+        String normCat = category == null ? "" : category.trim().toLowerCase(Locale.ROOT);
+        String normKw = q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+
+        List<Map<String, Object>> filteredItems = new ArrayList<>();
+        for (Map<String, Object> ev : allEvents) {
+            if (!normCat.isEmpty() && !"all".equals(normCat)) {
+                if ("anomaly".equals(normCat)) {
+                    if (!Boolean.TRUE.equals(ev.get("isAnomaly"))) {
+                        continue;
+                    }
+                } else if (!normCat.equals(str(ev.get("category")))) {
+                    continue;
+                }
+            }
+            if (!normKw.isEmpty()) {
+                String joined = (
+                        str(ev.get("actor")) + " " +
+                        str(ev.get("action")) + " " +
+                        str(ev.get("actionLabel")) + " " +
+                        str(ev.get("targetId")) + " " +
+                        str(ev.get("clientIp")) + " " +
+                        str(ev.get("detail"))
+                ).toLowerCase(Locale.ROOT);
+                if (!joined.contains(normKw)) {
+                    continue;
+                }
+            }
+            ev.remove("sortEpoch");
+            filteredItems.add(ev);
+            if (filteredItems.size() >= 200) {
+                break;
+            }
+        }
+
+        Map<String, Object> kpis = new LinkedHashMap<>();
+        kpis.put("riskBlocks", riskBlocks);
+        kpis.put("authEvents", authEvents);
+        kpis.put("anomalies", anomalies);
+        kpis.put("adminOps", adminOps);
+        kpis.put("totalEvents", (long) allEvents.size());
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("code", 200);
+        out.put("days", safeDays);
+        out.put("kpis", kpis);
+        out.put("topSources", topSources);
+        out.put("byCategory", byCategory);
+        out.put("items", filteredItems);
+        return out;
+    }
+
+    /**
+     * 异步非阻塞向 Pulse 安全审计中心发送事件，未配置密钥时静默跳过。
+     *
+     * @param category   事件分类
+     * @param action     动作编码
+     * @param actor      操作主体
+     * @param targetId   目标对象标识
+     * @param clientIp   客户端真实 IP
+     * @param detailJson 详情 JSON
+     */
+    private void reportToPulseAsync(String category, String action, String actor,
+                                    String targetId, String clientIp, String detailJson) {
+        String apiKey = resolvePulseApiKey();
+        if (apiKey.isEmpty()) {
+            return;
+        }
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("site", PULSE_SITE);
+            payload.put("category", category);
+            payload.put("action", action);
+            payload.put("actor", actor);
+            payload.put("targetId", targetId);
+            payload.put("clientIp", clientIp);
+            payload.put("detail", detailJson);
+            payload.put("occurredAt", Instant.now().toString());
+
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(PULSE_AUDIT_URL))
+                    .timeout(Duration.ofSeconds(4))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + apiKey)
+                    .header("X-Pulse-Key", apiKey)
+                    .POST(HttpRequest.BodyPublishers.ofString(JSON.toJSONString(payload)))
+                    .build();
+
+            HTTP_CLIENT.sendAsync(req, HttpResponse.BodyHandlers.discarding())
+                    .exceptionally(ex -> null);
+        } catch (Exception ignored) {
+            // 外部上报失败不阻断主流程
+        }
+    }
+
+    /**
+     * 提取客户端真实公网 IP，优先读取 Cloudflare 与反向代理透传请求头。
+     *
+     * @param request HTTP 请求对象
+     * @return 规范化后的客户端 IP 字符串
+     */
+    public static String resolveClientIp(HttpServletRequest request) {
+        if (request == null) {
+            return "";
+        }
+        String cfIp = request.getHeader("CF-Connecting-IP");
+        if (cfIp != null && !cfIp.isBlank()) {
+            return cfIp.trim();
+        }
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
+        String xff = request.getHeader("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            return xff.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() == null ? "" : request.getRemoteAddr().trim();
+    }
+
+    private static final class SourceStat {
+        private final String source;
+        private final boolean isIp;
+        private long count;
+        private long riskCount;
+        private String lastSeenAt = "";
+
+        private SourceStat(String source, boolean isIp) {
+            this.source = source;
+            this.isIp = isIp;
+        }
+    }
+
+    private static boolean isAnomalyEvent(String category, String action) {
+        return "risk_block".equals(category)
+                || "anomaly".equals(category)
+                || action.contains("FAILED")
+                || action.contains("FORBIDDEN")
+                || action.contains("RATE_LIMITED")
+                || action.contains("REJECT");
+    }
+
+    private static String categoryLabel(String category) {
+        return switch (category) {
+            case "risk_block" -> "风控拦截";
+            case "auth" -> "认证与注册";
+            case "anomaly" -> "异常告警";
+            default -> "后台管理";
+        };
+    }
+
+    private static String actionLabel(String action) {
+        return switch (action) {
+            case "H5_REGISTER_RATE_LIMITED" -> "H5 同 IP 注册限流拦截";
+            case "H5_REGISTER" -> "H5 新用户注册";
+            case "H5_LOGIN_FAILED" -> "H5 登录密码校验失败";
+            case "ADMIN_SSO_LOGIN" -> "分析后台 Google 登录";
+            case "ADMIN_SSO_FORBIDDEN" -> "非白名单后台登录拦截";
+            case "AI_BATCH_UPSERT" -> "AI 深度拆解批量入库";
+            case "AI_BRIEFING_UPDATE" -> "每日盘路早报更新";
+            case "AI_AUDIO_UPLOAD" -> "双语语音解说上传";
+            case "AI_ANALYSIS_PRUNE" -> "过期 AI 分析缓存清理";
+            case "HERO_POSTER_UPLOAD" -> "焦点赛事海报上传";
+            case "HERO_POSTER_PRUNE" -> "过期焦点海报清理";
+            case "COMMUNITY_POST_MODERATE" -> "观赛圈动态审核";
+            case "COMMUNITY_POST_BADGE" -> "观赛圈作者徽章调整";
+            case "COMMUNITY_COMMENT_MODERATE" -> "观赛圈评论审核";
+            case "COMMUNITY_CONFIG_SAVE" -> "观赛圈开关配置保存";
+            case "COMMUNITY_OFFICIAL_GENERATE" -> "官方战报手动生成";
+            case "ACCOUNT_ADJUST" -> "用户账户调账";
+            case "WITHDRAW_ORDER" -> "链上提现申请";
+            default -> action;
+        };
+    }
+
+    private static String resolvePulseApiKey() {
+        for (String envName : new String[]{"PULSE_API_KEY", "OPS_BRIDGE_KEY", "OPS_BRIDGE_SECRET"}) {
+            String val = System.getenv(envName);
+            if (val != null && !val.isBlank()) {
+                return val.trim();
+            }
+        }
+        return "";
+    }
+
+    private static String truncate(String raw, int maxLen, String defaultValue) {
+        if (raw == null || raw.isBlank()) {
+            return defaultValue;
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
+    }
+
+    private static String str(Object val) {
+        return val == null ? "" : String.valueOf(val).trim();
+    }
+
+    private static String strOrDefault(Object val, String def) {
+        String s = str(val);
+        return s.isEmpty() ? def : s;
+    }
+
+    private static String formatTime(Object val) {
+        if (val instanceof Timestamp ts) {
+            return ts.toLocalDateTime().format(TIME_FMT);
+        }
+        if (val instanceof LocalDateTime ldt) {
+            return ldt.format(TIME_FMT);
+        }
+        return strOrDefault(val, "—");
+    }
+
+    private static long toEpochMillis(Object val) {
+        if (val instanceof Timestamp ts) {
+            return ts.getTime();
+        }
+        if (val instanceof LocalDateTime ldt) {
+            return Timestamp.valueOf(ldt).getTime();
+        }
+        return 0L;
+    }
+}
