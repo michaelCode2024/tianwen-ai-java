@@ -893,10 +893,18 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                                 )
                 );
 
+        boolean whitelisted = user != null && properties != null && properties.isAdminEmailAllowed(user.getPhone());
+        if (whitelisted) {
+            vipActive = true;
+            level = TianwenVipLevel.SUPREME;
+        }
         TianwenVipLevel effective =
                 vipActive
                         ? level
                         : TianwenVipLevel.NORMAL;
+        LocalDateTime effectiveExpireAt = whitelisted
+                ? LocalDateTime.of(2099, 12, 31, 23, 59, 59)
+                : user.getVipExpireAt();
 
         m.put(
                 "vipLevel",
@@ -913,7 +921,7 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         );
         m.put(
                 "vipExpireAt",
-                user.getVipExpireAt()
+                effectiveExpireAt
         );
         m.put(
                 "vipMaxFreeRate",
@@ -923,6 +931,7 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                 "vipAllAccess",
                 effective.isAllAccess()
         );
+        m.put("whitelisted", whitelisted);
 
         return m;
     }

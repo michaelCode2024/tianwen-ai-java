@@ -64,6 +64,21 @@ public class TianwenOpsAlertService {
     private static final int MAX_COOLDOWN_ENTRIES = 2000;
     private static final int MAX_ATTRIBUTION_CACHE = 2000;
     private static final String DEFAULT_PULSE_CONVERSION_URL = "https://kitspry.com/api/pulse/conversion";
+    private static final java.util.Set<String> INTERNAL_SMOKE_DOMAINS = java.util.Set.of(
+            "test.local", "qa.local", "smoke.local", "e2e.local", "probe.local",
+            "dev.local", "mock.local", "fake.local", "demo.local", "localhost", "invalid");
+    private static final List<String> INTERNAL_SMOKE_DOMAIN_SUFFIXES = List.of(".invalid", ".localhost", ".local");
+    private static final java.util.Set<String> OWN_PROJECT_DOMAINS = java.util.Set.of(
+            "kitspry.com", "spaceiax.com", "xai-hk.com", "czfxaw.com", "lookfunny.xyz", "maxlhc.com");
+    private static final Pattern OWN_DOMAIN_TEST_PREFIX = Pattern.compile("^(?:qa|smoke|probe|e2e|autotest)[._+-]", Pattern.CASE_INSENSITIVE);
+    private static final java.util.Set<String> EXTERNAL_TEST_DOMAINS = java.util.Set.of(
+            "example.com", "example.org", "example.net", "example.edu",
+            "test", "test.dev", "mailinator.com", "guerrillamail.com",
+            "10minutemail.com", "yopmail.com", "tempmail.com", "trashmail.com");
+    private static final List<String> EXTERNAL_TEST_DOMAIN_SUFFIXES = List.of(
+            ".example", ".example.com", ".example.org", ".example.net", ".test");
+    private static final Pattern EXTERNAL_TEST_NAME_PATTERN = Pattern.compile("^(?:probe|test|fake|mock|smoke|demo)(?:[._+-]|\\d|$)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TEST_PHONE_PATTERN = Pattern.compile("^(?:1380000|1390000|1880000|1990000)\\d{4}$");
 
     private final String bridgeUrl;
     private final String bridgeSecret;
@@ -208,7 +223,66 @@ public class TianwenOpsAlertService {
     }
 
     /**
-     * 在新用户注册成功并提交事务后异步推送运营通知卡片。
+     * 判断账号是否属于内部自动化冒烟专用账号（仅内部冒烟静默跳过，外部测试号照常推送）。
+     *
+     * @param raw 原始手机号或邮箱字符串
+     * @return 属于内部冒烟账号时返回 true
+     */
+    static boolean isInternalSmokeAccount(String raw) {
+        String value = trimToEmpty(raw).toLowerCase(Locale.ROOT);
+        int atIdx = value.lastIndexOf('@');
+        if (atIdx <= 0 || atIdx >= value.length() - 1) {
+            return false;
+        }
+        String local = value.substring(0, atIdx);
+        String domain = value.substring(atIdx + 1).replaceAll("\\.+$", "");
+        if (domain.isEmpty()) {
+            return false;
+        }
+        if (INTERNAL_SMOKE_DOMAINS.contains(domain)) {
+            return true;
+        }
+        for (String suffix : INTERNAL_SMOKE_DOMAIN_SUFFIXES) {
+            if (domain.endsWith(suffix)) {
+                return true;
+            }
+        }
+        return OWN_PROJECT_DOMAINS.contains(domain) && OWN_DOMAIN_TEST_PREFIX.matcher(local).find();
+    }
+
+    /**
+     * 判断注册账号是否具有外部测试域名、一次性邮箱或连号测试号段特征。
+     *
+     * @param raw 手机号或邮箱字符串
+     * @return 命中外部疑似测试特征时返回 true
+     */
+    static boolean isExternalSuspectTestAccount(String raw) {
+        String value = trimToEmpty(raw).toLowerCase(Locale.ROOT);
+        if (value.isEmpty() || isInternalSmokeAccount(value)) {
+            return false;
+        }
+        if (TEST_PHONE_PATTERN.matcher(value).matches()) {
+            return true;
+        }
+        int atIdx = value.lastIndexOf('@');
+        if (atIdx > 0 && atIdx < value.length() - 1) {
+            String local = value.substring(0, atIdx);
+            String domain = value.substring(atIdx + 1).replaceAll("\\.+$", "");
+            if (EXTERNAL_TEST_DOMAINS.contains(domain)) {
+                return true;
+            }
+            for (String suffix : EXTERNAL_TEST_DOMAIN_SUFFIXES) {
+                if (domain.endsWith(suffix)) {
+                    return true;
+                }
+            }
+            return EXTERNAL_TEST_NAME_PATTERN.matcher(local).find();
+        }
+        return EXTERNAL_TEST_NAME_PATTERN.matcher(value).find();
+    }
+
+    /**
+     * 在新用户注册成功并提交事务后异步推送运营通知卡片；外部疑似测试号照常推送并标注。
      *
      * @param user 新注册用户实体
      * @param channel 注册渠道（如 Google SSO、手机号注册）
@@ -217,6 +291,10 @@ public class TianwenOpsAlertService {
         if (user == null || user.getId() == null) {
             return;
         }
+        if (isInternalSmokeAccount(user.getPhone())) {
+            return;
+        }
+        boolean suspectTest = isExternalSuspectTestAccount(user.getPhone());
         String ch = trimToEmpty(channel);
         if (ch.isEmpty()) {
             ch = "手机号注册";
@@ -225,20 +303,55 @@ public class TianwenOpsAlertService {
         int freeViews = user.getFreeViewsRemaining() == null ? 0 : user.getFreeViewsRemaining();
         String nowBj = nowBeijing();
         Map<String, Object> visitorContext = extractCurrentVisitorContext();
+        String title = suspectTest
+                ? "🆕 【天问体育｜新用户注册 · 🧪 疑似测试号】"
+                : "🆕 【天问体育｜新用户注册】";
+        String banner = suspectTest
+                ? "新会员注册成功（" + ch + " · 🧪 疑似外部测试/脚本）"
+                : "新会员注册成功（" + ch + "）";
         List<String> lines = List.of(
                 "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
-                "• <b>用户编号：</b><code>#" + user.getId() + "</code>",
+                "• <b>用户编号：</b><code>#" + user.getId() + "</code>" + (suspectTest ? " · <b>🧪 疑似测试号</b>" : ""),
                 "• <b>会员账号：</b><code>" + htmlEsc(masked) + "</code>",
                 "",
                 "• <b>注册渠道：</b>" + htmlEsc(ch),
                 "• <b>初始赠送：</b><code>" + freeViews + " 次免费解锁</code>",
                 "• <b>注册时间：</b><code>" + nowBj + "</code>（北京时间）");
         dispatchAfterCommit(
-                "🆕 【天问体育｜新用户注册】",
-                "新会员注册成功（" + ch + "）",
+                title,
+                banner,
                 lines,
                 "tianwen:reg:" + user.getId(),
                 3600,
+                visitorContext);
+    }
+
+    /**
+     * 在高频批量注册或异常注册被防刷机制拦截时推送运维告警（同 IP 同原因 10 分钟冷却）。
+     *
+     * @param account 尝试注册的手机号或账号
+     * @param clientIp 客户端真实 IP
+     * @param reason 拦截原因说明
+     */
+    public void notifyRegisterBlocked(String account, String clientIp, String reason) {
+        if (isInternalSmokeAccount(account)) {
+            return;
+        }
+        String safeIp = trimToEmpty(clientIp).isEmpty() ? "未知IP" : trimToEmpty(clientIp);
+        String safeReason = trimToEmpty(reason).isEmpty() ? "触发注册频率限制" : trimToEmpty(reason);
+        Map<String, Object> visitorContext = extractCurrentVisitorContext();
+        List<String> lines = List.of(
+                "• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）",
+                "• <b>拦截原因：</b>" + htmlEsc(safeReason),
+                "• <b>请求账号：</b><code>" + htmlEsc(maskAccount(account)) + "</code>",
+                "• <b>来源 IP：</b><code>" + htmlEsc(safeIp) + "</code>",
+                "• <b>拦截时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
+        dispatchAfterCommit(
+                "🛡️ 【天问体育｜高频批量注册已被拦截】",
+                "已拦截异常注册尝试（" + safeIp + "）",
+                lines,
+                "tianwen:reg_block:" + safeIp + ":" + safeReason.hashCode(),
+                600,
                 visitorContext);
     }
 

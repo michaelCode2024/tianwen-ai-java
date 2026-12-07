@@ -2752,20 +2752,26 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         : u.getFreeViewsRemaining());
     a.put("model", model);
 
-    TianwenVipLevel rawLevel =
-        TianwenVipLevel.of(u == null ? null : u.getVipLevel());
+    boolean whitelisted = u != null && properties != null && properties.isAdminEmailAllowed(u.getPhone());
+    TianwenVipLevel rawLevel = whitelisted
+        ? TianwenVipLevel.SUPREME
+        : TianwenVipLevel.of(u == null ? null : u.getVipLevel());
 
-    boolean vipActive = isVipActive(u, rawLevel);
+    boolean vipActive = whitelisted || isVipActive(u, rawLevel);
     TianwenVipLevel effective =
         vipActive ? rawLevel : TianwenVipLevel.NORMAL;
+    LocalDateTime effectiveExpireAt = whitelisted
+        ? LocalDateTime.of(2099, 12, 31, 23, 59, 59)
+        : (u == null ? null : u.getVipExpireAt());
 
     a.put("vipLevel", effective.getLevel());
     a.put("vipName", effective.getLabel());
     a.put("vipActive", vipActive);
     a.put("vipStartAt", u == null ? null : u.getVipStartAt());
-    a.put("vipExpireAt", u == null ? null : u.getVipExpireAt());
+    a.put("vipExpireAt", effectiveExpireAt);
     a.put("vipMaxFreeRate", effective.getMaxFreeRate());
     a.put("vipAllAccess", vipActive || effective.isAllAccess());
+    a.put("whitelisted", whitelisted);
 
     // 调试/前端展示都很有用：保留数据库原始等级
     a.put("rawVipLevel", rawLevel.getLevel());
@@ -2775,6 +2781,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   }
 
   private boolean isVipActive(TianwenH5User user, TianwenVipLevel level) {
+    if (user != null && properties != null && properties.isAdminEmailAllowed(user.getPhone())) {
+      return true;
+    }
     if (user == null || level == null || level == TianwenVipLevel.NORMAL) {
       return false;
     }

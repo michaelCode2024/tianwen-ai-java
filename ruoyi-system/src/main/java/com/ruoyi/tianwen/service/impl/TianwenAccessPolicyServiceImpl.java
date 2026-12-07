@@ -1,19 +1,37 @@
 package com.ruoyi.tianwen.service.impl;
 
+import com.ruoyi.tianwen.config.TianwenAiProperties;
 import com.ruoyi.tianwen.domain.*;
 import com.ruoyi.tianwen.service.ITianwenAccessPolicyService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyService {
   private static final Set<String> SETTLED = Set.of("1", "2", "3", "4", "5");
 
+  @Autowired(required = false)
+  private TianwenAiProperties properties;
+
+  /**
+   * 判断当前用户是否属于谷歌白名单账号；白名单账号默认享有最高级全站免费畅看权益。
+   *
+   * @param u H5 用户实体
+   * @return 命中白名单时返回 {@code true}
+   */
+  private boolean isWhitelisted(TianwenH5User u) {
+    return properties != null && u != null && properties.isAdminEmailAllowed(u.getPhone());
+  }
+
   public TianwenAccessResult check(TianwenH5User user, Map<String, Object> rec, boolean unlocked) {
     String status = text(rec.get("result_status")), latest = def(rec.get("is_latest"), "1");
     BigDecimal rate = decimal(rec.get("rate"));
+    if (isWhitelisted(user)) {
+      return allow("whitelist_vip", "白名单顶配全站畅看", user, TianwenVipLevel.SUPREME, true, null, rate);
+    }
     TianwenVipLevel raw = TianwenVipLevel.of(user == null ? null : user.getVipLevel());
     boolean active = isVipActive(user);
     TianwenVipLevel level = active ? raw : TianwenVipLevel.NORMAL;
@@ -38,6 +56,7 @@ public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyServi
 
   private boolean isVipActive(TianwenH5User u) {
     if (u == null) return false;
+    if (isWhitelisted(u)) return true;
     if (TianwenVipLevel.of(u.getVipLevel()) == TianwenVipLevel.NORMAL) return false;
     LocalDateTime e = u.getVipExpireAt();
     return e == null || e.isAfter(LocalDateTime.now());

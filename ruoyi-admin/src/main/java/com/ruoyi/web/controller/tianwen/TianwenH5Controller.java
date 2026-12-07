@@ -18,8 +18,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -42,6 +45,10 @@ public class TianwenH5Controller {
   private final TianwenAiAnalysisService aiAnalysisService;
   private final TianwenAiProperties properties;
   private final TianwenOpsAlertService opsAlertService;
+  private static final long REGISTER_WINDOW_MS = 3600_000L;
+  private static final int REGISTER_MAX_PER_IP = 5;
+  private static final int MAX_REGISTER_IP_BUCKETS = 2000;
+  private final ConcurrentHashMap<String, Deque<Long>> registerIpBuckets = new ConcurrentHashMap<>();
 
   public TianwenH5Controller(
       ITianwenUserService userService,
@@ -377,8 +384,75 @@ public class TianwenH5Controller {
     return aiAnalysisService.pruneExpired(keepDays);
   }
 
+  /**
+   * 提取客户端真实公网 IP，优先读取 Cloudflare 与反向代理透传请求头。
+   *
+   * @param request HTTP 请求对象
+   * @return 规范化后的客户端 IP 字符串
+   */
+  private static String resolveClientIp(HttpServletRequest request) {
+    if (request == null) {
+      return "";
+    }
+    String cfIp = request.getHeader("CF-Connecting-IP");
+    if (cfIp != null && !cfIp.isBlank()) {
+      return cfIp.trim();
+    }
+    String realIp = request.getHeader("X-Real-IP");
+    if (realIp != null && !realIp.isBlank()) {
+      return realIp.trim();
+    }
+    String xff = request.getHeader("X-Forwarded-For");
+    if (xff != null && !xff.isBlank()) {
+      return xff.split(",")[0].trim();
+    }
+    return request.getRemoteAddr() == null ? "" : request.getRemoteAddr().trim();
+  }
+
+  /**
+   * 校验同一 IP 1 小时内的注册频次是否超出阈值，防止自动化脚本批量刷号。
+   *
+   * @param clientIp 客户端真实 IP
+   * @return 未超限返回 true，超限返回 false
+   */
+  private boolean allowRegisterByIp(String clientIp) {
+    if (clientIp == null || clientIp.isBlank()) {
+      return true;
+    }
+    long now = System.currentTimeMillis();
+    if (registerIpBuckets.size() >= MAX_REGISTER_IP_BUCKETS) {
+      registerIpBuckets.entrySet().removeIf(entry -> {
+        Deque<Long> dq = entry.getValue();
+        synchronized (dq) {
+          while (!dq.isEmpty() && now - dq.peekFirst() > REGISTER_WINDOW_MS) {
+            dq.pollFirst();
+          }
+          return dq.isEmpty();
+        }
+      });
+    }
+    Deque<Long> bucket = registerIpBuckets.computeIfAbsent(clientIp, k -> new ArrayDeque<>());
+    synchronized (bucket) {
+      while (!bucket.isEmpty() && now - bucket.peekFirst() > REGISTER_WINDOW_MS) {
+        bucket.pollFirst();
+      }
+      if (bucket.size() >= REGISTER_MAX_PER_IP) {
+        return false;
+      }
+      bucket.addLast(now);
+      return true;
+    }
+  }
+
   @PostMapping("/auth/register")
-  public Map<String, Object> register(@RequestBody AuthRequest body) {
+  public Map<String, Object> register(@RequestBody AuthRequest body, HttpServletRequest request) {
+    String clientIp = resolveClientIp(request);
+    if (!allowRegisterByIp(clientIp)) {
+      if (opsAlertService != null) {
+        opsAlertService.notifyRegisterBlocked(body == null ? "" : body.getPhone(), clientIp, "单 IP 1 小时内注册超过 5 次");
+      }
+      throw new ServiceException("当前网络注册过于频繁，请稍后再试");
+    }
     return userService.register(body.getPhone(), body.getPassword());
   }
 
@@ -1286,18 +1360,23 @@ public class TianwenH5Controller {
             ? null
             : user.getCreatedAt().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
 
-    TianwenVipLevel rawLevel = TianwenVipLevel.of(user.getVipLevel());
+    boolean whitelisted = user != null && properties != null && properties.isAdminEmailAllowed(user.getPhone());
+    TianwenVipLevel rawLevel = whitelisted ? TianwenVipLevel.SUPREME : TianwenVipLevel.of(user.getVipLevel());
 
-    boolean vipActive = isVipActive(user, rawLevel);
+    boolean vipActive = whitelisted || isVipActive(user, rawLevel);
     TianwenVipLevel effective = vipActive ? rawLevel : TianwenVipLevel.NORMAL;
+    LocalDateTime effectiveExpireAt = whitelisted
+        ? LocalDateTime.of(2099, 12, 31, 23, 59, 59)
+        : user.getVipExpireAt();
 
     m.put("vipLevel", effective.getLevel());
     m.put("vipName", effective.getLabel());
     m.put("vipActive", vipActive);
     m.put("vipStartAt", user.getVipStartAt());
-    m.put("vipExpireAt", user.getVipExpireAt());
+    m.put("vipExpireAt", effectiveExpireAt);
     m.put("vipMaxFreeRate", effective.getMaxFreeRate());
     m.put("vipAllAccess", effective.isAllAccess());
+    m.put("whitelisted", whitelisted);
 
     // 便于排查数据库映射/缓存问题
     m.put("rawVipLevel", rawLevel.getLevel());
@@ -1307,7 +1386,9 @@ public class TianwenH5Controller {
   }
 
   private boolean isVipActive(TianwenH5User user, TianwenVipLevel level) {
-
+    if (user != null && properties != null && properties.isAdminEmailAllowed(user.getPhone())) {
+      return true;
+    }
     if (user == null || level == null || level == TianwenVipLevel.NORMAL) {
       return false;
     }
