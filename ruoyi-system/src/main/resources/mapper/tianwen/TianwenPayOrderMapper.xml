@@ -116,7 +116,7 @@
         FROM tw_h5_pay_order
         WHERE user_id = #{userId}
         <if test="statusGroup == 'pending'">
-            AND status = 'PENDING'
+            AND status IN ('PENDING', 'UNDERPAID')
         </if>
         <if test="statusGroup == 'done'">
             AND status = 'PAID'
@@ -140,7 +140,7 @@
         SET status = #{status},
             updated_at = NOW()
         WHERE mch_order_no = #{mchOrderNo}
-          AND status = 'PENDING'
+          AND status IN ('PENDING', 'UNDERPAID')
     </update>
 
     <update id="markPaidAndFulfill">
@@ -156,7 +156,7 @@
             updated_at = NOW()
         WHERE mch_order_no = #{mchOrderNo}
           AND fulfilled = 0
-          AND status = 'PENDING'
+          AND status IN ('PENDING', 'UNDERPAID')
     </update>
 
 </mapper>

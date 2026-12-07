@@ -2765,7 +2765,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     a.put("vipStartAt", u == null ? null : u.getVipStartAt());
     a.put("vipExpireAt", u == null ? null : u.getVipExpireAt());
     a.put("vipMaxFreeRate", effective.getMaxFreeRate());
-    a.put("vipAllAccess", effective.isAllAccess());
+    a.put("vipAllAccess", vipActive || effective.isAllAccess());
 
     // 调试/前端展示都很有用：保留数据库原始等级
     a.put("rawVipLevel", rawLevel.getLevel());

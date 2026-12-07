@@ -129,23 +129,28 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
     }
 
+    /**
+     * 获取链上支付配置（含统一 7 链顺序、支持币种、会员套餐与积分抵扣规则）。
+     *
+     * @return 支付配置响应 Map
+     */
     @Override
     public Map<String, Object> getPayConfig() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
         out.put("gatewayReady", isMerchantConfigured());
-        out.put("defaultChain", normalizeChain(payProperties.getDefaultChain()));
+        out.put("defaultChain", "tron");
         out.put("defaultCoin", normalizeCoin(payProperties.getDefaultCoin()));
         out.put("coins", List.of("USDT", "USDC"));
 
         List<Map<String, Object>> chains = new ArrayList<>();
-        chains.add(chainItem("arb", "Arbitrum One", "Arbitrum One", "极速到账 · 手续费 < $0.05", "Fast · <$0.05 Gas"));
-        chains.add(chainItem("base", "Base", "Base", "L2 极速确认 · 低手续费", "L2 Fast · Low Gas"));
-        chains.add(chainItem("bsc", "BNB Smart Chain (BEP-20)", "BNB Smart Chain (BEP-20)", "低手续费 · 广泛支持", "Low Gas · BEP-20"));
-        chains.add(chainItem("tron", "TRON (TRC-20)", "TRON (TRC-20)", "主流 USDT 网络", "Global USDT Standard"));
-        chains.add(chainItem("polygon", "Polygon", "Polygon", "低手续费 EVM", "Low Fee EVM"));
-        chains.add(chainItem("solana", "Solana (SPL)", "Solana (SPL)", "秒级确认", "<1s Finality"));
-        chains.add(chainItem("auto", "收银台自选网络", "Select on Checkout", "备用 · 多链支持", "Fallback · Multi-Chain"));
+        chains.add(chainItem("tron", "TRON (TRC-20)", "TRON (TRC-20)", "最常用", "Most Popular"));
+        chains.add(chainItem("arb", "Arbitrum One", "Arbitrum One", "最省手续费 <$0.05", "Lowest Fee"));
+        chains.add(chainItem("bsc", "BSC (BEP-20)", "BSC (BEP-20)", "低费", "Low Fee"));
+        chains.add(chainItem("base", "Base", "Base", "极速", "Fast"));
+        chains.add(chainItem("polygon", "Polygon", "Polygon", "低费", "Low Fee"));
+        chains.add(chainItem("solana", "Solana (SPL)", "Solana (SPL)", "秒级确认", "<1s"));
+        chains.add(chainItem("eth", "Ethereum (ERC-20)", "Ethereum (ERC-20)", "主网", "Mainnet"));
         out.put("chains", chains);
 
         Map<String, Object> plans = new LinkedHashMap<>();
@@ -304,9 +309,19 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             throw new ServiceException("订单不存在 / Order not found");
         }
 
-        if (sync && "PENDING".equalsIgnoreCase(order.getStatus()) && isMerchantConfigured()) {
+        if (sync
+                && ("PENDING".equalsIgnoreCase(order.getStatus()) || "UNDERPAID".equalsIgnoreCase(order.getStatus()))
+                && isMerchantConfigured()) {
             syncOrderWithGateway(order);
-            order = payOrderMapper.selectByMchOrderNo(cleanNo);
+            TianwenPayOrder reloaded = payOrderMapper.selectByMchOrderNo(cleanNo);
+            if (reloaded != null) {
+                if ("UNDERPAID".equalsIgnoreCase(order.getStatus())
+                        && (reloaded.getActualAmount() == null || reloaded.getActualAmount().isEmpty())
+                        && order.getActualAmount() != null) {
+                    reloaded.setActualAmount(order.getActualAmount());
+                }
+                order = reloaded;
+            }
         } else if ("PENDING".equalsIgnoreCase(order.getStatus())
                 && order.getExpireAt() != null
                 && System.currentTimeMillis() > order.getExpireAt()) {
@@ -720,6 +735,10 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                         gw.getString("actualAmount"),
                         gw.getString("txHash")
                 );
+            } else if ("UNDERPAID".equals(remoteStatus)) {
+                payOrderMapper.updateStatus(order.getMchOrderNo(), "UNDERPAID");
+                order.setStatus("UNDERPAID");
+                order.setActualAmount(gw.getString("actualAmount"));
             } else if ("EXPIRED".equals(remoteStatus) || "FAILED".equals(remoteStatus)) {
                 payOrderMapper.updateStatus(order.getMchOrderNo(), remoteStatus);
             }
@@ -1268,9 +1287,18 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 && !payProperties.getMerchantSecret().trim().isEmpty();
     }
 
+    /**
+     * 规范化公链标识为受支持的小写键名，未指定或传入 auto 时默认回落至 tron。
+     *
+     * @param raw 原始链标识
+     * @return 规范化后的链标识
+     */
     private String normalizeChain(String raw) {
         String c = trimToEmpty(raw).toLowerCase(Locale.ROOT);
-        return ALLOWED_CHAINS.contains(c) ? c : "auto";
+        if (c.isEmpty() || "auto".equals(c)) {
+            return "tron";
+        }
+        return ALLOWED_CHAINS.contains(c) ? c : "tron";
     }
 
     private String normalizeCoin(String raw) {

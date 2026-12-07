@@ -16,6 +16,7 @@ import com.ruoyi.tianwen.util.TianwenTokenUtil;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -208,6 +209,11 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         user.setFreeViewsRemaining(properties.getFreeViewCount());
         user.setDeductPoints(0);
+        // 新注册用户赠送 3 天全站畅看体验 VIP（仅限首次建号，不影响老用户）
+        LocalDateTime trialStart = LocalDateTime.now();
+        user.setVipLevel(3);
+        user.setVipStartAt(trialStart);
+        user.setVipExpireAt(trialStart.plusDays(3));
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
@@ -253,6 +259,11 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         user.setFreeViewsRemaining(properties.getFreeViewCount());
         user.setDeductPoints(0);
+        // 新注册用户赠送 3 天全站畅看体验 VIP（仅限首次建号，不影响老用户）
+        LocalDateTime trialStart = LocalDateTime.now();
+        user.setVipLevel(3);
+        user.setVipStartAt(trialStart);
+        user.setVipExpireAt(trialStart.plusDays(3));
 
         try {
             userMapper.insert(user);

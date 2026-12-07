@@ -22,20 +22,9 @@ public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyServi
     if ("9".equals(status) || "0".equals(latest))
       return allow("history_public", "历史推荐公开查看", user, level, active, null, rate);
     if (unlocked) return allow("manual_unlock", "本场已单独解锁", user, level, active, null, rate);
-    if (level == TianwenVipLevel.SUPREME)
-      return allow("supreme_vip", "至尊VIP全部推荐可见", user, level, true, null, rate);
-    if (level != TianwenVipLevel.NORMAL
-        && level.getMaxFreeRate() != null
-        && rate != null
-        && rate.compareTo(level.getMaxFreeRate()) <= 0)
-      return allow(
-          level == TianwenVipLevel.VIP ? "vip" : "svip",
-          level.getLabel() + "权限内直接查看",
-          user,
-          level,
-          true,
-          null,
-          rate);
+    // 任意未过期付费会员等级（含历史 VIP/SVIP/至尊）均平滑享全站全分数段畅看权限
+    if (level != TianwenVipLevel.NORMAL)
+      return allow("all_access_vip", "会员全站推荐直接查看", user, level, true, null, rate);
     return new TianwenAccessResult(
         false,
         "unlock_required",
