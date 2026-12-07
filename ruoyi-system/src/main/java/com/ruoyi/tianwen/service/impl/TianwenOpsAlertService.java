@@ -426,7 +426,8 @@ public class TianwenOpsAlertService {
                 planLabel + " · 待支付 " + usd + " " + coin + "（" + chain + "）",
                 lines,
                 "tianwen:order_created:" + order.getMchOrderNo(),
-                3600);
+                3600,
+                extractCurrentVisitorContext());
     }
 
     /**
@@ -733,7 +734,8 @@ public class TianwenOpsAlertService {
                 "申请提现 " + amount + " " + coin + "（" + chain + " · 实到 " + net + "）",
                 lines,
                 "tianwen:withdraw:" + order.getWithdrawNo(),
-                86400);
+                86400,
+                extractCurrentVisitorContext());
     }
 
     /**
