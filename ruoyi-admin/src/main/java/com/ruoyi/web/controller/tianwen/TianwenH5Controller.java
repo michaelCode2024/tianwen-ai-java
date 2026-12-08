@@ -564,6 +564,36 @@ public class TianwenH5Controller {
         .build();
   }
 
+  /**
+   * 校验由 auth.kitspry.com 签发的 Telegram Mini App 短期免密断言并签发天问体育业务令牌。
+   *
+   * @param body 请求体，包含 {@code ssoToken}
+   * @param request HTTP 请求对象
+   * @return 校验通过时返回 {@code { code: 200, token, user }}，否则返回 401
+   */
+  @PostMapping("/auth/telegram-sso")
+  public ResponseEntity<Map<String, Object>> authTelegramSso(
+      @RequestBody(required = false) Map<String, Object> body,
+      HttpServletRequest request) {
+    String ssoToken = body == null ? "" : String.valueOf(body.getOrDefault("ssoToken", "")).trim();
+    String origin = resolvePublicOrigin(request);
+    SsoClaims claims = verifyKitsprySsoClaims(ssoToken, origin);
+    if (claims == null && !"https://sports.kitspry.com".equals(origin)) {
+      claims = verifyKitsprySsoClaims(ssoToken, "https://sports.kitspry.com");
+    }
+    if (claims == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 401, "msg", "Telegram 登录凭证无效或已过期"));
+    }
+    Map<String, Object> res = userService.loginOrRegisterByGoogle(claims.email, claims.name, claims.picture);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("token", res.get("token"));
+    out.put("user", res.get("user"));
+    return ResponseEntity.ok().header("Cache-Control", "no-store").body(out);
+  }
+
   /** 校验共享根域 ks_sso_session Cookie，命中时直接签发本地业务令牌与用户资料实现免跳转自动登录。 */
   @GetMapping("/auth/sso-auto")
   public ResponseEntity<Map<String, Object>> authSsoAuto(HttpServletRequest request) {

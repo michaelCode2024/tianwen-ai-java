@@ -99,7 +99,7 @@ class TianwenOpsAlertServiceTest {
                     "unit-test-bridge-secret",
                     "",
                     "",
-                    "https://sports.kitspry.com/tianwen-admin.html",
+                    "https://sports-admin.kitspry.com",
                     null,
                     DIRECT_EXECUTOR);
 
@@ -146,7 +146,7 @@ class TianwenOpsAlertServiceTest {
                 "ops-secret-123",
                 "",
                 "",
-                "https://sports.kitspry.com/tianwen-admin.html",
+                "https://sports-admin.kitspry.com",
                 jdbcTemplate,
                 DIRECT_EXECUTOR);
 
@@ -259,7 +259,7 @@ class TianwenOpsAlertServiceTest {
                     "bridge-secret-xyz",
                     "",
                     "",
-                    "https://sports.kitspry.com/tianwen-admin.html",
+                    "https://sports-admin.kitspry.com",
                     "http://127.0.0.1:" + port + "/api/pulse/conversion",
                     "pulse-key-abc",
                     null,
