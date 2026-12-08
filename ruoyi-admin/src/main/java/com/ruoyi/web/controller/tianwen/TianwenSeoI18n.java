@@ -1052,7 +1052,7 @@ public final class TianwenSeoI18n {
       case "es":
         return home + " vs " + away + " — " + league + " Análisis IA y Proyección | Tianwen Sports";
       case "ja":
-        return home + " vs " + away + " — " + league + " AI試合分析・予測 | Tianwen Sports";
+        return home + " 対 " + away + " 試合・選手データ分析とAI勝敗予想【" + league + "】";
       case "ko":
         return home + " vs " + away + " — " + league + " AI 경기 분석 및 예측 | Tianwen Sports";
       case "pt":
@@ -1113,7 +1113,7 @@ public final class TianwenSeoI18n {
         return league
             + " "
             + home
-            + " vs "
+            + " 対 "
             + away
             + "（"
             + matchTime
@@ -1121,7 +1121,7 @@ public final class TianwenSeoI18n {
             + modelName
             + " AI信頼度スコア "
             + rate
-            + "/100。ポアソン確率・オッズ推移・確定検証結果を確認。";
+            + "/100。試合スタッツ・選手データ傾向、オッズ確率推移、7日間無料AI勝敗予想と確定検証結果を確認。";
       case "ko":
         return league
             + " "
