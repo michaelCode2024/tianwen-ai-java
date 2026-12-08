@@ -194,9 +194,13 @@ public class TianwenSeoController {
       TianwenSeoI18n.appendSitemapMultilangUrls(sb, origin, h[0], today, h[2], h[1]);
     }
 
+    // Sitemap 仅收录高权重已完场复盘单场页（最多 20 场），避免未开赛锁定薄页稀释整站抓取预算
     List<Map<String, Object>> recent = collectIndexableMatches("all", 80);
     Set<String> seenIds = new LinkedHashSet<>();
     for (Map<String, Object> row : recent) {
+      String st = str(row.get("result_status")).trim();
+      boolean locked = Boolean.TRUE.equals(row.get("locked"));
+      if (locked || st.isEmpty() || "0".equals(st) || "9".equals(st)) continue;
       String id = str(row.get("id")).trim();
       if (id.isEmpty() || !seenIds.add(id)) continue;
       TianwenSportsDict.enrichBilingualFields(row);
@@ -204,6 +208,7 @@ public class TianwenSeoController {
       String enPath = "/match/" + urlSeg(slug);
       String lastMod = extractDateOnly(str(row.get("match_time")), today);
       TianwenSeoI18n.appendSitemapMultilangUrls(sb, origin, enPath, lastMod, "daily", "0.7");
+      if (seenIds.size() >= 20) break;
     }
 
     sb.append("</urlset>\n");
@@ -564,8 +569,46 @@ public class TianwenSeoController {
     }
     body.append("</div></section>");
 
+    // Quantitative Guide & Membership Highlights (thickens hub pages for search ranking)
+    body.append("<section class=\"sec\"><div class=\"wrap\">");
+    body.append("<h2>").append(esc(TianwenSeoI18n.tx(lang, "hub.guide.title"))).append("</h2>");
+    body.append("<div style=\"display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:16px\">");
+    for (int i = 1; i <= 3; i++) {
+      body.append("<article style=\"background:#fff;border:1px solid #E5E7EB;border-radius:14px;padding:18px\">");
+      body.append("<h3 style=\"margin:0 0 8px;font-size:16px\">")
+          .append(esc(TianwenSeoI18n.tx(lang, "hub.guide.c" + i + ".title")))
+          .append("</h3>");
+      body.append("<p style=\"margin:0;font-size:14px;line-height:1.65;color:#475569\">")
+          .append(esc(TianwenSeoI18n.tx(lang, "hub.guide.c" + i + ".body")))
+          .append("</p></article>");
+    }
+    body.append("</div></div></section>");
+
+    // Hub FAQ section + matching FAQPage JSON-LD for rich snippets
+    String faqQ1 = TianwenSeoI18n.tx(lang, "hub.faq.q1");
+    String faqA1 = TianwenSeoI18n.tx(lang, "hub.faq.a1");
+    String faqQ2 = TianwenSeoI18n.tx(lang, "hub.faq.q2");
+    String faqA2 = TianwenSeoI18n.tx(lang, "hub.faq.a2");
+    String faqQ3 = TianwenSeoI18n.tx(lang, "hub.faq.q3");
+    String faqA3 = TianwenSeoI18n.tx(lang, "hub.faq.a3");
+    body.append("<section class=\"sec white\"><div class=\"wrap\">");
+    body.append("<h2>").append(esc(TianwenSeoI18n.tx(lang, "hub.faq.title"))).append("</h2>");
+    body.append("<div style=\"display:grid;gap:12px;margin-top:16px;max-width:900px\">");
+    String[][] faqPairs = {{faqQ1, faqA1}, {faqQ2, faqA2}, {faqQ3, faqA3}};
+    for (String[] pair : faqPairs) {
+      body.append("<details style=\"background:#F8FAFC;border:1px solid #E5E7EB;border-radius:12px;padding:14px 16px\">");
+      body.append("<summary style=\"font-weight:700;cursor:pointer;font-size:15px\">")
+          .append(esc(pair[0]))
+          .append("</summary>");
+      body.append("<p style=\"margin:10px 0 0;font-size:14px;line-height:1.65;color:#475569\">")
+          .append(esc(pair[1]))
+          .append("</p></details>");
+    }
+    body.append("</div></div></section>");
+
     String jsonLd =
-        "{\"@context\":\"https://schema.org\",\"@type\":\"CollectionPage\","
+        "{\"@context\":\"https://schema.org\",\"@graph\":["
+            + "{\"@type\":\"CollectionPage\","
             + "\"name\":\""
             + jsonEsc(title)
             + "\",\"description\":\""
@@ -574,7 +617,12 @@ public class TianwenSeoController {
             + jsonEsc(canonical)
             + "\",\"isPartOf\":{\"@type\":\"WebSite\",\"name\":\"Tianwen Sports AI\",\"alternateName\":[\"天问体育\",\"天问体育 AI\",\"天问量化体育\",\"Tianwen Sports\"],\"url\":\""
             + jsonEsc(origin)
-            + "/\",\"sameAs\":[\"https://kitspry.com/sports-ai/\",\"https://kitspry.com/zh/sports-ai/\",\"https://t.me/KitSpryCloud\"]}}";
+            + "/\",\"sameAs\":[\"https://kitspry.com/sports-ai/\",\"https://kitspry.com/zh/sports-ai/\",\"https://t.me/KitSpryCloud\"]}},"
+            + "{\"@type\":\"FAQPage\",\"mainEntity\":["
+            + "{\"@type\":\"Question\",\"name\":\"" + jsonEsc(faqQ1) + "\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"" + jsonEsc(faqA1) + "\"}},"
+            + "{\"@type\":\"Question\",\"name\":\"" + jsonEsc(faqQ2) + "\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"" + jsonEsc(faqA2) + "\"}},"
+            + "{\"@type\":\"Question\",\"name\":\"" + jsonEsc(faqQ3) + "\",\"acceptedAnswer\":{\"@type\":\"Answer\",\"text\":\"" + jsonEsc(faqA3) + "\"}}"
+            + "]}]}";
 
     String html =
         wrapLayout(
@@ -1223,6 +1271,8 @@ public class TianwenSeoController {
     String jsonLd =
         buildMatchJsonLd(item, home, away, league, matchTime, desc, canonical, origin, lang);
 
+    String rawResultStatus = str(item.get("result_status")).trim();
+    boolean thinUnsettledMatch = locked || rawResultStatus.isEmpty() || "0".equals(rawResultStatus) || "9".equals(rawResultStatus);
     String html =
         wrapLayout(
             lang,
@@ -1234,7 +1284,7 @@ public class TianwenSeoController {
             jsonLd,
             body.toString(),
             buildHumanAppUrl(lang, null, id),
-            !indexable);
+            !indexable || thinUnsettledMatch);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("text/html;charset=UTF-8"))
         .cacheControl(CacheControl.maxAge(java.time.Duration.ofMinutes(3)).cachePublic())
