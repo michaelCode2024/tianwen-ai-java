@@ -1385,7 +1385,7 @@ public class TianwenH5Controller {
       if (existing != null) {
         for (SysNotice item : existing) {
           String title = item.getNoticeTitle() == null ? "" : item.getNoticeTitle();
-          if (title.contains("若依") || title.contains("2018-07-01")) {
+          if (title.contains("若依") || title.toLowerCase(java.util.Locale.ROOT).contains("ruoyi") || title.contains("2018-07-01")) {
             if ("0".equals(item.getStatus())) {
               item.setStatus("1");
               sysNoticeService.updateNotice(item);
@@ -1428,6 +1428,31 @@ public class TianwenH5Controller {
   }
 
   /**
+   * 清洗公告富文本内容中的 HTML 标签与常见实体，返回适合 H5 顶部条与弹窗展示的纯文本。
+   *
+   * @param raw 数据库原始公告正文（可能包含富文本 HTML 片段）
+   * @return 去除标签并规整空白后的纯文本；入参为空时返回空串
+   */
+  private static String sanitizeAnnouncementPlainText(String raw) {
+    if (raw == null || raw.isEmpty()) {
+      return "";
+    }
+    String text = raw
+        .replaceAll("(?i)<br\\s*/?>", " ")
+        .replaceAll("(?i)</(p|div|li|tr|h[1-6])>", " ")
+        .replaceAll("<[^>]+>", "")
+        .replace("&nbsp;", " ")
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replaceAll("\\s+", " ")
+        .trim();
+    return text;
+  }
+
+  /**
    * 公开获取当前启用的天问体育前台系统公告与活动弹窗（复用 RuoYi sys_notice 表，status='0' 为展示中）。
    */
   @GetMapping("/announcements")
@@ -1441,13 +1466,21 @@ public class TianwenH5Controller {
     java.util.List<SysNotice> rows = sysNoticeService.selectNoticeList(query);
     java.util.List<Map<String, Object>> items = new java.util.ArrayList<>();
     for (SysNotice n : rows) {
+      if (n == null || !"0".equals(n.getStatus())) {
+        continue;
+      }
+      String plainTitle = sanitizeAnnouncementPlainText(n.getNoticeTitle());
+      String plainContent = sanitizeAnnouncementPlainText(n.getNoticeContent());
+      if (plainTitle.isEmpty() && plainContent.isEmpty()) {
+        continue;
+      }
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("id", n.getNoticeId());
-      row.put("title", n.getNoticeTitle());
-      row.put("content", n.getNoticeContent());
+      row.put("title", plainTitle);
+      row.put("content", plainContent);
       row.put("noticeType", n.getNoticeType());
       row.put("displayMode", resolveAnnouncementDisplayMode(n.getNoticeType()));
-      row.put("enabled", "0".equals(n.getStatus()));
+      row.put("enabled", true);
       row.put("updateTime", resolveAnnouncementUpdateFingerprint(n));
       items.add(row);
     }
