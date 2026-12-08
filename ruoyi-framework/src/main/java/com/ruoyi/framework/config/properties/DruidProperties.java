@@ -67,6 +67,21 @@ public class DruidProperties
         /** 配置网络超时时间，等待数据库操作完成的网络超时时间，单位是毫秒 */
         datasource.setSocketTimeout(socketTimeout);
 
+        /**
+         * 显式透传 MySQL Connector/J 连接与读取超时及 TCP 保活属性，
+         * 避免跨网握手阶段因丢包导致建连线程无限期阻塞。
+         */
+        datasource.addConnectionProperty("connectTimeout", String.valueOf(connectTimeout));
+        datasource.addConnectionProperty("socketTimeout", String.valueOf(socketTimeout));
+        datasource.addConnectionProperty("tcpKeepAlive", "true");
+
+        /** 开启空闲连接保活与断连自动重试，防止跨境链路静默断开造成死连接 */
+        datasource.setKeepAlive(true);
+        datasource.setKeepAliveBetweenTimeMillis(120000);
+        datasource.setConnectionErrorRetryAttempts(3);
+        datasource.setTimeBetweenConnectErrorMillis(2000);
+        datasource.setBreakAfterAcquireFailure(false);
+
         /** 配置间隔多久才进行一次检测，检测需要关闭的空闲连接，单位是毫秒 */
         datasource.setTimeBetweenEvictionRunsMillis(timeBetweenEvictionRunsMillis);
 
