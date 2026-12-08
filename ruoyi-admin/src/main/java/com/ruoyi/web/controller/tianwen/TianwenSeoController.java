@@ -1640,7 +1640,7 @@ public class TianwenSeoController {
         .append("          if (!a || !window.KitSpryPulse || typeof window.KitSpryPulse.track !== 'function') return;\n")
         .append("          var href = a.getAttribute('href') || '';\n")
         .append("          var txt = (a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 80);\n")
-        .append("          if (/spaceiax\\.com\\/(pay\\/|checkout\\/|dashboard)/i.test(href)) {\n")
+        .append("          if (/(?:merchant\\.spaceiax\\.com|spaceiax\\.com\\/(?:pay\\/|checkout\\/|dashboard))/i.test(href)) {\n")
         .append("            window.KitSpryPulse.track('checkout_click', txt || href, href);\n")
         .append("            return;\n")
         .append("          }\n")

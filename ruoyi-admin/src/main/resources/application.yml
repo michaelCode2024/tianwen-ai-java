@@ -192,4 +192,4 @@ tianwen:
     bridge-secret: ${OPS_BRIDGE_SECRET:}
     bot-token: ${TG_REPORT_BOT_TOKEN:}
     chat-id: ${TG_REPORT_CHAT_ID:}
-    admin-url: ${TIANWEN_ADMIN_URL:https://sports.kitspry.com/tianwen-admin.html}
+    admin-url: ${TIANWEN_ADMIN_URL:https://sports-admin.kitspry.com}
