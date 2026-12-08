@@ -1509,10 +1509,10 @@
           requireAudit: false,
           tgNotifyEnabled: true
         },
-        postQuery: { status: "", authorType: "all", q: "", page: 1, pageSize: 15 },
-        postsData: { items: [], total: 0, page: 1, pageSize: 15 },
-        commentQuery: { status: "", q: "", page: 1, pageSize: 15 },
-        commentsData: { items: [], total: 0, page: 1, pageSize: 15 }
+        postQuery: { status: "", authorType: "all", q: "", page: 1, pageSize: 10 },
+        postsData: { items: [], total: 0, page: 1, pageSize: 10 },
+        commentQuery: { status: "", q: "", page: 1, pageSize: 10 },
+        commentsData: { items: [], total: 0, page: 1, pageSize: 10 }
       },
       logs: {
         days: 7,
@@ -1522,8 +1522,180 @@
         loaded: false,
         error: "",
         data: null
-      }
+      },
+      tablePager: {
+        list: { page: 1, pageSize: 10 },
+        ann: { page: 1, pageSize: 10 },
+        logs: { page: 1, pageSize: 10 }
+      },
+      annItems: []
     };
+
+    /**
+     * 按通用前端分页状态截取当前页行数据，并在数据量缩小时自动钳制页码。
+     * @param {"list"|"ann"|"logs"} key 表格分页状态键
+     * @param {Array} rows 全量数据行数组
+     * @returns {Array} 当前页应渲染的行切片
+     */
+    function sliceClientRows(key, rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      const st = state.tablePager[key] || { page: 1, pageSize: 10 };
+      const size = Math.max(1, Number(st.pageSize) || 10);
+      const totalPages = Math.max(1, Math.ceil(list.length / size));
+      st.page = Math.min(Math.max(1, Number(st.page) || 1), totalPages);
+      state.tablePager[key] = st;
+      const start = (st.page - 1) * size;
+      return list.slice(start, start + size);
+    }
+
+    /**
+     * 渲染通用表格分页栏；当总条数不超过 10 条时自动隐藏。
+     * @param {"list"|"ann"|"logs"} key 表格分页状态键
+     * @param {number} total 数据总条数
+     * @returns {string} 分页栏 HTML 字符串
+     */
+    function renderClientPager(key, total) {
+      const safeTotal = Math.max(0, Number(total) || 0);
+      if (safeTotal <= 10) return "";
+      const st = state.tablePager[key] || { page: 1, pageSize: 10 };
+      const size = Math.max(1, Number(st.pageSize) || 10);
+      const totalPages = Math.max(1, Math.ceil(safeTotal / size));
+      const page = Math.min(Math.max(1, Number(st.page) || 1), totalPages);
+      return `
+        <div class="cm-pager" style="padding:12px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;">
+          <span>第 <b class="mono">${page}</b> / <b class="mono">${totalPages}</b> 页（共 ${safeTotal} 条）</span>
+          <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;">
+            <select class="btn-sm" data-tw-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;">
+              ${[10, 20, 50].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
+            </select>
+            <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page - 1}" ${page <= 1 ? "disabled" : ""}>上一页</button>
+            <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page + 1}" ${page >= totalPages ? "disabled" : ""}>下一页</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * 为指定容器内的通用分页控件绑定翻页与每页条数切换事件。
+     * @param {HTMLElement} root 渲染容器
+     * @param {"list"|"ann"|"logs"} key 表格分页状态键
+     * @param {Function} rerender 重新渲染回调
+     */
+    function bindClientPager(root, key, rerender) {
+      if (!root) return;
+      root.querySelectorAll(`button[data-tw-pager-key="${key}"]`).forEach(btn => {
+        btn.onclick = () => {
+          const next = Number(btn.dataset.twPagerGo || 1);
+          if (Number.isFinite(next) && next >= 1) {
+            state.tablePager[key].page = next;
+            rerender();
+          }
+        };
+      });
+      const sel = root.querySelector(`select[data-tw-pager-size="${key}"]`);
+      if (sel) {
+        sel.onchange = () => {
+          state.tablePager[key].pageSize = Math.max(1, Number(sel.value) || 10);
+          state.tablePager[key].page = 1;
+          rerender();
+        };
+      }
+    }
+
+    /** 渲染系统公告管理视图与公告列表分页。 */
+    function renderAnnouncementsView() {
+      const wrap = document.getElementById("announcementsView");
+      if (!wrap) return;
+      const items = Array.isArray(state.annItems) ? state.annItems : [];
+      const pagedAnn = sliceClientRows("ann", items);
+      wrap.innerHTML = `
+        <div class="table-card" style="padding:18px 20px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+            <div>
+              <h3 style="margin:0;font-size:16px;">发布天问 H5 系统公告与活动弹窗</h3>
+              <div style="font-size:12.5px;color:#64748b;margin-top:3px;">开启后将实时同步到天问体育 H5 首页弹窗或顶部通知条，修改后当日立即对用户重新触达</div>
+            </div>
+            <button type="button" class="btn-pri" id="twAnnAddBtn">保存并发布</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+            <input id="twAnnTitle" class="input" placeholder="公告角标标题（如：年末限时礼遇 · 至12月31日）" />
+            <select id="twAnnType" class="input">
+              <option value="2">居中活动弹窗（推荐默认）</option>
+              <option value="3">弹窗 + 首页顶部条</option>
+              <option value="1">仅首页顶部条</option>
+            </select>
+            <input id="twAnnContent" class="input" placeholder="公告正文内容..." style="grid-column:span 2;" />
+          </div>
+        </div>
+        <div class="table-card" style="padding:18px 20px;">
+          <h3 style="margin:0 0 12px 0;font-size:15px;">已发布公告（${items.length} 条）</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>展示状态</th><th>操作</th></tr></thead>
+              <tbody>
+                ${pagedAnn.length ? pagedAnn.map(a => `
+                  <tr>
+                    <td class="mono">#${a.id}</td>
+                    <td><strong>${esc(a.title)}</strong></td>
+                    <td><span class="badge" style="background:#EEF2FF;color:#4338CA;">${annModeLabel(a.noticeType)}</span></td>
+                    <td style="max-width:360px;">${esc(a.content)}</td>
+                    <td>
+                      <div style="display:inline-flex;align-items:center;gap:8px;">
+                        <button type="button" class="ks-switch ${a.enabled ? "on" : ""}" role="switch" aria-checked="${a.enabled ? "true" : "false"}" data-tw-ann-toggle="${a.id}" data-enabled="${a.enabled ? "1" : "0"}">
+                          <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
+                        </button>
+                        <span style="font-size:12.5px;color:#475569;">${a.enabled ? "展示中" : "已停用"}</span>
+                      </div>
+                    </td>
+                    <td><button type="button" class="btn-ghost" data-tw-ann-del="${a.id}">删除</button></td>
+                  </tr>
+                `).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px;">暂无系统公告</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+          ${renderClientPager("ann", items.length)}
+        </div>
+      `;
+      bindClientPager(wrap, "ann", renderAnnouncementsView);
+      document.getElementById("twAnnAddBtn").onclick = async () => {
+        const title = String(document.getElementById("twAnnTitle")?.value || "").trim();
+        const content = String(document.getElementById("twAnnContent")?.value || "").trim();
+        const noticeType = String(document.getElementById("twAnnType")?.value || "2");
+        if (!title || !content) return;
+        await apiPostJson("/api/h5/admin/announcements", { title, content, noticeType, enabled: true });
+        showToast("系统公告已发布并同步前台");
+        await loadAnnouncementsView();
+      };
+      wrap.querySelectorAll("[data-tw-ann-toggle]").forEach(btn => {
+        btn.onclick = async () => {
+          if (btn.classList.contains("loading")) return;
+          const nextEnabled = btn.dataset.enabled !== "1";
+          btn.classList.add("loading");
+          try {
+            await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnToggle)}`, {
+              method: "PUT",
+              credentials: "include",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ enabled: nextEnabled })
+            });
+            showToast(nextEnabled ? "公告已启用" : "公告已停用");
+            await loadAnnouncementsView();
+          } finally {
+            btn.classList.remove("loading");
+          }
+        };
+      });
+      wrap.querySelectorAll("[data-tw-ann-del]").forEach(btn => {
+        btn.onclick = async () => {
+          await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnDel)}`, {
+            method: "DELETE",
+            credentials: "include"
+          });
+          showToast("公告已删除");
+          await loadAnnouncementsView();
+        };
+      });
+    }
 
     /** 转义 HTML 特殊字符，防止动态字段注入。 */
     function esc(v) {
@@ -1864,6 +2036,7 @@
         root.innerHTML = renderEmptyState(state.emptyHint || "这一天还没有赛前快照", "可切换其他日期或数据源查看历史记录");
         return;
       }
+      const pagedItems = sliceClientRows("list", items);
       root.innerHTML = `
         <div class="table-scroll">
           <table>
@@ -1873,7 +2046,7 @@
               </tr>
             </thead>
             <tbody>
-              ${items.map(item => {
+              ${pagedItems.map(item => {
                 const markets = item.markets || [];
                 return `<tr data-id="${esc(item.match_id)}" class="${String(item.match_id) === String(state.selectedId) ? "on" : ""}">
                   <td><span class="mono">${esc((item.match_time || "").slice(11, 16) || "-")}</span><div class="league">${esc(item.league_name || "-")}</div></td>
@@ -1888,8 +2061,10 @@
             </tbody>
           </table>
         </div>
+        ${renderClientPager("list", items.length)}
       `;
       root.querySelectorAll("tr[data-id]").forEach(el => el.onclick = () => loadDetail(el.dataset.id));
+      bindClientPager(root, "list", renderList);
     }
 
     /** 渲染右侧赛事分析抽屉内容。 */
@@ -2126,92 +2301,8 @@
       if (!wrap) return;
       try {
         const res = await api("/api/h5/admin/announcements");
-        const items = Array.isArray(res.items) ? res.items : [];
-        wrap.innerHTML = `
-          <div class="table-card" style="padding:18px 20px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-              <div>
-                <h3 style="margin:0;font-size:16px;">发布天问 H5 系统公告与活动弹窗</h3>
-                <div style="font-size:12.5px;color:#64748b;margin-top:3px;">开启后将实时同步到天问体育 H5 首页弹窗或顶部通知条，修改后当日立即对用户重新触达</div>
-              </div>
-              <button type="button" class="btn-pri" id="twAnnAddBtn">保存并发布</button>
-            </div>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
-              <input id="twAnnTitle" class="input" placeholder="公告角标标题（如：年末限时礼遇 · 至12月31日）" />
-              <select id="twAnnType" class="input">
-                <option value="2">居中活动弹窗（推荐默认）</option>
-                <option value="3">弹窗 + 首页顶部条</option>
-                <option value="1">仅首页顶部条</option>
-              </select>
-              <input id="twAnnContent" class="input" placeholder="公告正文内容..." style="grid-column:span 2;" />
-            </div>
-          </div>
-          <div class="table-card" style="padding:18px 20px;">
-            <h3 style="margin:0 0 12px 0;font-size:15px;">已发布公告（${items.length} 条）</h3>
-            <div class="table-scroll">
-              <table>
-                <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>展示状态</th><th>操作</th></tr></thead>
-                <tbody>
-                  ${items.length ? items.map(a => `
-                    <tr>
-                      <td class="mono">#${a.id}</td>
-                      <td><strong>${esc(a.title)}</strong></td>
-                      <td><span class="badge" style="background:#EEF2FF;color:#4338CA;">${annModeLabel(a.noticeType)}</span></td>
-                      <td style="max-width:360px;">${esc(a.content)}</td>
-                      <td>
-                        <div style="display:inline-flex;align-items:center;gap:8px;">
-                          <button type="button" class="ks-switch ${a.enabled ? "on" : ""}" role="switch" aria-checked="${a.enabled ? "true" : "false"}" data-tw-ann-toggle="${a.id}" data-enabled="${a.enabled ? "1" : "0"}">
-                            <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
-                          </button>
-                          <span style="font-size:12.5px;color:#475569;">${a.enabled ? "展示中" : "已停用"}</span>
-                        </div>
-                      </td>
-                      <td><button type="button" class="btn-ghost" data-tw-ann-del="${a.id}">删除</button></td>
-                    </tr>
-                  `).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px;">暂无系统公告</td></tr>`}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-        document.getElementById("twAnnAddBtn").onclick = async () => {
-          const title = String(document.getElementById("twAnnTitle")?.value || "").trim();
-          const content = String(document.getElementById("twAnnContent")?.value || "").trim();
-          const noticeType = String(document.getElementById("twAnnType")?.value || "2");
-          if (!title || !content) return;
-          await apiPostJson("/api/h5/admin/announcements", { title, content, noticeType, enabled: true });
-          showToast("系统公告已发布并同步前台");
-          await loadAnnouncementsView();
-        };
-        wrap.querySelectorAll("[data-tw-ann-toggle]").forEach(btn => {
-          btn.onclick = async () => {
-            if (btn.classList.contains("loading")) return;
-            const nextEnabled = btn.dataset.enabled !== "1";
-            btn.classList.add("loading");
-            try {
-              await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnToggle)}`, {
-                method: "PUT",
-                credentials: "include",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ enabled: nextEnabled })
-              });
-              showToast(nextEnabled ? "公告已启用" : "公告已停用");
-              await loadAnnouncementsView();
-            } finally {
-              btn.classList.remove("loading");
-            }
-          };
-        });
-        wrap.querySelectorAll("[data-tw-ann-del]").forEach(btn => {
-          btn.onclick = async () => {
-            await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnDel)}`, {
-              method: "DELETE",
-              credentials: "include"
-            });
-            showToast("公告已删除");
-            await loadAnnouncementsView();
-          };
-        });
+        state.annItems = Array.isArray(res.items) ? res.items : [];
+        renderAnnouncementsView();
       } catch (err) {
         wrap.innerHTML = renderEmptyCard("加载公告失败", err?.message || "请检查登录状态");
       }
@@ -2742,13 +2833,16 @@
             </table>
           </div>
 
-          <div class="cm-pager">
+          ${postTotal > 10 ? `<div class="cm-pager">
             <span>第 <b class="mono">${pq.page}</b> / <b class="mono">${postTotalPages}</b> 页（共 ${postTotal} 条）</span>
-            <div class="cm-action-group">
+            <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;">
+              <select class="btn-sm" id="cmPostPageSizeSelect" aria-label="每页条数" style="height:30px;padding:0 8px;">
+                ${[10, 20, 50].map(s => `<option value="${s}" ${Number(pq.pageSize) === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
+              </select>
               <button type="button" class="btn-sm" id="cmPostPrevBtn" ${pq.page <= 1 ? "disabled" : ""}>上一页</button>
               <button type="button" class="btn-sm" id="cmPostNextBtn" ${pq.page >= postTotalPages ? "disabled" : ""}>下一页</button>
             </div>
-          </div>
+          </div>` : ""}
         </section>
 
         <section class="cm-panel">
@@ -2838,13 +2932,16 @@
             </table>
           </div>
 
-          <div class="cm-pager">
+          ${cmtTotal > 10 ? `<div class="cm-pager">
             <span>第 <b class="mono">${cq.page}</b> / <b class="mono">${cmtTotalPages}</b> 页（共 ${cmtTotal} 条）</span>
-            <div class="cm-action-group">
+            <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;">
+              <select class="btn-sm" id="cmCmtPageSizeSelect" aria-label="每页条数" style="height:30px;padding:0 8px;">
+                ${[10, 20, 50].map(s => `<option value="${s}" ${Number(cq.pageSize) === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
+              </select>
               <button type="button" class="btn-sm" id="cmCmtPrevBtn" ${cq.page <= 1 ? "disabled" : ""}>上一页</button>
               <button type="button" class="btn-sm" id="cmCmtNextBtn" ${cq.page >= cmtTotalPages ? "disabled" : ""}>下一页</button>
             </div>
-          </div>
+          </div>` : ""}
         </section>
       `;
 
@@ -2889,7 +2986,15 @@
       const postResetBtn = document.getElementById("cmPostResetBtn");
       if (postResetBtn) {
         postResetBtn.onclick = () => {
-          state.community.postQuery = { status: "", authorType: "all", q: "", page: 1, pageSize: 15 };
+          state.community.postQuery = { status: "", authorType: "all", q: "", page: 1, pageSize: 10 };
+          loadCommunityPosts();
+        };
+      }
+      const postSizeSel = document.getElementById("cmPostPageSizeSelect");
+      if (postSizeSel) {
+        postSizeSel.onchange = () => {
+          state.community.postQuery.pageSize = Math.max(1, Number(postSizeSel.value) || 10);
+          state.community.postQuery.page = 1;
           loadCommunityPosts();
         };
       }
@@ -2922,7 +3027,15 @@
       const cmtResetBtn = document.getElementById("cmCmtResetBtn");
       if (cmtResetBtn) {
         cmtResetBtn.onclick = () => {
-          state.community.commentQuery = { status: "", q: "", page: 1, pageSize: 15 };
+          state.community.commentQuery = { status: "", q: "", page: 1, pageSize: 10 };
+          loadCommunityComments();
+        };
+      }
+      const cmtSizeSel = document.getElementById("cmCmtPageSizeSelect");
+      if (cmtSizeSel) {
+        cmtSizeSel.onchange = () => {
+          state.community.commentQuery.pageSize = Math.max(1, Number(cmtSizeSel.value) || 10);
+          state.community.commentQuery.page = 1;
           loadCommunityComments();
         };
       }
@@ -3123,7 +3236,7 @@
                 </tr>
               </thead>
               <tbody>
-                ${items.map(it => `
+                ${sliceClientRows("logs", items).map(it => `
                   <tr>
                     <td class="mono" style="white-space:nowrap;">${esc(it.createdAt)}</td>
                     <td><span class="log-pill ${logPillClass(it.category)}">${esc(it.categoryLabel)}</span></td>
@@ -3135,15 +3248,17 @@
                   </tr>`).join("")}
               </tbody>
             </table>
-          </div>` : renderEmptyState("暂无匹配的日志记录", "可切换时间窗或调整分类与关键词后重试")}
+          </div>${renderClientPager("logs", items.length)}` : renderEmptyState("暂无匹配的日志记录", "可切换时间窗或调整分类与关键词后重试")}
         </section>
       `;
 
+      bindClientPager(root, "logs", renderLogsAnalytics);
       root.querySelectorAll("button[data-log-days]").forEach(btn => {
         btn.onclick = () => {
           const dVal = Number(btn.dataset.logDays || 7);
           if (state.logs.days !== dVal) {
             state.logs.days = dVal;
+            state.tablePager.logs.page = 1;
             loadLogsAnalytics();
           }
         };
@@ -3153,6 +3268,7 @@
           const cVal = btn.dataset.logCat || "";
           if (state.logs.category !== cVal) {
             state.logs.category = cVal;
+            state.tablePager.logs.page = 1;
             loadLogsAnalytics();
           }
         };
@@ -3162,11 +3278,13 @@
         searchEl.onkeydown = e => {
           if (e.key === "Enter") {
             state.logs.q = searchEl.value || "";
+            state.tablePager.logs.page = 1;
             loadLogsAnalytics();
           }
         };
         searchEl.onsearch = () => {
           state.logs.q = searchEl.value || "";
+          state.tablePager.logs.page = 1;
           loadLogsAnalytics();
         };
       }
