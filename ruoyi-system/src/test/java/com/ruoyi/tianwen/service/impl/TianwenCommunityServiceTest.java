@@ -360,7 +360,7 @@ class TianwenCommunityServiceTest {
                     "community-test-secret",
                     "",
                     "",
-                    "https://sports.kitspry.com/tianwen-admin.html",
+                    "https://sports-admin.kitspry.com",
                     null,
                     DIRECT_EXECUTOR);
 
@@ -371,7 +371,7 @@ class TianwenCommunityServiceTest {
                     "英超 · 阿森纳 vs 切尔西",
                     "看好主队小胜一球");
 
-            // 2. 官方战报动态通知：必须包含 [官方战报/AI观察员] 前缀与 [官方动态] 横幅
+            // 2. 官方战报动态已并入每日统一汇总日报，不再逐条触发即时 Telegram 通知
             TianwenCommunityPost officialPost = new TianwenCommunityPost();
             officialPost.setId(601L);
             officialPost.setPostType("MATCH_RECAP");
@@ -380,7 +380,7 @@ class TianwenCommunityServiceTest {
             officialPost.setContent("【完场战报复盘】英超｜利物浦 vs 曼城 终场比分 2-1，赛前模型方向评估：全赢命中。");
             realAlertSvc.notifyCommunityOfficialPost(officialPost);
 
-            assertEquals(2, receivedPayloads.size());
+            assertEquals(1, receivedPayloads.size());
 
             JSONObject userAlert = receivedPayloads.get(0);
             assertTrue(userAlert.getString("title").contains("[真实用户互动]"));
@@ -389,13 +389,6 @@ class TianwenCommunityServiceTest {
             assertTrue(userLines.contains("138****8000"));
             assertFalse(userLines.contains("13800138000"));
             assertTrue(userLines.contains("看好主队小胜一球"));
-
-            JSONObject officialAlert = receivedPayloads.get(1);
-            assertTrue(officialAlert.getString("title").contains("[官方战报/AI观察员]"));
-            assertTrue(officialAlert.getString("banner").startsWith("[官方动态]"));
-            String officialLines = officialAlert.getJSONArray("lines").toJavaList(String.class).toString();
-            assertTrue(officialLines.contains("官方战报 / AI观察员"));
-            assertTrue(officialLines.contains("m-recap-601"));
         } finally {
             server.stop(0);
         }

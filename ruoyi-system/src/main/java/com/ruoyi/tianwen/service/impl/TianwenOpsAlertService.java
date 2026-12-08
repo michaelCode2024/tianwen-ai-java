@@ -111,7 +111,7 @@ public class TianwenOpsAlertService {
             @Value("${tianwen.ops.bridge-secret:}") String bridgeSecret,
             @Value("${tianwen.ops.bot-token:}") String botToken,
             @Value("${tianwen.ops.chat-id:}") String chatId,
-            @Value("${tianwen.ops.admin-url:https://sports.kitspry.com/tianwen-admin.html}") String adminUrl,
+            @Value("${tianwen.ops.admin-url:https://sports-admin.kitspry.com}") String adminUrl,
             @Value("${tianwen.ops.pulse-conversion-url:https://kitspry.com/api/pulse/conversion}") String pulseConversionUrl,
             @Value("${tianwen.ops.pulse-api-key:}") String pulseApiKey,
             ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
@@ -190,7 +190,7 @@ public class TianwenOpsAlertService {
         }
         this.chatId = resolvedChat;
         String resolvedAdmin = resolveConfig(adminUrl, "TIANWEN_ADMIN_URL");
-        this.adminUrl = resolvedAdmin.isEmpty() ? "https://sports.kitspry.com/tianwen-admin.html" : resolvedAdmin;
+        this.adminUrl = resolvedAdmin.isEmpty() ? "https://sports-admin.kitspry.com" : resolvedAdmin;
         String resolvedPulseUrl = resolveConfig(pulseConversionUrl, "PULSE_CONVERSION_URL");
         this.pulseConversionUrl = resolvedPulseUrl.isEmpty() ? DEFAULT_PULSE_CONVERSION_URL : resolvedPulseUrl;
         this.pulseApiKey = resolveConfig(pulseApiKey, "PULSE_API_KEY");
@@ -785,7 +785,8 @@ public class TianwenOpsAlertService {
     }
 
     /**
-     * 在每日定时或手动生成官方战报动态入库后异步推送通知卡片。
+     * 记录官方战报动态入库日志。
+     * 官方战报动态已并入每日统一汇总日报展示，不再逐条触发即时 Telegram 通知。
      *
      * @param post 已入库的官方战报动态实体
      */
@@ -794,32 +795,8 @@ public class TianwenOpsAlertService {
             return;
         }
         String postType = trimToEmpty(post.getPostType());
-        String typeLabel = "MATCH_RECAP".equalsIgnoreCase(postType)
-                ? "完场命中复盘"
-                : ("MATCH_PREVIEW".equalsIgnoreCase(postType) ? "焦点赛事预告" : "官方动态");
         String matchRef = trimToEmpty(post.getMatchId());
-        String snippet = abbreviateText(post.getContent(), 400);
-        String nowBj = nowBeijing();
-
-        List<String> lines = new ArrayList<>();
-        lines.add("• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）");
-        lines.add("• <b>发布身份：</b>官方战报 / AI观察员");
-        lines.add("• <b>动态类型：</b>" + htmlEsc(typeLabel));
-        if (!matchRef.isEmpty()) {
-            lines.add("• <b>关联赛事：</b><code>" + htmlEsc(matchRef) + "</code>");
-        }
-        if (!snippet.isEmpty()) {
-            lines.add("• <b>战报摘要：</b>" + htmlEsc(snippet));
-        }
-        lines.add("• <b>发布时间：</b><code>" + nowBj + "</code>（北京时间）");
-
-        String uniqueKey = nonEmptyOrDefault(post.getUniqueBizKey(), String.valueOf(post.getId()));
-        dispatchAfterCommit(
-                "📣 [官方战报/AI观察员] 【天问体育｜观赛圈官方动态】",
-                "[官方动态] " + typeLabel + "已发布至观赛圈",
-                lines,
-                "tianwen:community:official:" + uniqueKey,
-                60);
+        log.debug("官方战报动态已入库并归入统一日报汇总：type={} matchId={} id={}", postType, matchRef, post.getId());
     }
 
     /**
