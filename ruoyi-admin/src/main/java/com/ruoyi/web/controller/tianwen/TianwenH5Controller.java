@@ -206,13 +206,17 @@ public class TianwenH5Controller {
       }
     } else if (id != null && !id.trim().isEmpty()) {
       cacheKey = "match_" + id.trim();
-      Map<String, Object> detail = recommendationService.detail(id.trim(), Map.of(), null);
-      Object itemObj = detail != null ? detail.get("item") : null;
-      if (itemObj instanceof Map<?, ?> itemMap) {
-        Object aiObj = itemMap.get("aiAnalysis");
+      try {
+        Map<String, Object> detail = recommendationService.detail(id.trim(), Map.of(), null);
+        Object aiObj = detail != null ? detail.get("aiAnalysis") : null;
+        if (aiObj == null && detail != null && detail.get("item") instanceof Map<?, ?> itemMap) {
+          aiObj = itemMap.get("aiAnalysis");
+        }
         if (aiObj instanceof Map<?, ?> aiMap && !Boolean.TRUE.equals(aiMap.get("locked"))) {
           text = extractMatchSpeech(aiMap, cleanLang);
         }
+      } catch (ServiceException ignored) {
+        return ResponseEntity.noContent().build();
       }
     }
     if (text.isEmpty()) {
@@ -470,10 +474,33 @@ public class TianwenH5Controller {
     }
   }
 
+  private final java.util.concurrent.ConcurrentHashMap<String, java.util.Deque<Long>> loginIpHits =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
+  private boolean allowLoginByIp(String clientIp) {
+    String key = (clientIp == null || clientIp.isBlank()) ? "unknown" : clientIp.trim();
+    long now = System.currentTimeMillis();
+    long windowStart = now - 60_000L;
+    java.util.Deque<Long> q = loginIpHits.computeIfAbsent(key, k -> new java.util.ArrayDeque<>());
+    synchronized (q) {
+      while (!q.isEmpty() && q.peekFirst() < windowStart) {
+        q.pollFirst();
+      }
+      if (q.size() >= 20) {
+        return false;
+      }
+      q.addLast(now);
+      return true;
+    }
+  }
+
   @PostMapping("/auth/register")
-  public Map<String, Object> register(@RequestBody AuthRequest body, HttpServletRequest request) {
+  public Map<String, Object> register(@RequestBody(required = false) AuthRequest body, HttpServletRequest request) {
+    if (body == null) {
+      throw new ServiceException("请求参数不能为空", 400);
+    }
     String clientIp = resolveClientIp(request);
-    String phone = body == null || body.getPhone() == null ? "" : body.getPhone().trim();
+    String phone = body.getPhone() == null ? "" : body.getPhone().trim();
     if (!allowRegisterByIp(clientIp)) {
       recordAudit("risk_block", "H5_REGISTER_RATE_LIMITED", phone, phone, request,
           Map.of("reason", "单 IP 1 小时内注册超过 5 次"));
@@ -495,8 +522,14 @@ public class TianwenH5Controller {
    * @return 登录令牌与用户信息
    */
   @PostMapping("/auth/login")
-  public Map<String, Object> login(@RequestBody AuthRequest body, HttpServletRequest request) {
-    String phone = body == null || body.getPhone() == null ? "" : body.getPhone().trim();
+  public Map<String, Object> login(@RequestBody(required = false) AuthRequest body, HttpServletRequest request) {
+    if (body == null) {
+      throw new ServiceException("请求参数不能为空", 400);
+    }
+    if (!allowLoginByIp(resolveClientIp(request))) {
+      throw new ServiceException("登录尝试过于频繁，请稍后再试", 429);
+    }
+    String phone = body.getPhone() == null ? "" : body.getPhone().trim();
     try {
       return userService.login(body.getPhone(), body.getPassword());
     } catch (RuntimeException ex) {
@@ -509,9 +542,12 @@ public class TianwenH5Controller {
   /** 修改或首次设置独立登录密码（Google SSO 用户首次设置可免填原密码）。 */
   @PostMapping("/auth/password")
   public Map<String, Object> updatePassword(
-      @RequestBody Map<String, String> body, HttpServletRequest request) {
-    String oldPassword = body == null ? "" : body.getOrDefault("oldPassword", "");
-    String newPassword = body == null ? "" : body.getOrDefault("newPassword", "");
+      @RequestBody(required = false) Map<String, String> body, HttpServletRequest request) {
+    if (body == null) {
+      throw new ServiceException("请求参数不能为空", 400);
+    }
+    String oldPassword = body.getOrDefault("oldPassword", "");
+    String newPassword = body.getOrDefault("newPassword", "");
     return userService.updatePassword(readToken(request), oldPassword, newPassword);
   }
 
@@ -1266,8 +1302,10 @@ public class TianwenH5Controller {
   }
 
   @PostMapping("/unlock")
-  public Map<String, Object> unlock(@RequestBody UnlockRequest body, HttpServletRequest request) {
-
+  public Map<String, Object> unlock(@RequestBody(required = false) UnlockRequest body, HttpServletRequest request) {
+    if (body == null) {
+      throw new ServiceException("请求参数不能为空", 400);
+    }
     return userService.unlock(readToken(request), body.getRecommendationId(), body.getUnlockType());
   }
 
@@ -1280,7 +1318,10 @@ public class TianwenH5Controller {
 
   @PostMapping("/orders")
   public Map<String, Object> createOrder(
-      @RequestBody Map<String, Object> body, HttpServletRequest request) {
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    if (body == null) {
+      throw new ServiceException("请求参数不能为空", 400);
+    }
     return orderService.create(userService.currentUser(readToken(request)), body);
   }
 

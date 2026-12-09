@@ -91,12 +91,20 @@ public class TianwenCommunityService {
         }
     }
 
+    private volatile Map<String, Boolean> cachedConfigMap;
+    private volatile long configCacheExpiresAt = 0L;
+
     /**
-     * 读取观赛圈全部 7 项开关配置（缺失键自动回落默认值）。
+     * 读取观赛圈全部 7 项开关配置（带 60 秒内存短缓存，避免每次动态/投票请求跨网查库）。
      *
      * @return 布尔值开关映射
      */
     public Map<String, Boolean> getConfigMap() {
+        long now = System.currentTimeMillis();
+        Map<String, Boolean> snap = cachedConfigMap;
+        if (snap != null && now < configCacheExpiresAt) {
+            return new LinkedHashMap<>(snap);
+        }
         Map<String, Boolean> cfg = new LinkedHashMap<>(DEFAULT_CONFIG);
         try {
             List<Map<String, Object>> rows = communityMapper.selectAllConfig();
@@ -111,7 +119,9 @@ public class TianwenCommunityService {
         } catch (Exception e) {
             log.debug("读取观赛圈开关回退默认值: {}", e.getMessage());
         }
-        return cfg;
+        cachedConfigMap = cfg;
+        configCacheExpiresAt = now + 60_000L;
+        return new LinkedHashMap<>(cfg);
     }
 
     /**

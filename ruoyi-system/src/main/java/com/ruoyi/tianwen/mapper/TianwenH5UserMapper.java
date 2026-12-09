@@ -127,6 +127,20 @@ public interface TianwenH5UserMapper {
             @Param("vipExpireAt") LocalDateTime vipExpireAt
     );
 
+    /**
+     * 原子顺延用户会员到期时间与等级，避免并发购买时后写入覆盖前一次累加天数。
+     *
+     * @param id 用户 ID
+     * @param vipLevel 购买会员等级
+     * @param addDays 累加有效天数
+     * @return 受影响行数
+     */
+    int extendVipAtomic(
+            @Param("id") Long id,
+            @Param("vipLevel") Integer vipLevel,
+            @Param("addDays") Integer addDays
+    );
+
     List<Map<String, Object>> selectAdminList(
             @Param("q") String q,
             @Param("offset") int offset,

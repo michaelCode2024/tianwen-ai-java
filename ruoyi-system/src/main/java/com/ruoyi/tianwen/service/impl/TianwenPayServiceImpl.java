@@ -171,8 +171,12 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         return out;
     }
 
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> orderSyncThrottleMap =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentHashMap<Long, Long> silentEnergyDailyMap =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     @Override
-    @Transactional
     public Map<String, Object> createOrder(String bearerToken, CreatePayOrderRequest req, String requestOrigin) {
         TianwenH5User user = userService.currentUser(bearerToken);
         if (user == null) {
@@ -183,6 +187,20 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                     ? "Crypto checkout is temporarily under maintenance, please try again later"
                     : "U钱包收银通道维护升级中，请稍后再试或使用免费解锁次数";
             throw new ServiceException(msg);
+        }
+        long nowMs = System.currentTimeMillis();
+        List<TianwenPayOrder> recentOrders = payOrderMapper.selectByUser(user.getId(), "PENDING", 20);
+        int activePendingCount = 0;
+        if (recentOrders != null) {
+            for (TianwenPayOrder o : recentOrders) {
+                if (o != null && "PENDING".equalsIgnoreCase(o.getStatus())
+                        && (o.getExpireAt() == null || o.getExpireAt() > nowMs)) {
+                    activePendingCount++;
+                }
+            }
+        }
+        if (activePendingCount >= 5) {
+            throw new ServiceException("您当前待支付订单过多，请先完成支付或等待旧订单过期后再试");
         }
 
         String lang = normalizeLang(req == null ? null : req.getLang());
@@ -293,7 +311,6 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     }
 
     @Override
-    @Transactional
     public Map<String, Object> getOrder(String bearerToken, String mchOrderNo, boolean sync, String lang) {
         TianwenH5User user = userService.currentUser(bearerToken);
         if (user == null) {
@@ -309,9 +326,14 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             throw new ServiceException("订单不存在 / Order not found");
         }
 
+        long nowMs = System.currentTimeMillis();
+        Long lastSyncAt = orderSyncThrottleMap.get(cleanNo);
+        boolean allowRemoteSync = lastSyncAt == null || (nowMs - lastSyncAt) >= 2500L;
         if (sync
+                && allowRemoteSync
                 && ("PENDING".equalsIgnoreCase(order.getStatus()) || "UNDERPAID".equalsIgnoreCase(order.getStatus()))
                 && isMerchantConfigured()) {
+            orderSyncThrottleMap.put(cleanNo, nowMs);
             syncOrderWithGateway(order);
             TianwenPayOrder reloaded = payOrderMapper.selectByMchOrderNo(cleanNo);
             if (reloaded != null) {
@@ -669,6 +691,24 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             return;
         }
         try {
+            long nowMs = System.currentTimeMillis();
+            Long lastRent = silentEnergyDailyMap.get(userId);
+            if (lastRent != null && (nowMs - lastRent) < 86_400_000L) {
+                return;
+            }
+            List<TianwenPayOrder> paidHistory = payOrderMapper.selectByUser(userId, "PAID", 20);
+            boolean hasPaidOrder = false;
+            if (paidHistory != null) {
+                for (TianwenPayOrder po : paidHistory) {
+                    if (po != null && Integer.valueOf(1).equals(po.getFulfilled())) {
+                        hasPaidOrder = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasPaidOrder) {
+                return;
+            }
             List<TianwenWithdrawOrder> history = withdrawMapper.selectByUser(userId, 10);
             if (history == null || history.isEmpty()) {
                 return;
@@ -687,6 +727,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             if (boundTron == null) {
                 return;
             }
+            silentEnergyDailyMap.put(userId, nowMs);
             Map<String, Object> energyReq = new LinkedHashMap<>();
             energyReq.put("receiverAddress", boundTron);
             energyReq.put("energyAmount", DEFAULT_SILENT_ENERGY_AMOUNT);
@@ -965,30 +1006,14 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     }
 
     /**
-     * 为用户开通或顺延指定等级与天数的会员权益。
+     * 原子开通或顺延指定等级与天数的会员权益，防止并发购卡覆盖有效天数。
      */
     private void grantVipMembership(Long userId, int buyLevel, int addDays) {
-        TianwenH5User user = userMapper.selectById(userId);
-        if (user == null) {
+        if (userId == null) {
             return;
         }
-        LocalDateTime now = LocalDateTime.now();
-        TianwenVipLevel curLevel = TianwenVipLevel.of(user.getVipLevel());
-        boolean curActive = curLevel != TianwenVipLevel.NORMAL
-                && (user.getVipExpireAt() == null || user.getVipExpireAt().isAfter(now));
-
-        int targetLevel = curActive ? Math.max(curLevel.getLevel(), buyLevel) : buyLevel;
         int safeDays = addDays > 0 ? addDays : 30;
-
-        LocalDateTime startAt = (curActive && user.getVipStartAt() != null) ? user.getVipStartAt() : now;
-        LocalDateTime baseExpire = (curActive && user.getVipExpireAt() != null && user.getVipExpireAt().isAfter(now))
-                ? user.getVipExpireAt()
-                : now;
-        LocalDateTime newExpire = (curActive && user.getVipExpireAt() == null)
-                ? null
-                : baseExpire.plusDays(safeDays);
-
-        userMapper.updateVip(userId, targetLevel, startAt, newExpire);
+        userMapper.extendVipAtomic(userId, buyLevel, safeDays);
     }
 
     /**
@@ -1251,10 +1276,26 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             return configured;
         }
         String origin = trimSlash(requestOrigin);
-        if (origin.isEmpty() || isLocalOrPrivateOrigin(origin)) {
-            return "";
+        if (origin.isEmpty() || !isTrustedPublicOrigin(origin)) {
+            return "https://sports.kitspry.com/api/h5/pay/webhook/nexavault";
         }
         return origin + "/api/h5/pay/webhook/nexavault";
+    }
+
+    private boolean isTrustedPublicOrigin(String urlStr) {
+        try {
+            URI u = URI.create(urlStr);
+            if (!"https".equalsIgnoreCase(u.getScheme())) {
+                return false;
+            }
+            String h = u.getHost();
+            if (h == null) return false;
+            String lower = h.toLowerCase(Locale.ROOT);
+            return "sports.kitspry.com".equals(lower)
+                    || "ai.lookfunny.xyz".equals(lower);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private String resolveReturnUrl(String requestOrigin, String mchOrderNo, String lang) {

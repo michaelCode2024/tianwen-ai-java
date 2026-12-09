@@ -130,6 +130,27 @@
         WHERE id = #{id}
     </update>
 
+    <update id="extendVipAtomic">
+        UPDATE tw_h5_user
+        SET vip_level = CASE
+                WHEN COALESCE(vip_level, 0) &gt; 0 AND (vip_expire_at IS NULL OR vip_expire_at &gt; NOW())
+                THEN GREATEST(vip_level, #{vipLevel})
+                ELSE #{vipLevel}
+            END,
+            vip_start_at = CASE
+                WHEN COALESCE(vip_level, 0) &gt; 0 AND (vip_expire_at IS NULL OR vip_expire_at &gt; NOW()) AND vip_start_at IS NOT NULL
+                THEN vip_start_at
+                ELSE NOW()
+            END,
+            vip_expire_at = CASE
+                WHEN COALESCE(vip_level, 0) &gt; 0 AND vip_expire_at IS NULL
+                THEN NULL
+                ELSE DATE_ADD(GREATEST(COALESCE(vip_expire_at, NOW()), NOW()), INTERVAL #{addDays} DAY)
+            END,
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
     <select id="selectAdminList" resultType="java.util.LinkedHashMap">
         SELECT id,
                phone,

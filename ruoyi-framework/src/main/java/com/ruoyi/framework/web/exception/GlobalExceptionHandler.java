@@ -3,14 +3,26 @@ package com.ruoyi.framework.web.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingPathVariableException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import com.ruoyi.common.constant.HttpStatus;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.text.Convert;
@@ -80,6 +92,65 @@ public class GlobalExceptionHandler
     }
 
     /**
+     * 请求体缺失或 JSON 格式非法（返回 400，不触发 500 告警）。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<AjaxResult> handleHttpMessageNotReadable(HttpMessageNotReadableException e)
+    {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(AjaxResult.error(HttpStatus.BAD_REQUEST, "请求体不能为空或 JSON 格式无效"));
+    }
+
+    /**
+     * 静态资源或路由未匹配（返回 404，不触发 500 告警）。
+     */
+    @ExceptionHandler({ NoResourceFoundException.class, NoHandlerFoundException.class })
+    public ResponseEntity<AjaxResult> handleNotFound(Exception e)
+    {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(AjaxResult.error(HttpStatus.NOT_FOUND, "请求的资源不存在"));
+    }
+
+    /**
+     * 缺少必填查询参数或请求头绑定失败（返回 400，不触发 500 告警）。
+     */
+    @ExceptionHandler({ MissingServletRequestParameterException.class, ServletRequestBindingException.class })
+    public ResponseEntity<AjaxResult> handleMissingParam(Exception e)
+    {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(AjaxResult.error(HttpStatus.BAD_REQUEST, "缺少必要请求参数"));
+    }
+
+    /**
+     * 请求媒体类型不支持或不可接受。
+     */
+    @ExceptionHandler({ HttpMediaTypeNotSupportedException.class, HttpMediaTypeNotAcceptableException.class })
+    public ResponseEntity<AjaxResult> handleMediaType(Exception e)
+    {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_TYPE)
+                .body(AjaxResult.error(HttpStatus.UNSUPPORTED_TYPE, "不支持的请求内容类型"));
+    }
+
+    /**
+     * 文件上传大小超限或 multipart 格式错误。
+     */
+    @ExceptionHandler({ MultipartException.class, MaxUploadSizeExceededException.class })
+    public ResponseEntity<AjaxResult> handleMultipart(Exception e)
+    {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(AjaxResult.error(HttpStatus.BAD_REQUEST, "上传文件格式无效或超出大小限制"));
+    }
+
+    /**
+     * 客户端主动断开流式连接（音频/图片加载中断）静默忽略，不记录 500 告警。
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public ResponseEntity<Void> handleClientAbort(AsyncRequestNotUsableException e)
+    {
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * 请求参数类型不匹配
      */
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -91,8 +162,10 @@ public class GlobalExceptionHandler
         {
             value = EscapeUtil.clean(value);
         }
-        log.error("请求参数类型不匹配'{}',发生系统异常.", requestURI, e);
-        return AjaxResult.error(String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), e.getRequiredType().getName(), value));
+        String requiredType = e.getRequiredType() != null ? e.getRequiredType().getSimpleName() : "有效类型";
+        log.warn("请求参数类型不匹配'{}': param={}", requestURI, e.getName());
+        return AjaxResult.error(HttpStatus.BAD_REQUEST,
+                String.format("请求参数类型不匹配，参数[%s]要求类型为：'%s'，但输入值为：'%s'", e.getName(), requiredType, value));
     }
 
     /**
@@ -104,7 +177,7 @@ public class GlobalExceptionHandler
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
         notifyUncaughtError(request, e);
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error(HttpStatus.ERROR, "系统服务暂时繁忙，请稍后重试");
     }
 
     /**
@@ -116,11 +189,11 @@ public class GlobalExceptionHandler
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
         notifyUncaughtError(request, e);
-        return AjaxResult.error(e.getMessage());
+        return AjaxResult.error(HttpStatus.ERROR, "系统服务暂时繁忙，请稍后重试");
     }
 
     /**
-     * 将未捕获的服务端异常异步上报至运维告警通道（内置 5 分钟冷却节流）。
+     * 将未捕获的服务端异常异步上报至运维告警通道（内置 5 分钟冷却节流，路径数字与长 ID 归一化防击穿）。
      *
      * @param request HTTP 请求对象
      * @param ex 捕获到的异常对象
@@ -138,12 +211,37 @@ public class GlobalExceptionHandler
             String clientIp = (cfIp != null && !cfIp.isBlank())
                     ? cfIp.trim()
                     : ((xff != null && !xff.isBlank()) ? xff.split(",")[0].trim() : request.getRemoteAddr());
-            opsAlertService.notifyServerError(request.getMethod(), request.getRequestURI(), clientIp, ex);
+            String normalizedUri = normalizeAlertPath(request.getRequestURI());
+            opsAlertService.notifyServerError(request.getMethod(), normalizedUri, clientIp, ex);
         }
         catch (Exception ignored)
         {
             // 告警异常不影响原错误响应返回
         }
+    }
+
+    private static String normalizeAlertPath(String uri)
+    {
+        if (uri == null || uri.isBlank())
+        {
+            return "/";
+        }
+        String[] parts = uri.split("/");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts)
+        {
+            if (p.isEmpty()) continue;
+            sb.append('/');
+            if (p.matches("^\\d{3,}$") || p.matches("^[A-Za-z0-9_-]{24,}$"))
+            {
+                sb.append("{id}");
+            }
+            else
+            {
+                sb.append(p);
+            }
+        }
+        return sb.length() == 0 ? "/" : sb.toString();
     }
 
     /**
@@ -152,9 +250,9 @@ public class GlobalExceptionHandler
     @ExceptionHandler(BindException.class)
     public AjaxResult handleBindException(BindException e)
     {
-        log.error(e.getMessage(), e);
-        String message = e.getAllErrors().get(0).getDefaultMessage();
-        return AjaxResult.error(message);
+        log.warn("参数绑定异常: {}", e.getMessage());
+        String message = e.getAllErrors().isEmpty() ? "请求参数校验失败" : e.getAllErrors().get(0).getDefaultMessage();
+        return AjaxResult.error(HttpStatus.BAD_REQUEST, message);
     }
 
     /**
@@ -163,9 +261,10 @@ public class GlobalExceptionHandler
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public Object handleMethodArgumentNotValidException(MethodArgumentNotValidException e)
     {
-        log.error(e.getMessage(), e);
-        String message = e.getBindingResult().getFieldError().getDefaultMessage();
-        return AjaxResult.error(message);
+        log.warn("参数校验异常: {}", e.getMessage());
+        FieldError fieldError = e.getBindingResult().getFieldError();
+        String message = fieldError != null ? fieldError.getDefaultMessage() : "请求参数校验失败";
+        return AjaxResult.error(HttpStatus.BAD_REQUEST, message);
     }
 
     /**

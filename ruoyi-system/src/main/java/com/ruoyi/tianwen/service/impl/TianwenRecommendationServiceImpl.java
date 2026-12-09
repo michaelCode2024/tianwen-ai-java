@@ -1163,9 +1163,10 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
     // 2. 当前推荐是否已经单独解锁（同时兼容数字ID与合成赛前ID）
     boolean manuallyUnlocked = false;
+    Set<String> cachedUnlockedIds = Collections.emptySet();
     if (user != null) {
-      Set<String> unlockedIds = new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
-      manuallyUnlocked = unlockedIds.contains(idText) || isUnlockedForRow(unlockedIds, row);
+      cachedUnlockedIds = new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
+      manuallyUnlocked = cachedUnlockedIds.contains(idText) || isUnlockedForRow(cachedUnlockedIds, row);
     }
 
     // 3. 使用V17统一VIP权限
@@ -1181,20 +1182,11 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       List<Map<String, Object>> historyRows =
           recommendationMapper.selectMatchHistory(matchId, id, 20);
 
-      if (historyRows != null) {
-
-        Set<String> unlockedHistoryIds = Collections.emptySet();
-
-        if (user != null) {
-          unlockedHistoryIds = new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
-        }
-
-        final Set<String> unlockedSet = unlockedHistoryIds;
-
-          Map<String, Object> finalRow = row;
-          history =
-            historyRows.stream()
-                .map(this::applyOverride)
+      if (historyRows != null && !historyRows.isEmpty()) {
+        final Set<String> unlockedSet = cachedUnlockedIds;
+        Map<String, Object> finalRow = row;
+        history =
+            applyOverrides(historyRows).stream()
                 .peek(this::decorateAndScript)
                 .peek(this::decorateResult)
                 .map(

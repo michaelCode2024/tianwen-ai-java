@@ -421,12 +421,13 @@ public class TianwenOpsAlertService {
                 "• <b>订单类型：</b>" + htmlEsc(planLabel),
                 "• <b>应付金额：</b><code>" + htmlEsc(usd) + " " + htmlEsc(coin) + "</code>（通道：" + htmlEsc(chain) + "）",
                 "• <b>下单时间：</b><code>" + nowBj + "</code>（北京时间）");
+        String orderAlertKey = "tianwen:order_created:u:" + (uid == null ? order.getMchOrderNo() : uid);
         dispatchAfterCommit(
                 "🧾 【天问体育｜收银订单创建】",
                 planLabel + " · 待支付 " + usd + " " + coin + "（" + chain + "）",
                 lines,
-                "tianwen:order_created:" + order.getMchOrderNo(),
-                3600,
+                orderAlertKey,
+                60,
                 extractCurrentVisitorContext());
     }
 
@@ -729,12 +730,13 @@ public class TianwenOpsAlertService {
                 "• <b>收款地址：</b><code>" + htmlEsc(maskAddress(order.getToAddress())) + "</code>",
                 "• <b>申请金额：</b><code>" + htmlEsc(amount) + " " + htmlEsc(coin) + "</code>（手续费 " + htmlEsc(fee) + "，实到 " + htmlEsc(net) + "）",
                 "• <b>申请时间：</b><code>" + nowBj + "</code>（北京时间）");
+        String withdrawAlertKey = "tianwen:withdraw:u:" + (uid == null ? order.getWithdrawNo() : uid);
         dispatchAfterCommit(
                 "💸 【天问体育｜U钱包提现申请】",
                 "申请提现 " + amount + " " + coin + "（" + chain + " · 实到 " + net + "）",
                 lines,
-                "tianwen:withdraw:" + order.getWithdrawNo(),
-                86400,
+                withdrawAlertKey,
+                120,
                 extractCurrentVisitorContext());
     }
 
@@ -876,14 +878,13 @@ public class TianwenOpsAlertService {
         }
         lines.add("• <b>互动时间：</b><code>" + nowBj + "</code>（北京时间）");
 
-        String dedupKey = "tianwen:community:user:" + user.getId() + ":" + safeAction + ":"
-                + Integer.toHexString((targetText + "|" + snippet).hashCode());
+        String dedupKey = "tianwen:community:user:" + user.getId() + ":" + safeAction;
         dispatchAfterCommit(
                 "💬 [真实用户互动] 【天问体育｜观赛圈" + safeAction + "】",
                 "[真实用户互动] " + acct + " " + safeAction,
                 lines,
                 dedupKey,
-                5,
+                60,
                 extractCurrentVisitorContext());
     }
 

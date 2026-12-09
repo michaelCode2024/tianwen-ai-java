@@ -58,7 +58,8 @@ public class TianwenAdminController {
 
     @PreAuthorize("@ss.hasPermi('tianwen:user:adjust')")
     @PostMapping("/users/adjust")
-    public Map<String,Object> adjust(@RequestBody AdminAdjustUserRequest body) {
+    public Map<String,Object> adjust(@RequestBody(required = false) AdminAdjustUserRequest body) {
+        if (body == null) throw new com.ruoyi.common.exception.ServiceException("请求参数不能为空", 400);
         return userService.adminAdjust(body.getUserId(), body.getBalanceDelta(), body.getFreeViewsDelta(), body.getRemark(), SecurityUtils.getUsername());
     }
 
@@ -70,19 +71,22 @@ public class TianwenAdminController {
 
     @PreAuthorize("@ss.hasPermi('tianwen:recommend:edit')")
     @PostMapping("/recommendations/update")
-    public Map<String,Object> update(@RequestBody AdminRecommendUpdateRequest body) {
+    public Map<String,Object> update(@RequestBody(required = false) AdminRecommendUpdateRequest body) {
+        if (body == null) throw new com.ruoyi.common.exception.ServiceException("请求参数不能为空", 400);
         return recommendationService.updateOverride(body.getRecommendationId(), body.getFields(), SecurityUtils.getUsername());
     }
 
     @PreAuthorize("@ss.hasPermi('tianwen:recommend:reset')")
     @PostMapping("/recommendations/reset")
-    public Map<String,Object> reset(@RequestBody Map<String,Object> body) {
+    public Map<String,Object> reset(@RequestBody(required = false) Map<String,Object> body) {
+        if (body == null) throw new com.ruoyi.common.exception.ServiceException("请求参数不能为空", 400);
         return recommendationService.resetOverride(String.valueOf(body.getOrDefault("recommendationId", "")));
     }
 
     @PreAuthorize("@ss.hasPermi('tianwen:recommend:edit')")
     @PostMapping("/recommendations/ai-analysis")
-    public Map<String, Object> saveAiAnalysis(@RequestBody AdminRecommendUpdateRequest body) {
+    public Map<String, Object> saveAiAnalysis(@RequestBody(required = false) AdminRecommendUpdateRequest body) {
+        if (body == null) throw new com.ruoyi.common.exception.ServiceException("请求参数不能为空", 400);
         return recommendationService.saveAdminAiAnalysis(
                 body.getRecommendationId(), body.getFields(), SecurityUtils.getUsername());
     }

@@ -598,15 +598,22 @@ public class TianwenAiAnalysisService {
           case "pt" -> "pt-BR-FranciscaNeural";
           default -> "zh-CN-XiaoxiaoNeural";
         };
+    if (!ttsSemaphore.tryAcquire()) {
+      return null;
+    }
     try {
       Files.createDirectories(audioDir);
       Path tmp = audioDir.resolve(fileName + ".tmp.mp3");
       String clipped = cleanText.length() > 600 ? cleanText.substring(0, 600) : cleanText;
       ProcessBuilder pb =
           new ProcessBuilder(
-              "python3", "-m", "edge_tts", "--voice", voice, "--text", clipped, "--write-media", tmp.toString());
+              "python3", "-m", "edge_tts", "--voice", voice, "--text=" + clipped, "--write-media", tmp.toString());
       pb.redirectErrorStream(true);
       Process p = pb.start();
+      // 及时排空子进程输出流，防止缓冲区满导致 waitFor 死锁
+      try (var in = p.getInputStream()) {
+        in.transferTo(java.io.OutputStream.nullOutputStream());
+      }
       boolean finished = p.waitFor(12, java.util.concurrent.TimeUnit.SECONDS);
       if (!finished) {
         p.destroyForcibly();
@@ -619,9 +626,13 @@ public class TianwenAiAnalysisService {
       }
       deleteQuietly(tmp);
     } catch (Exception ignored) {
+    } finally {
+      ttsSemaphore.release();
     }
     return null;
   }
+
+  private final java.util.concurrent.Semaphore ttsSemaphore = new java.util.concurrent.Semaphore(2);
 
   private static String normalizeTtsLang(String raw) {
     String s = trim(raw).toLowerCase(Locale.ROOT);

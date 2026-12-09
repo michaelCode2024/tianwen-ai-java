@@ -37,8 +37,11 @@ public class TianwenPayController {
 
     @PostMapping("/orders")
     public Map<String, Object> createOrder(
-            @RequestBody CreatePayOrderRequest body,
+            @RequestBody(required = false) CreatePayOrderRequest body,
             HttpServletRequest request) {
+        if (body == null) {
+            throw new ServiceException("请求参数不能为空", 400);
+        }
         return payService.createOrder(readToken(request), body, extractPublicOrigin(request));
     }
 
@@ -60,7 +63,10 @@ public class TianwenPayController {
     }
 
     @PostMapping(value = "/webhook/nexavault", produces = MediaType.TEXT_PLAIN_VALUE)
-    public ResponseEntity<String> webhook(@RequestBody Map<String, Object> payload) {
+    public ResponseEntity<String> webhook(@RequestBody(required = false) Map<String, Object> payload) {
+        if (payload == null || payload.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("empty payload");
+        }
         try {
             String result = payService.handleNexaVaultWebhook(payload);
             return ResponseEntity.ok(result);
@@ -78,8 +84,11 @@ public class TianwenPayController {
      */
     @PostMapping("/balance-pay")
     public Map<String, Object> balancePay(
-            @RequestBody BalancePayRequest body,
+            @RequestBody(required = false) BalancePayRequest body,
             HttpServletRequest request) {
+        if (body == null) {
+            throw new ServiceException("请求参数不能为空", 400);
+        }
         return payService.balancePay(readToken(request), body);
     }
 
@@ -103,8 +112,11 @@ public class TianwenPayController {
      */
     @PostMapping("/withdraw")
     public Map<String, Object> withdraw(
-            @RequestBody WithdrawRequest body,
+            @RequestBody(required = false) WithdrawRequest body,
             HttpServletRequest request) {
+        if (body == null) {
+            throw new ServiceException("请求参数不能为空", 400);
+        }
         return payService.withdraw(readToken(request), body);
     }
 
