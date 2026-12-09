@@ -17,6 +17,10 @@ ruoyi:
 server:
   # 服务器的HTTP端口，默认为8080
   port: 8080
+  compression:
+    enabled: true
+    min-response-size: 1024
+    mime-types: text/html,text/xml,text/plain,text/css,application/javascript,application/json,image/svg+xml
   servlet:
     # 应用的访问路径
     context-path: /

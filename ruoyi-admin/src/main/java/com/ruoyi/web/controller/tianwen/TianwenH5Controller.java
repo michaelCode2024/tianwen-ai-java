@@ -530,8 +530,12 @@ public class TianwenH5Controller {
       throw new ServiceException("登录尝试过于频繁，请稍后再试", 429);
     }
     String phone = body.getPhone() == null ? "" : body.getPhone().trim();
+    String password = body.getPassword() == null ? "" : body.getPassword().trim();
+    if (phone.isEmpty() || password.isEmpty()) {
+      throw new ServiceException("请输入手机号和登录密码", 400);
+    }
     try {
-      return userService.login(body.getPhone(), body.getPassword());
+      return userService.login(phone, password);
     } catch (RuntimeException ex) {
       recordAudit("auth", "H5_LOGIN_FAILED", phone, phone, request,
           Map.of("reason", ex.getMessage() == null ? "登录校验失败" : ex.getMessage()));
@@ -1531,13 +1535,21 @@ public class TianwenH5Controller {
     return text;
   }
 
+  private static final long PUBLIC_ANN_CACHE_TTL_MS = 30_000L;
+  private volatile java.util.List<Map<String, Object>> publicAnnCache = java.util.List.of();
+  private volatile long publicAnnCacheExpiresAt = 0L;
+
   /**
-   * 公开获取当前启用的天问体育前台系统公告与活动弹窗（复用 RuoYi sys_notice 表，status='0' 为展示中）。
+   * 公开获取当前启用的天问体育前台系统公告与活动弹窗（复用 RuoYi sys_notice 表，status='0' 为展示中，带 30 秒内存缓存）。
    */
   @GetMapping("/announcements")
   public ResponseEntity<Map<String, Object>> publicAnnouncements() {
     if (sysNoticeService == null) {
       return ResponseEntity.ok(Map.of("code", 200, "items", java.util.List.of()));
+    }
+    long now = System.currentTimeMillis();
+    if (now < publicAnnCacheExpiresAt) {
+      return ResponseEntity.ok(Map.of("code", 200, "items", publicAnnCache));
     }
     ensureDefaultYearEndAnnouncement();
     SysNotice query = new SysNotice();
@@ -1563,7 +1575,9 @@ public class TianwenH5Controller {
       row.put("updateTime", resolveAnnouncementUpdateFingerprint(n));
       items.add(row);
     }
-    return ResponseEntity.ok(Map.of("code", 200, "items", items));
+    publicAnnCache = java.util.List.copyOf(items);
+    publicAnnCacheExpiresAt = now + PUBLIC_ANN_CACHE_TTL_MS;
+    return ResponseEntity.ok(Map.of("code", 200, "items", publicAnnCache));
   }
 
   /**
@@ -1657,6 +1671,7 @@ public class TianwenH5Controller {
       rec.setCreateBy(actor);
       sysNoticeService.insertNotice(rec);
     }
+    publicAnnCacheExpiresAt = 0L;
     return ResponseEntity.ok(Map.of("code", 200, "msg", "系统公告已保存"));
   }
 
@@ -1751,6 +1766,7 @@ public class TianwenH5Controller {
     if (denied != null) return denied;
     if (sysNoticeService != null) {
       sysNoticeService.deleteNoticeById(id);
+      publicAnnCacheExpiresAt = 0L;
     }
     return ResponseEntity.ok(Map.of("code", 200, "msg", "公告已删除"));
   }
