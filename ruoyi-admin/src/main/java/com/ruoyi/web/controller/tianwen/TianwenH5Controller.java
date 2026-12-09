@@ -1405,11 +1405,14 @@ public class TianwenH5Controller {
     return ResponseEntity.ok(auditLogService.buildAnalytics(days, category, q));
   }
 
+  /** 进程级默认年末公告幂等检查标记，避免每次读取系统公告重复全表扫描。 */
+  private volatile boolean defaultYearEndNoticeChecked = false;
+
   /**
    * 清理 RuoYi 默认示例公告并在尚无业务公告时，幂等写入默认启用的年末活动居中弹窗公告。
    */
   private void ensureDefaultYearEndAnnouncement() {
-    if (sysNoticeService == null) {
+    if (sysNoticeService == null || defaultYearEndNoticeChecked) {
       return;
     }
     try {
@@ -1429,6 +1432,7 @@ public class TianwenH5Controller {
         }
       }
       if (hasRealNotice) {
+        defaultYearEndNoticeChecked = true;
         return;
       }
       SysNotice def = new SysNotice();
@@ -1438,6 +1442,7 @@ public class TianwenH5Controller {
       def.setStatus("0");
       def.setCreateBy("system");
       sysNoticeService.insertNotice(def);
+      defaultYearEndNoticeChecked = true;
     } catch (Exception ignored) {
       // 首次初始化幂等容错，不阻断接口返回
     }

@@ -660,32 +660,172 @@
     }
     .table-loading-wrap {
       position: relative;
-      min-height: 120px;
+      min-height: 148px;
     }
     .table-loading-mask {
       position: absolute;
       inset: 0;
-      z-index: 12;
-      background: rgba(255, 255, 255, 0.68);
-      backdrop-filter: blur(2px);
-      -webkit-backdrop-filter: blur(2px);
+      z-index: 14;
+      background: rgba(250, 248, 255, 0.84);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
-      font-size: 13px;
-      font-weight: 700;
+      padding: 20px;
+      border-radius: inherit;
+      overflow: hidden;
+    }
+    .table-loading-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: rgba(99, 91, 255, 0.14);
+      overflow: hidden;
+    }
+    .table-loading-bar::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -38%;
+      width: 38%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent 0%, #635BFF 45%, #7928CA 78%, transparent 100%);
+      animation: ksLoadingSweep 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    @keyframes ksLoadingSweep {
+      0% { left: -38%; }
+      100% { left: 100%; }
+    }
+    .table-loading-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 22px;
+      border-radius: 14px;
+      background: #FFFFFF;
+      border: 1px solid #D6DBFF;
+      box-shadow: 0 14px 32px -10px rgba(99, 91, 255, 0.32), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+    }
+    .table-loading-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: left;
+    }
+    .table-loading-title {
+      font-size: 13.5px;
+      font-weight: 800;
       color: var(--indigo-dark);
+      line-height: 1.25;
+    }
+    .table-loading-sub {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.25;
+    }
+    .ks-loading-block {
+      position: relative;
+      min-height: 200px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px;
+      background: rgba(250, 248, 255, 0.72);
+      border-radius: 16px;
+      overflow: hidden;
     }
     .ks-spinner {
-      width: 18px;
-      height: 18px;
+      width: 22px;
+      height: 22px;
       border-radius: 999px;
-      border: 2.5px solid rgba(99, 91, 255, 0.22);
+      border: 3px solid rgba(99, 91, 255, 0.18);
       border-top-color: #635BFF;
-      animation: ksSpin 0.68s linear infinite;
+      border-right-color: #7928CA;
+      animation: ksSpin 0.65s linear infinite;
       flex-shrink: 0;
     }
+    .tw-ann-form-grid {
+      display: grid;
+      grid-template-columns: minmax(220px, 1.1fr) minmax(200px, 0.85fr) minmax(280px, 2fr);
+      gap: 14px;
+      align-items: end;
+    }
+    @media (max-width: 980px) {
+      .tw-ann-form-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .tw-ann-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+    .tw-ann-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      letter-spacing: 0.01em;
+    }
+    .tw-ann-input,
+    .tw-ann-select {
+      width: 100%;
+      height: 40px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #FAF8FF;
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+    .tw-ann-input::placeholder {
+      color: #94A3B8;
+      font-weight: 400;
+    }
+    .tw-ann-input:focus,
+    .tw-ann-select:focus {
+      background: #FFFFFF;
+      border-color: var(--indigo);
+      box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.14);
+    }
+    .tw-ann-select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 34px;
+      cursor: pointer;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235B54D6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 11px center;
+    }
+    .btn-pri {
+      height: 38px;
+      padding: 0 18px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #635BFF 0%, #5347EE 50%, #7928CA 100%);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-shadow: 0 8px 20px -8px rgba(99, 91, 255, 0.54);
+      transition: filter 0.15s ease, transform 0.14s ease, opacity 0.15s ease;
+    }
+    .btn-pri:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .btn-pri:disabled { opacity: 0.62; cursor: not-allowed; }
     .copy-mini-btn {
       border: 1px solid var(--border);
       background: #FAF8FF;
@@ -2066,7 +2206,10 @@
         ann: { page: 1, pageSize: 10 },
         logs: { page: 1, pageSize: 10 }
       },
-      annItems: []
+      annItems: [],
+      annLoading: false,
+      annSubmitting: false,
+      annDraft: { title: "", noticeType: "2", content: "" }
     };
 
     /**
@@ -2143,12 +2286,39 @@
       btn.classList.toggle("is-loading", Boolean(isLoading));
     }
 
-    /** 为表格容器叠加即时磨砂旋转加载遮罩，防止翻页或切页静默干等。 */
+    /** 为表格容器叠加带流动进度条与纯白胶囊提示的强反馈磨砂遮罩，防止翻页或切页干等。 */
     function wrapTableLoading(innerHtml, isLoading, text = "正在加载数据…") {
       return `
         <div class="table-loading-wrap">
           ${innerHtml}
-          ${isLoading ? `<div class="table-loading-mask" role="status" aria-live="polite"><div class="ks-spinner"></div><span>${esc(text)}</span></div>` : ""}
+          ${isLoading ? `
+            <div class="table-loading-mask" role="status" aria-live="polite">
+              <div class="table-loading-bar" aria-hidden="true"></div>
+              <div class="table-loading-pill">
+                <div class="ks-spinner" aria-hidden="true"></div>
+                <div class="table-loading-copy">
+                  <span class="table-loading-title">${esc(text)}</span>
+                  <span class="table-loading-sub">正在同步最新数据，请稍候…</span>
+                </div>
+              </div>
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    /** 渲染整块面板首次加载时的动态流动进度条与双环旋转胶囊卡片。 */
+    function renderLoadingState(title = "正在加载数据…", sub = "正在同步最新数据，请稍候…") {
+      return `
+        <div class="ks-loading-block" role="status" aria-live="polite">
+          <div class="table-loading-bar" aria-hidden="true"></div>
+          <div class="table-loading-pill">
+            <div class="ks-spinner" aria-hidden="true"></div>
+            <div class="table-loading-copy">
+              <span class="table-loading-title">${esc(title)}</span>
+              <span class="table-loading-sub">${esc(sub)}</span>
+            </div>
+          </div>
         </div>
       `;
     }
@@ -2263,72 +2433,119 @@
       }
     }
 
-    /** 渲染系统公告管理视图与公告列表分页。 */
+    /** 渲染系统公告管理视图与公告列表分页（保留未提交的表单草稿）。 */
     function renderAnnouncementsView() {
       const wrap = document.getElementById("announcementsView");
       if (!wrap) return;
       const items = Array.isArray(state.annItems) ? state.annItems : [];
       const pagedAnn = sliceClientRows("ann", items);
+      const isBusy = Boolean(state.annSubmitting);
+      const draft = state.annDraft || { title: "", noticeType: "2", content: "" };
       wrap.innerHTML = `
-        <div class="table-card" style="padding:18px 20px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-            <div>
-              <h3 style="margin:0;font-size:16px;">发布天问 H5 系统公告与活动弹窗</h3>
-              <div style="font-size:12.5px;color:#64748b;margin-top:3px;">开启后将实时同步到天问体育 H5 首页弹窗或顶部通知条，修改后当日立即对用户重新触达</div>
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-amber", '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="rgba(255,255,255,0.24)" stroke="#fff"/><path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="#fff"/>')}
+              <div>
+                <div class="cm-panel-title">发布天问 H5 系统公告与活动弹窗</div>
+                <div class="cm-panel-desc">开启后将实时同步到天问体育 H5 首页弹窗或顶部通知条，修改后当日立即对用户重新触达</div>
+              </div>
             </div>
-            <button type="button" class="btn-pri" id="twAnnAddBtn">保存并发布</button>
+            <button type="button" class="btn-pri" id="twAnnAddBtn" ${isBusy ? "disabled" : ""}>
+              ${isBusy ? `<span class="ks-spinner" style="width:14px;height:14px;border-width:2px;border-color:rgba(255,255,255,0.3);border-top-color:#fff;border-right-color:#fff;"></span><span>正在发布…</span>` : "保存并发布"}
+            </button>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
-            <input id="twAnnTitle" class="input" placeholder="公告角标标题（如：年末限时礼遇 · 至12月31日）" />
-            <select id="twAnnType" class="input">
-              <option value="2">居中活动弹窗（推荐默认）</option>
-              <option value="3">弹窗 + 首页顶部条</option>
-              <option value="1">仅首页顶部条</option>
-            </select>
-            <input id="twAnnContent" class="input" placeholder="公告正文内容..." style="grid-column:span 2;" />
+          <div class="tw-ann-form-grid">
+            <label class="tw-ann-field">
+              <span class="tw-ann-label">公告角标标题</span>
+              <input id="twAnnTitle" class="tw-ann-input" value="${esc(draft.title || "")}" placeholder="如：年末限时礼遇 · 至12月31日" />
+            </label>
+            <label class="tw-ann-field">
+              <span class="tw-ann-label">前台展示形态</span>
+              <select id="twAnnType" class="tw-ann-select">
+                <option value="2" ${String(draft.noticeType || "2") === "2" ? "selected" : ""}>居中活动弹窗（推荐默认）</option>
+                <option value="3" ${String(draft.noticeType || "2") === "3" ? "selected" : ""}>弹窗 + 首页顶部条</option>
+                <option value="1" ${String(draft.noticeType || "2") === "1" ? "selected" : ""}>仅首页顶部条</option>
+              </select>
+            </label>
+            <label class="tw-ann-field">
+              <span class="tw-ann-label">公告正文内容</span>
+              <input id="twAnnContent" class="tw-ann-input" value="${esc(draft.content || "")}" placeholder="输入面向用户的公告正文内容..." />
+            </label>
           </div>
-        </div>
-        <div class="table-card" style="padding:18px 20px;">
-          <h3 style="margin:0 0 12px 0;font-size:15px;">已发布公告（${items.length} 条）</h3>
-          <div class="table-scroll">
-            <table>
-              <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>发布 / 更新时间</th><th>展示状态</th><th>操作</th></tr></thead>
-              <tbody>
-                ${pagedAnn.length ? pagedAnn.map(a => `
-                  <tr>
-                    <td class="mono">#${a.id}</td>
-                    <td><strong>${esc(a.title)}</strong></td>
-                    <td><span class="badge" style="background:#EEF2FF;color:#4338CA;">${annModeLabel(a.noticeType)}</span></td>
-                    <td style="max-width:340px;">${esc(a.content)}</td>
-                    <td class="mono" style="white-space:nowrap;font-size:12px;color:#475569;">
-                      <div>更：${esc(a.updatedAt || "—")}</div>
-                      <div style="color:#94A3B8;font-size:11px;">发：${esc(a.createdAt || "—")}</div>
-                    </td>
-                    <td>
-                      <div style="display:inline-flex;align-items:center;gap:8px;">
-                        <button type="button" class="ks-switch ${a.enabled ? "on" : ""}" role="switch" aria-checked="${a.enabled ? "true" : "false"}" data-tw-ann-toggle="${a.id}" data-enabled="${a.enabled ? "1" : "0"}">
-                          <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
-                        </button>
-                        <span style="font-size:12.5px;color:#475569;">${a.enabled ? "展示中" : "已停用"}</span>
-                      </div>
-                    </td>
-                    <td><button type="button" class="btn-ghost" data-tw-ann-del="${a.id}">删除</button></td>
-                  </tr>
-                `).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:24px;">暂无系统公告</td></tr>`}
-              </tbody>
-            </table>
+        </section>
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-indigo", '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="rgba(255,255,255,0.22)" stroke="#fff"/><polyline points="14 2 14 8 20 8" stroke="#fff"/><line x1="8" y1="13" x2="16" y2="13" stroke="#fff"/>')}
+              <div>
+                <div class="cm-panel-title">已发布公告（${items.length} 条）</div>
+                <div class="cm-panel-desc">支持按行切换前台展示开关或删除历史公告</div>
+              </div>
+            </div>
           </div>
-          ${renderClientPager("ann", items.length)}
-        </div>
+          ${wrapTableLoading(`
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>发布 / 更新时间</th><th>展示状态</th><th>操作</th></tr></thead>
+                <tbody>
+                  ${pagedAnn.length ? pagedAnn.map(a => `
+                    <tr>
+                      <td class="mono">#${a.id}</td>
+                      <td><strong>${esc(a.title)}</strong></td>
+                      <td><span class="badge" style="background:#EEF2FF;color:#4338CA;">${annModeLabel(a.noticeType)}</span></td>
+                      <td style="max-width:340px;">${esc(a.content)}</td>
+                      <td class="mono" style="white-space:nowrap;font-size:12px;color:#475569;">
+                        <div>更：${esc(a.updatedAt || "—")}</div>
+                        <div style="color:#94A3B8;font-size:11px;">发：${esc(a.createdAt || "—")}</div>
+                      </td>
+                      <td>
+                        <div style="display:inline-flex;align-items:center;gap:8px;">
+                          <button type="button" class="ks-switch ${a.enabled ? "on" : ""}" role="switch" aria-checked="${a.enabled ? "true" : "false"}" data-tw-ann-toggle="${a.id}" data-enabled="${a.enabled ? "1" : "0"}">
+                            <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
+                          </button>
+                          <span style="font-size:12.5px;color:#475569;">${a.enabled ? "展示中" : "已停用"}</span>
+                        </div>
+                      </td>
+                      <td><button type="button" class="btn-ghost" data-tw-ann-del="${a.id}">删除</button></td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:28px;${state.annLoading ? "height:148px;" : ""}">${state.annLoading ? "" : "暂无系统公告"}</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+            ${renderClientPager("ann", items.length, state.annLoading)}
+          `, state.annLoading, "正在加载系统公告…")}
+        </section>
       `;
       bindClientPager(wrap, "ann", renderAnnouncementsView);
+      const titleEl = document.getElementById("twAnnTitle");
+      const typeEl = document.getElementById("twAnnType");
+      const contentEl = document.getElementById("twAnnContent");
+      if (titleEl) titleEl.oninput = () => { state.annDraft.title = titleEl.value; };
+      if (typeEl) typeEl.onchange = () => { state.annDraft.noticeType = typeEl.value; };
+      if (contentEl) contentEl.oninput = () => { state.annDraft.content = contentEl.value; };
       document.getElementById("twAnnAddBtn").onclick = async () => {
-        const title = String(document.getElementById("twAnnTitle")?.value || "").trim();
-        const content = String(document.getElementById("twAnnContent")?.value || "").trim();
-        const noticeType = String(document.getElementById("twAnnType")?.value || "2");
-        if (!title || !content) return;
-        await apiPostJson("/api/h5/admin/announcements", { title, content, noticeType, enabled: true });
-        showToast("系统公告已发布并同步前台");
+        if (state.annSubmitting) return;
+        const title = String(state.annDraft.title || "").trim();
+        const content = String(state.annDraft.content || "").trim();
+        const noticeType = String(state.annDraft.noticeType || "2");
+        if (!title || !content) {
+          showToast("请先填写公告标题和正文内容", "err");
+          return;
+        }
+        state.annSubmitting = true;
+        renderAnnouncementsView();
+        try {
+          await apiPostJson("/api/h5/admin/announcements", { title, content, noticeType, enabled: true });
+          state.annDraft = { title: "", noticeType: "2", content: "" };
+          showToast("系统公告已发布并同步前台");
+        } catch (err) {
+          state.annSubmitting = false;
+          showToast(err?.message || "公告发布失败", "err");
+          renderAnnouncementsView();
+          return;
+        }
+        state.annSubmitting = false;
         await loadAnnouncementsView();
       };
       wrap.querySelectorAll("[data-tw-ann-toggle]").forEach(btn => {
@@ -2337,14 +2554,15 @@
           const nextEnabled = btn.dataset.enabled !== "1";
           btn.classList.add("loading");
           try {
-            await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnToggle)}`, {
+            await api(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnToggle)}`, {
               method: "PUT",
-              credentials: "include",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ enabled: nextEnabled })
             });
             showToast(nextEnabled ? "公告已启用" : "公告已停用");
             await loadAnnouncementsView();
+          } catch (err) {
+            showToast(err?.message || "公告状态更新失败", "err");
           } finally {
             btn.classList.remove("loading");
           }
@@ -2352,12 +2570,21 @@
       });
       wrap.querySelectorAll("[data-tw-ann-del]").forEach(btn => {
         btn.onclick = async () => {
-          await fetch(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnDel)}`, {
-            method: "DELETE",
-            credentials: "include"
-          });
-          showToast("公告已删除");
-          await loadAnnouncementsView();
+          if (btn.disabled) return;
+          const prevText = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = "删除中…";
+          try {
+            await api(`/api/h5/admin/announcements/${encodeURIComponent(btn.dataset.twAnnDel)}`, {
+              method: "DELETE"
+            });
+            showToast("公告已删除");
+            await loadAnnouncementsView();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = prevText;
+            showToast(err?.message || "删除公告失败", "err");
+          }
         };
       });
     }
@@ -2620,7 +2847,7 @@
       state.selectedId = matchId;
       markSelected();
       state.loading = true;
-      openSheet(renderEmptyState("正在读取赛事分析...", "请稍候"));
+      openSheet(renderLoadingState("正在读取单场赛事拆解…", "请稍候"));
       try {
         state.detail = await api(`/api/h5/admin/predictions/${encodeURIComponent(state.model)}/${encodeURIComponent(matchId)}`);
         state.error = "";
@@ -2704,7 +2931,7 @@
       const items = filtered();
       document.getElementById("flash").innerHTML = state.error ? `<div class="flash-err">${esc(state.error)}</div>` : "";
       if (state.loading && !state.items.length) {
-        root.innerHTML = renderEmptyState("正在读取历史分析...", "正在同步最新预测快照");
+        root.innerHTML = `<div class="table-card">${renderLoadingState("正在读取赛事分析列表…", "正在同步最新预测快照")}</div>`;
         return;
       }
       if (!items.length) {
@@ -2749,7 +2976,7 @@
         return;
       }
       if (state.loading && !state.detail) {
-        openSheet(renderEmptyState("正在读取赛事分析...", "请稍候"));
+        openSheet(renderLoadingState("正在读取单场赛事拆解…", "请稍候"));
         return;
       }
       const item = (state.detail && state.detail.item) || {};
@@ -3004,17 +3231,24 @@
       return "居中活动弹窗";
     }
 
-    /** 加载并渲染天问系统公告管理视图。 */
+    /** 加载并渲染天问系统公告管理视图，拉取前立即展示表格加载遮罩。 */
     async function loadAnnouncementsView() {
       const wrap = document.getElementById("announcementsView");
       if (!wrap) return;
+      state.annLoading = true;
+      setTopRefreshLoading(true);
+      renderAnnouncementsView();
       try {
         const res = await api("/api/h5/admin/announcements");
         state.annItems = Array.isArray(res.items) ? res.items : [];
-        renderAnnouncementsView();
       } catch (err) {
-        wrap.innerHTML = renderEmptyCard("加载公告失败", err?.message || "请检查登录状态");
+        wrap.innerHTML = `<div class="cm-panel">${renderEmptyState("加载公告失败", err?.message || "请检查登录状态")}</div>`;
+        return;
+      } finally {
+        state.annLoading = false;
+        setTopRefreshLoading(false);
       }
+      renderAnnouncementsView();
     }
 
     /** 将动态/评论状态编码映射为中文标签与样式类名。 */
@@ -3495,7 +3729,7 @@
               </thead>
               <tbody>
                 ${(cm.loading || cm.postsLoading) && !posts.length
-                  ? `<tr><td colspan="5">${renderEmptyState("正在加载观赛圈动态...", "请稍候")}</td></tr>`
+                  ? `<tr><td colspan="5" style="height:148px;"></td></tr>`
                   : (posts.length ? posts.map(post => {
                       const st = statusMeta(post.status);
                       const isPinned = Boolean(post.isPinned ?? post.is_pinned);
@@ -3546,7 +3780,7 @@
             </table>
           </div>
 
-          ${renderServerPager("cm_posts", pq.page, pq.pageSize, postTotal, cm.loading || cm.postsLoading)}`, (cm.loading || cm.postsLoading) && posts.length > 0, `正在加载动态第 ${pq.page} 页…`)}
+          ${renderServerPager("cm_posts", pq.page, pq.pageSize, postTotal, cm.loading || cm.postsLoading)}`, Boolean(cm.loading || cm.postsLoading), `正在加载动态第 ${pq.page} 页…`)}
         </section>
 
         <section class="cm-panel">
@@ -3585,7 +3819,7 @@
               </thead>
               <tbody>
                 ${(cm.loading || cm.commentsLoading) && !comments.length
-                  ? `<tr><td colspan="5">${renderEmptyState("正在加载评论列表...", "请稍候")}</td></tr>`
+                  ? `<tr><td colspan="5" style="height:148px;"></td></tr>`
                   : (comments.length ? comments.map(cmt => {
                       const st = statusMeta(cmt.status);
                       const isReal = cmt.isRealUser !== undefined ? Boolean(cmt.isRealUser) : (cmt.is_real_user !== undefined ? Boolean(cmt.is_real_user) : true);
@@ -3636,7 +3870,7 @@
             </table>
           </div>
 
-          ${renderServerPager("cm_cmts", cq.page, cq.pageSize, cmtTotal, cm.loading || cm.commentsLoading)}`, (cm.loading || cm.commentsLoading) && comments.length > 0, `正在加载评论第 ${cq.page} 页…`)}
+          ${renderServerPager("cm_cmts", cq.page, cq.pageSize, cmtTotal, cm.loading || cm.commentsLoading)}`, Boolean(cm.loading || cm.commentsLoading), `正在加载评论第 ${cq.page} 页…`)}
         </section>
       `;
 
@@ -3768,7 +4002,7 @@
       const root = document.getElementById("logsView");
       if (!root) return;
       if (state.logs.loading && !state.logs.data) {
-        root.innerHTML = `<div class="log-card">${renderEmptyState("正在聚合审计日志...", "正在读取安全风控与业务流水")}</div>`;
+        root.innerHTML = `<div class="log-card" style="position:relative;overflow:hidden;">${renderLoadingState("正在聚合安全审计日志…", "正在读取风控拦截与业务流水")}</div>`;
         return;
       }
       if (state.logs.error && !state.logs.data) {
@@ -3889,7 +4123,7 @@
             <div class="pill-row">${catPills}</div>
             <span class="kpi-label" style="margin-top:0;">展示 ${items.length} 条记录</span>
           </div>
-          ${items.length > 0 ? wrapTableLoading(`<div class="table-scroll">
+          ${(items.length > 0 || state.logs.loading) ? wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
@@ -3903,7 +4137,9 @@
                 </tr>
               </thead>
               <tbody>
-                ${sliceClientRows("logs", items).map(it => `
+                ${state.logs.loading && !items.length
+                  ? `<tr><td colspan="7" style="height:148px;"></td></tr>`
+                  : sliceClientRows("logs", items).map(it => `
                   <tr>
                     <td class="mono" style="white-space:nowrap;">${esc(it.createdAt)}</td>
                     <td><span class="log-pill ${logPillClass(it.category)}">${esc(it.categoryLabel)}</span></td>
@@ -3915,7 +4151,7 @@
                   </tr>`).join("")}
               </tbody>
             </table>
-          </div>${renderClientPager("logs", items.length, state.logs.loading)}`, state.logs.loading, "正在刷新日志明细…") : renderEmptyState("暂无匹配的日志记录", "可切换时间窗或调整分类与关键词后重试")}
+          </div>${renderClientPager("logs", items.length, state.logs.loading)}`, Boolean(state.logs.loading), "正在刷新日志明细…") : renderEmptyState("暂无匹配的日志记录", "可切换时间窗或调整分类与关键词后重试")}
         </section>
       `;
 
@@ -4403,6 +4639,7 @@
       if (!state.authed) return;
       state.overview.loading = true;
       state.overview.error = "";
+      setTopRefreshLoading(true);
       if (state.view === "overview") renderOverviewView();
       try {
         const data = await api(`/api/h5/admin/overview?days=${encodeURIComponent(state.overview.days || 7)}`);
@@ -4417,6 +4654,7 @@
         state.overview.error = e.message || "经营总览加载失败";
       } finally {
         state.overview.loading = false;
+        setTopRefreshLoading(false);
         if (state.view === "overview") renderOverviewView();
         if (state.view === "analysis") renderMatchInsights();
       }
@@ -4493,7 +4731,7 @@
       const root = document.getElementById("overviewView");
       if (!root) return;
       if (state.overview.loading && !state.overview.data) {
-        root.innerHTML = `<div class="biz-card">${renderEmptyState("正在聚合经营总览...", "正在同步用户、订单、提现与赛事真实统计")}</div>`;
+        root.innerHTML = `<div class="biz-card" style="position:relative;overflow:hidden;">${renderLoadingState("正在聚合经营总览…", "正在同步用户、订单、提现与赛事真实统计")}</div>`;
         return;
       }
       if (state.overview.error && !state.overview.data) {
@@ -4509,7 +4747,7 @@
       const leagues = Array.isArray(ma.leagueRanking) ? ma.leagueRanking : [];
       const tiers = Array.isArray(ma.confidenceTiers) ? ma.confidenceTiers : [];
 
-      root.innerHTML = `
+      root.innerHTML = wrapTableLoading(`
         <div class="toolbar-row">
           <div>
             <div style="font-size:18px;font-weight:800;color:var(--ink);">经营总览</div>
@@ -4684,7 +4922,7 @@
             </div>
           </div>
         </section>
-      `;
+      `, Boolean(state.overview.loading), "正在刷新经营总览统计…");
 
       root.querySelectorAll("button[data-ov-days]").forEach(btn => {
         btn.onclick = () => {
@@ -4853,7 +5091,7 @@
               </thead>
               <tbody>
                 ${u.loading && !items.length
-                  ? `<tr><td colspan="10">${renderEmptyState("正在加载会员数据...", "请稍候")}</td></tr>`
+                  ? `<tr><td colspan="10" style="height:148px;"></td></tr>`
                   : (items.length ? items.map(row => `
                     <tr>
                       <td style="white-space:nowrap;">
@@ -4900,7 +5138,7 @@
               </tbody>
             </table>
           </div>
-          ${renderServerPager("users", u.page, u.pageSize, total, u.loading)}`, u.loading && items.length > 0, `正在加载会员第 ${u.page} 页…`)}
+          ${renderServerPager("users", u.page, u.pageSize, total, u.loading)}`, Boolean(u.loading), `正在加载会员第 ${u.page} 页…`)}
         </section>
       `;
 
@@ -5142,7 +5380,7 @@
                 </thead>
                 <tbody>
                   ${al.loading && !items.length
-                    ? `<tr><td colspan="8">${renderEmptyState("正在加载账变流水...", "请稍候")}</td></tr>`
+                    ? `<tr><td colspan="8" style="height:148px;"></td></tr>`
                     : (items.length ? items.map(r => {
                         const deltaNum = Number(r.balanceDelta || 0);
                         return `<tr>
@@ -5159,7 +5397,7 @@
                 </tbody>
               </table>
             </div>
-            ${renderServerPager("acc_logs", al.page, al.pageSize, total, al.loading)}`, al.loading && items.length > 0, `正在加载账变流水第 ${al.page} 页…`)}
+            ${renderServerPager("acc_logs", al.page, al.pageSize, total, al.loading)}`, Boolean(al.loading), `正在加载账变流水第 ${al.page} 页…`)}
           </section>
         `;
         root.querySelectorAll("button[data-ord-tab]").forEach(btn => {
@@ -5279,7 +5517,7 @@
               </thead>
               <tbody>
                 ${o.loading && !items.length
-                  ? `<tr><td colspan="7">${renderEmptyState("正在加载充值订单...", "请稍候")}</td></tr>`
+                  ? `<tr><td colspan="7" style="height:148px;"></td></tr>`
                   : (items.length ? items.map(row => `
                     <tr>
                       <td>
@@ -5314,7 +5552,7 @@
               </tbody>
             </table>
           </div>
-          ${renderServerPager("pay_orders", o.page, o.pageSize, total, o.loading)}`, o.loading && items.length > 0, `正在加载充值订单第 ${o.page} 页…`)}
+          ${renderServerPager("pay_orders", o.page, o.pageSize, total, o.loading)}`, Boolean(o.loading), `正在加载充值订单第 ${o.page} 页…`)}
         </section>
       `;
 
@@ -5460,7 +5698,7 @@
               </thead>
               <tbody>
                 ${w.loading && !items.length
-                  ? `<tr><td colspan="6">${renderEmptyState("正在加载提现申请...", "请稍候")}</td></tr>`
+                  ? `<tr><td colspan="6" style="height:148px;"></td></tr>`
                   : (items.length ? items.map(row => `
                     <tr>
                       <td style="white-space:nowrap;">
@@ -5500,7 +5738,7 @@
               </tbody>
             </table>
           </div>
-          ${renderServerPager("withdraws", w.page, w.pageSize, total, w.loading)}`, w.loading && items.length > 0, `正在加载提现记录第 ${w.page} 页…`)}
+          ${renderServerPager("withdraws", w.page, w.pageSize, total, w.loading)}`, Boolean(w.loading), `正在加载提现记录第 ${w.page} 页…`)}
         </section>
       `;
 

@@ -15,6 +15,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +41,37 @@ public class TianwenAdminCommercialService {
     private static final Logger log = LoggerFactory.getLogger(TianwenAdminCommercialService.class);
     private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter BJ_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final long OVERVIEW_CACHE_TTL_MS = 30_000L;
+
+    /** 守护弹性查询线程池，用于将跨网管理后台的独立统计与分页 SQL 并行派发（空闲 60s 自动回收，杜绝嵌套等待饥饿）。 */
+    private static final AtomicInteger QUERY_THREAD_SEQ = new AtomicInteger(1);
+    private final ExecutorService queryPool = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "tw-admin-query-" + QUERY_THREAD_SEQ.getAndIncrement());
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** 经营总览 30 秒内存短缓存（按窗口天数分桶），调账或审核后主动失效。 */
+    private final ConcurrentHashMap<Integer, CachedOverview> overviewCache = new ConcurrentHashMap<>();
+
+    private record CachedOverview(Map<String, Object> payload, long cachedAtMs) {
+    }
+
+    /** 主动失效经营总览短缓存，确保后台写操作后总览指标立即反映最新状态。 */
+    public void invalidateOverviewCache() {
+        overviewCache.clear();
+    }
+
+    private <T> CompletableFuture<T> supplyAsync(Supplier<T> supplier, T fallback) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return supplier.get();
+            } catch (Exception e) {
+                log.debug("商用后台并行查询降级返回默认值: {}", e.getMessage());
+                return fallback;
+            }
+        }, queryPool);
+    }
 
     private final JdbcTemplate jdbcTemplate;
     private final ITianwenUserService userService;
@@ -69,64 +106,113 @@ public class TianwenAdminCommercialService {
      */
     public Map<String, Object> buildOverview(int days) {
         int safeDays = days >= 30 ? 30 : 7;
+        long nowMs = System.currentTimeMillis();
+        CachedOverview cached = overviewCache.get(safeDays);
+        if (cached != null && (nowMs - cached.cachedAtMs()) < OVERVIEW_CACHE_TTL_MS) {
+            return cached.payload();
+        }
+
         LocalDate today = LocalDate.now(SHANGHAI_ZONE);
-        String todayStr = today.toString();
+        String todayStart = today.toString() + " 00:00:00";
         String start7d = today.minusDays(6).toString() + " 00:00:00";
         String start30d = today.minusDays(29).toString() + " 00:00:00";
         String windowStart = today.minusDays(safeDays - 1L).toString() + " 00:00:00";
 
-        long totalUsers = queryLong("SELECT COUNT(1) FROM tw_h5_user");
-        long todayNewUsers = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_user WHERE DATE(created_at) = ?", todayStr);
-        long newUsers7d = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_user WHERE created_at >= ?", start7d);
-        long newUsers30d = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_user WHERE created_at >= ?", start30d);
+        // 将同表多条串行统计合并为单条聚合 SQL，并与其余独立查询并行执行以压低跨网 RTT
+        CompletableFuture<Map<String, Object>> userAggF = supplyAsync(() -> {
+            List<Map<String, Object>> rows = queryList(
+                    "SELECT COUNT(1) AS total_users, "
+                            + "SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS today_new, "
+                            + "SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new_7d, "
+                            + "SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new_30d, "
+                            + "SUM(CASE WHEN vip_level > 0 AND (vip_expire_at IS NULL OR vip_expire_at > NOW()) THEN 1 ELSE 0 END) AS active_vip, "
+                            + "SUM(CASE WHEN LOWER(phone) LIKE 'tg_%' OR LOWER(phone) LIKE '%telegram%' THEN 1 ELSE 0 END) AS tg_cnt, "
+                            + "SUM(CASE WHEN phone LIKE '%@%' AND LOWER(phone) NOT LIKE 'tg_%' AND LOWER(phone) NOT LIKE '%telegram%' THEN 1 ELSE 0 END) AS google_cnt "
+                            + "FROM tw_h5_user",
+                    todayStart, start7d, start30d);
+            return rows.isEmpty() ? Map.of() : rows.get(0);
+        }, Map.of());
 
-        long activeVipUsers = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_user WHERE vip_level > 0 AND (vip_expire_at IS NULL OR vip_expire_at > NOW())");
-        long paidVipUsers = queryLong(
+        CompletableFuture<Long> paidVipF = supplyAsync(() -> queryLong(
                 "SELECT COUNT(1) FROM tw_h5_user u "
                         + "WHERE u.vip_level > 0 AND (u.vip_expire_at IS NULL OR u.vip_expire_at > NOW()) "
                         + "AND (EXISTS (SELECT 1 FROM tw_h5_pay_order p WHERE p.user_id = u.id AND p.status = 'PAID') "
-                        + "OR EXISTS (SELECT 1 FROM tw_h5_order o WHERE o.user_id = u.id AND LOWER(o.status) = 'paid'))");
-        long trialVipUsers = Math.max(0L, activeVipUsers - paidVipUsers);
+                        + "OR EXISTS (SELECT 1 FROM tw_h5_order o WHERE o.user_id = u.id AND LOWER(o.status) = 'paid'))"),
+                0L);
 
-        BigDecimal todayPaidUsdt = queryDecimal(
-                "SELECT COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) "
-                        + "FROM tw_h5_pay_order WHERE status = 'PAID' "
-                        + "AND DATE(COALESCE(paid_at, updated_at, created_at)) = ?",
-                todayStr);
-        BigDecimal totalPaidUsdt = queryDecimal(
-                "SELECT COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) "
-                        + "FROM tw_h5_pay_order WHERE status = 'PAID'");
-        BigDecimal windowPaidUsdt = queryDecimal(
-                "SELECT COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) "
-                        + "FROM tw_h5_pay_order WHERE status = 'PAID' "
-                        + "AND COALESCE(paid_at, updated_at, created_at) >= ?",
-                windowStart);
-        long todayPaidOrders = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_pay_order WHERE status = 'PAID' "
-                        + "AND DATE(COALESCE(paid_at, updated_at, created_at)) = ?",
-                todayStr);
-        long totalPaidOrders = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_pay_order WHERE status = 'PAID'");
+        CompletableFuture<Map<String, Object>> payAggF = supplyAsync(() -> {
+            List<Map<String, Object>> rows = queryList(
+                    "SELECT "
+                            + "COALESCE(SUM(CASE WHEN COALESCE(paid_at, updated_at, created_at) >= ? "
+                            + "  THEN COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0) ELSE 0 END), 0) AS today_usdt, "
+                            + "COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) AS total_usdt, "
+                            + "COALESCE(SUM(CASE WHEN COALESCE(paid_at, updated_at, created_at) >= ? "
+                            + "  THEN COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0) ELSE 0 END), 0) AS window_usdt, "
+                            + "SUM(CASE WHEN COALESCE(paid_at, updated_at, created_at) >= ? THEN 1 ELSE 0 END) AS today_orders, "
+                            + "COUNT(1) AS total_orders "
+                            + "FROM tw_h5_pay_order WHERE status = 'PAID'",
+                    todayStart, windowStart, todayStart);
+            return rows.isEmpty() ? Map.of() : rows.get(0);
+        }, Map.of());
 
-        long pendingWithdraws = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_withdraw_order WHERE status = 'PENDING_AUDIT'");
-        BigDecimal pendingWithdrawAmount = queryDecimal(
-                "SELECT COALESCE(SUM(amount), 0) FROM tw_h5_withdraw_order WHERE status = 'PENDING_AUDIT'");
+        CompletableFuture<Map<String, Object>> wdAggF = supplyAsync(() -> {
+            List<Map<String, Object>> rows = queryList(
+                    "SELECT COUNT(1) AS pending_cnt, COALESCE(SUM(amount), 0) AS pending_amt "
+                            + "FROM tw_h5_withdraw_order WHERE status = 'PENDING_AUDIT'");
+            return rows.isEmpty() ? Map.of() : rows.get(0);
+        }, Map.of());
 
-        long orderedUsers = queryLong(
+        CompletableFuture<Long> orderedUsersF = supplyAsync(() -> queryLong(
                 "SELECT COUNT(DISTINCT user_id) FROM ("
                         + "SELECT user_id FROM tw_h5_pay_order "
                         + "UNION SELECT user_id FROM tw_h5_order"
-                        + ") t");
-        long paidUsers = queryLong(
+                        + ") t"),
+                0L);
+
+        CompletableFuture<Long> paidUsersF = supplyAsync(() -> queryLong(
                 "SELECT COUNT(DISTINCT user_id) FROM ("
                         + "SELECT user_id FROM tw_h5_pay_order WHERE status = 'PAID' "
                         + "UNION SELECT user_id FROM tw_h5_order WHERE LOWER(status) = 'paid'"
-                        + ") t");
+                        + ") t"),
+                0L);
+
+        CompletableFuture<List<Map<String, Object>>> dailyTrendF = supplyAsync(
+                () -> buildDailyTrend(today, safeDays), List.of());
+        CompletableFuture<List<Map<String, Object>>> planDistF = supplyAsync(
+                this::buildPlanDistribution, List.of());
+        CompletableFuture<Map<String, Object>> matchAnalyticsF = supplyAsync(
+                () -> buildMatchAnalytics(safeDays), Map.of());
+
+        CompletableFuture.allOf(
+                userAggF, paidVipF, payAggF, wdAggF, orderedUsersF, paidUsersF,
+                dailyTrendF, planDistF, matchAnalyticsF).join();
+
+        Map<String, Object> userAgg = userAggF.join();
+        long totalUsers = toLong(userAgg.get("total_users"), 0L);
+        long todayNewUsers = toLong(userAgg.get("today_new"), 0L);
+        long newUsers7d = toLong(userAgg.get("new_7d"), 0L);
+        long newUsers30d = toLong(userAgg.get("new_30d"), 0L);
+        long activeVipUsers = toLong(userAgg.get("active_vip"), 0L);
+        long tgCnt = toLong(userAgg.get("tg_cnt"), 0L);
+        long googleCnt = toLong(userAgg.get("google_cnt"), 0L);
+        long phoneCnt = Math.max(0L, totalUsers - tgCnt - googleCnt);
+
+        long paidVipUsers = paidVipF.join();
+        long trialVipUsers = Math.max(0L, activeVipUsers - paidVipUsers);
+
+        Map<String, Object> payAgg = payAggF.join();
+        BigDecimal todayPaidUsdt = toDecimal(payAgg.get("today_usdt"));
+        BigDecimal totalPaidUsdt = toDecimal(payAgg.get("total_usdt"));
+        BigDecimal windowPaidUsdt = toDecimal(payAgg.get("window_usdt"));
+        long todayPaidOrders = toLong(payAgg.get("today_orders"), 0L);
+        long totalPaidOrders = toLong(payAgg.get("total_orders"), 0L);
+
+        Map<String, Object> wdAgg = wdAggF.join();
+        long pendingWithdraws = toLong(wdAgg.get("pending_cnt"), 0L);
+        BigDecimal pendingWithdrawAmount = toDecimal(wdAgg.get("pending_amt"));
+
+        long orderedUsers = orderedUsersF.join();
+        long paidUsers = paidUsersF.join();
 
         Map<String, Object> funnel = new LinkedHashMap<>();
         funnel.put("registeredUsers", totalUsers);
@@ -152,10 +238,10 @@ public class TianwenAdminCommercialService {
         kpis.put("pendingWithdraws", pendingWithdraws);
         kpis.put("pendingWithdrawAmount", formatMoney(pendingWithdrawAmount));
 
-        List<Map<String, Object>> dailyTrend = buildDailyTrend(today, safeDays);
-        List<Map<String, Object>> channelDistribution = buildChannelDistribution(totalUsers);
-        List<Map<String, Object>> planDistribution = buildPlanDistribution();
-        Map<String, Object> matchAnalytics = buildMatchAnalytics(safeDays);
+        List<Map<String, Object>> channelDistribution = new ArrayList<>(3);
+        channelDistribution.add(channelRow("google", "Google 登录", googleCnt, totalUsers));
+        channelDistribution.add(channelRow("telegram", "Telegram 登录", tgCnt, totalUsers));
+        channelDistribution.add(channelRow("phone", "手机号注册", phoneCnt, totalUsers));
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
@@ -163,10 +249,11 @@ public class TianwenAdminCommercialService {
         out.put("serverTime", LocalDateTime.now(SHANGHAI_ZONE).format(BJ_FMT));
         out.put("kpis", kpis);
         out.put("funnel", funnel);
-        out.put("dailyTrend", dailyTrend);
+        out.put("dailyTrend", dailyTrendF.join());
         out.put("channelDistribution", channelDistribution);
-        out.put("planDistribution", planDistribution);
-        out.put("matchAnalytics", matchAnalytics);
+        out.put("planDistribution", planDistF.join());
+        out.put("matchAnalytics", matchAnalyticsF.join());
+        overviewCache.put(safeDays, new CachedOverview(out, System.currentTimeMillis()));
         return out;
     }
 
@@ -228,17 +315,22 @@ public class TianwenAdminCommercialService {
             where.append(" AND u.phone NOT LIKE '%@%' ");
         }
 
-        long total = queryLong("SELECT COUNT(1) FROM tw_h5_user u" + where, params.toArray());
-
+        String countSql = "SELECT COUNT(1) FROM tw_h5_user u" + where;
         String sql = "SELECT u.id, u.phone, u.nickname, u.avatar, u.balance, u.free_views_remaining, "
                 + "COALESCE(u.deduct_points, 0) AS deduct_points, u.vip_level, u.vip_start_at, u.vip_expire_at, "
                 + "COALESCE(u.status, 0) AS status, u.created_at, u.updated_at "
                 + "FROM tw_h5_user u" + where + " ORDER BY u.id DESC LIMIT ? OFFSET ?";
+        Object[] countArgs = params.toArray();
         List<Object> listParams = new ArrayList<>(params);
         listParams.add(safeSize);
         listParams.add(offset);
+        Object[] listArgs = listParams.toArray();
 
-        List<Map<String, Object>> rows = queryList(sql, listParams.toArray());
+        CompletableFuture<Long> totalF = supplyAsync(() -> queryLong(countSql, countArgs), 0L);
+        CompletableFuture<List<Map<String, Object>>> rowsF = supplyAsync(() -> queryList(sql, listArgs), List.of());
+        CompletableFuture.allOf(totalF, rowsF).join();
+        long total = totalF.join();
+        List<Map<String, Object>> rows = rowsF.join();
         Map<Long, long[]> paidCountMap = new LinkedHashMap<>();
         Map<Long, BigDecimal> paidAmountMap = new LinkedHashMap<>();
         if (!rows.isEmpty()) {
@@ -421,6 +513,7 @@ public class TianwenAdminCommercialService {
         if (userService != null) {
             userService.evictUserCacheById(userId);
         }
+        invalidateOverviewCache();
 
         Map<String, Object> auditDetail = new LinkedHashMap<>();
         auditDetail.put("phone", str(user.get("phone")));
@@ -529,21 +622,33 @@ public class TianwenAdminCommercialService {
             params.add(kw);
         }
 
-        long total = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_pay_order p LEFT JOIN tw_h5_user u ON u.id = p.user_id" + where,
-                params.toArray());
-
+        String countSql = "SELECT COUNT(1) FROM tw_h5_pay_order p LEFT JOIN tw_h5_user u ON u.id = p.user_id" + where;
         String sql = "SELECT p.id, p.mch_order_no, p.gateway_order_no, p.user_id, u.phone AS user_phone, "
                 + "u.nickname AS user_nickname, p.order_type, p.plan_code, p.title, p.vip_level, p.vip_days, "
                 + "p.usd_amount, p.expected_amount, p.actual_amount, p.chain_key, p.coin, p.tx_hash, "
                 + "p.status, p.fulfilled, p.paid_at, p.created_at, p.updated_at "
                 + "FROM tw_h5_pay_order p LEFT JOIN tw_h5_user u ON u.id = p.user_id"
                 + where + " ORDER BY p.id DESC LIMIT ? OFFSET ?";
+        String sumSql = "SELECT "
+                + "SUM(CASE WHEN UPPER(p.status) = 'PAID' THEN 1 ELSE 0 END) AS paid_cnt, "
+                + "SUM(CASE WHEN UPPER(p.status) IN ('PENDING', 'UNDERPAID') THEN 1 ELSE 0 END) AS pending_cnt, "
+                + "SUM(CASE WHEN UPPER(p.status) = 'EXPIRED' THEN 1 ELSE 0 END) AS expired_cnt, "
+                + "COALESCE(SUM(CASE WHEN UPPER(p.status) = 'PAID' "
+                + " THEN COALESCE(NULLIF(CAST(p.actual_amount AS DECIMAL(18,4)), 0), p.usd_amount, 0) ELSE 0 END), 0) AS paid_usdt "
+                + "FROM tw_h5_pay_order p LEFT JOIN tw_h5_user u ON u.id = p.user_id" + where;
+        Object[] filterArgs = params.toArray();
         List<Object> listParams = new ArrayList<>(params);
         listParams.add(safeSize);
         listParams.add(offset);
+        Object[] listArgs = listParams.toArray();
 
-        List<Map<String, Object>> rows = queryList(sql, listParams.toArray());
+        CompletableFuture<Long> totalF = supplyAsync(() -> queryLong(countSql, filterArgs), 0L);
+        CompletableFuture<List<Map<String, Object>>> rowsF = supplyAsync(() -> queryList(sql, listArgs), List.of());
+        CompletableFuture<List<Map<String, Object>>> sumF = supplyAsync(() -> queryList(sumSql, filterArgs), List.of());
+        CompletableFuture.allOf(totalF, rowsF, sumF).join();
+
+        long total = totalF.join();
+        List<Map<String, Object>> rows = rowsF.join();
         List<Map<String, Object>> items = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -572,15 +677,7 @@ public class TianwenAdminCommercialService {
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        List<Map<String, Object>> sumRows = queryList(
-                "SELECT "
-                        + "SUM(CASE WHEN UPPER(p.status) = 'PAID' THEN 1 ELSE 0 END) AS paid_cnt, "
-                        + "SUM(CASE WHEN UPPER(p.status) IN ('PENDING', 'UNDERPAID') THEN 1 ELSE 0 END) AS pending_cnt, "
-                        + "SUM(CASE WHEN UPPER(p.status) = 'EXPIRED' THEN 1 ELSE 0 END) AS expired_cnt, "
-                        + "COALESCE(SUM(CASE WHEN UPPER(p.status) = 'PAID' "
-                        + " THEN COALESCE(NULLIF(CAST(p.actual_amount AS DECIMAL(18,4)), 0), p.usd_amount, 0) ELSE 0 END), 0) AS paid_usdt "
-                        + "FROM tw_h5_pay_order p LEFT JOIN tw_h5_user u ON u.id = p.user_id" + where,
-                params.toArray());
+        List<Map<String, Object>> sumRows = sumF.join();
         if (!sumRows.isEmpty()) {
             Map<String, Object> sr = sumRows.get(0);
             summary.put("paidCount", toLong(sr.get("paid_cnt"), 0L));
@@ -638,21 +735,32 @@ public class TianwenAdminCommercialService {
             params.add(kw);
         }
 
-        long total = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_withdraw_order w LEFT JOIN tw_h5_user u ON u.id = w.user_id" + where,
-                params.toArray());
-
+        String countSql = "SELECT COUNT(1) FROM tw_h5_withdraw_order w LEFT JOIN tw_h5_user u ON u.id = w.user_id" + where;
         String sql = "SELECT w.id, w.withdraw_no, w.user_id, u.phone AS user_phone, u.nickname AS user_nickname, "
                 + "w.chain_key, w.coin, w.to_address, w.amount, w.fee, w.net_amount, w.status, w.tx_hash, "
                 + "w.remark, w.created_at, w.updated_at "
                 + "FROM tw_h5_withdraw_order w LEFT JOIN tw_h5_user u ON u.id = w.user_id"
                 + where + " ORDER BY CASE WHEN w.status = 'PENDING_AUDIT' THEN 0 ELSE 1 END ASC, w.id DESC "
                 + "LIMIT ? OFFSET ?";
+        String sumSql = "SELECT "
+                + "SUM(CASE WHEN status = 'PENDING_AUDIT' THEN 1 ELSE 0 END) AS pending_cnt, "
+                + "COALESCE(SUM(CASE WHEN status = 'PENDING_AUDIT' THEN amount ELSE 0 END), 0) AS pending_amt, "
+                + "SUM(CASE WHEN status IN ('PAID', 'APPROVED') THEN 1 ELSE 0 END) AS paid_cnt, "
+                + "COALESCE(SUM(CASE WHEN status IN ('PAID', 'APPROVED') THEN net_amount ELSE 0 END), 0) AS paid_amt "
+                + "FROM tw_h5_withdraw_order";
+        Object[] countArgs = params.toArray();
         List<Object> listParams = new ArrayList<>(params);
         listParams.add(safeSize);
         listParams.add(offset);
+        Object[] listArgs = listParams.toArray();
 
-        List<Map<String, Object>> rows = queryList(sql, listParams.toArray());
+        CompletableFuture<Long> totalF = supplyAsync(() -> queryLong(countSql, countArgs), 0L);
+        CompletableFuture<List<Map<String, Object>>> rowsF = supplyAsync(() -> queryList(sql, listArgs), List.of());
+        CompletableFuture<List<Map<String, Object>>> sumF = supplyAsync(() -> queryList(sumSql), List.of());
+        CompletableFuture.allOf(totalF, rowsF, sumF).join();
+
+        long total = totalF.join();
+        List<Map<String, Object>> rows = rowsF.join();
         List<Map<String, Object>> items = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -676,13 +784,7 @@ public class TianwenAdminCommercialService {
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        List<Map<String, Object>> sumRows = queryList(
-                "SELECT "
-                        + "SUM(CASE WHEN status = 'PENDING_AUDIT' THEN 1 ELSE 0 END) AS pending_cnt, "
-                        + "COALESCE(SUM(CASE WHEN status = 'PENDING_AUDIT' THEN amount ELSE 0 END), 0) AS pending_amt, "
-                        + "SUM(CASE WHEN status IN ('PAID', 'APPROVED') THEN 1 ELSE 0 END) AS paid_cnt, "
-                        + "COALESCE(SUM(CASE WHEN status IN ('PAID', 'APPROVED') THEN net_amount ELSE 0 END), 0) AS paid_amt "
-                        + "FROM tw_h5_withdraw_order");
+        List<Map<String, Object>> sumRows = sumF.join();
         if (!sumRows.isEmpty()) {
             Map<String, Object> sr = sumRows.get(0);
             summary.put("pendingCount", toLong(sr.get("pending_cnt"), 0L));
@@ -816,6 +918,7 @@ public class TianwenAdminCommercialService {
             opsAlertService.notifyWithdrawReviewed(
                     withdrawNo, userId, userPhone, amount, coin, chainKey, nextStatus, adminActor, txHash, remark);
         }
+        invalidateOverviewCache();
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
@@ -862,20 +965,23 @@ public class TianwenAdminCommercialService {
             params.add(kw);
         }
 
-        long total = queryLong(
-                "SELECT COUNT(1) FROM tw_h5_account_log a LEFT JOIN tw_h5_user u ON u.id = a.user_id" + where,
-                params.toArray());
-
+        String countSql = "SELECT COUNT(1) FROM tw_h5_account_log a LEFT JOIN tw_h5_user u ON u.id = a.user_id" + where;
         String sql = "SELECT a.id, a.user_id, u.phone AS user_phone, u.nickname AS user_nickname, "
                 + "a.balance_delta, a.free_views_delta, a.balance_after, a.free_views_after, "
                 + "a.remark, a.admin_username, a.created_at "
                 + "FROM tw_h5_account_log a LEFT JOIN tw_h5_user u ON u.id = a.user_id"
                 + where + " ORDER BY a.id DESC LIMIT ? OFFSET ?";
+        Object[] countArgs = params.toArray();
         List<Object> listParams = new ArrayList<>(params);
         listParams.add(safeSize);
         listParams.add(offset);
+        Object[] listArgs = listParams.toArray();
 
-        List<Map<String, Object>> rows = queryList(sql, listParams.toArray());
+        CompletableFuture<Long> totalF = supplyAsync(() -> queryLong(countSql, countArgs), 0L);
+        CompletableFuture<List<Map<String, Object>>> rowsF = supplyAsync(() -> queryList(sql, listArgs), List.of());
+        CompletableFuture.allOf(totalF, rowsF).join();
+        long total = totalF.join();
+        List<Map<String, Object>> rows = rowsF.join();
         List<Map<String, Object>> items = new ArrayList<>();
         for (Map<String, Object> r : rows) {
             Map<String, Object> item = new LinkedHashMap<>();
@@ -904,23 +1010,27 @@ public class TianwenAdminCommercialService {
 
     private List<Map<String, Object>> buildDailyTrend(LocalDate today, int days) {
         String startStr = today.minusDays(days - 1L).toString() + " 00:00:00";
-        Map<String, Long> regByDay = new LinkedHashMap<>();
-        for (Map<String, Object> r : queryList(
+        CompletableFuture<List<Map<String, Object>>> regF = supplyAsync(() -> queryList(
                 "SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS d, COUNT(1) AS cnt "
                         + "FROM tw_h5_user WHERE created_at >= ? GROUP BY d",
-                startStr)) {
-            regByDay.put(str(r.get("d")), toLong(r.get("cnt"), 0L));
-        }
-
-        Map<String, BigDecimal> revByDay = new LinkedHashMap<>();
-        Map<String, Long> ordByDay = new LinkedHashMap<>();
-        for (Map<String, Object> r : queryList(
+                startStr), List.of());
+        CompletableFuture<List<Map<String, Object>>> payF = supplyAsync(() -> queryList(
                 "SELECT DATE_FORMAT(COALESCE(paid_at, updated_at, created_at), '%Y-%m-%d') AS d, "
                         + "COUNT(1) AS cnt, "
                         + "COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) AS amt "
                         + "FROM tw_h5_pay_order WHERE status = 'PAID' "
                         + "AND COALESCE(paid_at, updated_at, created_at) >= ? GROUP BY d",
-                startStr)) {
+                startStr), List.of());
+        CompletableFuture.allOf(regF, payF).join();
+
+        Map<String, Long> regByDay = new LinkedHashMap<>();
+        for (Map<String, Object> r : regF.join()) {
+            regByDay.put(str(r.get("d")), toLong(r.get("cnt"), 0L));
+        }
+
+        Map<String, BigDecimal> revByDay = new LinkedHashMap<>();
+        Map<String, Long> ordByDay = new LinkedHashMap<>();
+        for (Map<String, Object> r : payF.join()) {
             String d = str(r.get("d"));
             ordByDay.put(d, toLong(r.get("cnt"), 0L));
             revByDay.put(d, toDecimal(r.get("amt")));
@@ -1022,7 +1132,7 @@ public class TianwenAdminCommercialService {
         int safeDays = Math.max(7, Math.min(days, 90));
         String startStr = LocalDate.now(SHANGHAI_ZONE).minusDays(safeDays - 1L).toString() + " 00:00:00";
 
-        List<Map<String, Object>> leagueRows = queryList(
+        CompletableFuture<List<Map<String, Object>>> leagueF = supplyAsync(() -> queryList(
                 "SELECT league_name, "
                         + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
                         + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
@@ -1034,7 +1144,40 @@ public class TianwenAdminCommercialService {
                         + "AND match_time >= ? AND league_name IS NOT NULL AND league_name != '' "
                         + "GROUP BY league_name HAVING settled >= 2 "
                         + "ORDER BY (hit / NULLIF(settled, 0)) DESC, settled DESC LIMIT 12",
-                startStr);
+                startStr), List.of());
+
+        CompletableFuture<List<Map<String, Object>>> tierF = supplyAsync(() -> queryList(
+                "SELECT CASE "
+                        + "WHEN rate >= 95 THEN '95+' "
+                        + "WHEN rate >= 90 THEN '90-94' "
+                        + "WHEN rate >= 85 THEN '85-89' "
+                        + "WHEN rate >= 80 THEN '80-84' "
+                        + "ELSE '<80' END AS tier, "
+                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
+                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
+                        + "SUM(CASE WHEN result_status IN (2,5) THEN 1 ELSE 0 END) AS miss, "
+                        + "SUM(CASE WHEN result_status = 3 THEN 1 ELSE 0 END) AS push_cnt "
+                        + "FROM football_ai_recommend_record "
+                        + "WHERE is_latest = 1 AND result_status != 9 "
+                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
+                        + "AND match_time >= ? GROUP BY tier",
+                startStr), List.of());
+
+        CompletableFuture<List<Map<String, Object>>> dayF = supplyAsync(() -> queryList(
+                "SELECT DATE_FORMAT(match_time, '%Y-%m-%d') AS d, "
+                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
+                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
+                        + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS h90_settled, "
+                        + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) AS h90_hit "
+                        + "FROM football_ai_recommend_record "
+                        + "WHERE is_latest = 1 AND result_status != 9 "
+                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
+                        + "AND match_time >= ? GROUP BY d ORDER BY d ASC",
+                startStr), List.of());
+
+        CompletableFuture.allOf(leagueF, tierF, dayF).join();
+
+        List<Map<String, Object>> leagueRows = leagueF.join();
         List<Map<String, Object>> leagueRanking = new ArrayList<>();
         for (Map<String, Object> r : leagueRows) {
             long settled = toLong(r.get("settled"), 0L);
@@ -1051,22 +1194,7 @@ public class TianwenAdminCommercialService {
             leagueRanking.add(item);
         }
 
-        List<Map<String, Object>> tierRows = queryList(
-                "SELECT CASE "
-                        + "WHEN rate >= 95 THEN '95+' "
-                        + "WHEN rate >= 90 THEN '90-94' "
-                        + "WHEN rate >= 85 THEN '85-89' "
-                        + "WHEN rate >= 80 THEN '80-84' "
-                        + "ELSE '<80' END AS tier, "
-                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
-                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
-                        + "SUM(CASE WHEN result_status IN (2,5) THEN 1 ELSE 0 END) AS miss, "
-                        + "SUM(CASE WHEN result_status = 3 THEN 1 ELSE 0 END) AS push_cnt "
-                        + "FROM football_ai_recommend_record "
-                        + "WHERE is_latest = 1 AND result_status != 9 "
-                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
-                        + "AND match_time >= ? GROUP BY tier",
-                startStr);
+        List<Map<String, Object>> tierRows = tierF.join();
         Map<String, Map<String, Object>> tierIndex = new LinkedHashMap<>();
         for (Map<String, Object> r : tierRows) {
             tierIndex.put(str(r.get("tier")), r);
@@ -1096,17 +1224,7 @@ public class TianwenAdminCommercialService {
             confidenceTiers.add(item);
         }
 
-        List<Map<String, Object>> dayRows = queryList(
-                "SELECT DATE_FORMAT(match_time, '%Y-%m-%d') AS d, "
-                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
-                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
-                        + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS h90_settled, "
-                        + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) AS h90_hit "
-                        + "FROM football_ai_recommend_record "
-                        + "WHERE is_latest = 1 AND result_status != 9 "
-                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
-                        + "AND match_time >= ? GROUP BY d ORDER BY d ASC",
-                startStr);
+        List<Map<String, Object>> dayRows = dayF.join();
         List<Map<String, Object>> dailyHitTrend = new ArrayList<>();
         for (Map<String, Object> r : dayRows) {
             long settled = toLong(r.get("settled"), 0L);
