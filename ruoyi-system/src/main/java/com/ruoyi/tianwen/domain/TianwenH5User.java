@@ -31,6 +31,8 @@ public class TianwenH5User {
     private Integer vipLevel;
     private LocalDateTime vipStartAt;
     private LocalDateTime vipExpireAt;
+    /** 账号状态（0=正常，1=封禁）。 */
+    private Integer status;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -61,6 +63,8 @@ public class TianwenH5User {
     public void setVipStartAt(LocalDateTime vipStartAt) { this.vipStartAt = vipStartAt; }
     public LocalDateTime getVipExpireAt() { return vipExpireAt; }
     public void setVipExpireAt(LocalDateTime vipExpireAt) { this.vipExpireAt = vipExpireAt; }
+    public Integer getStatus() { return status; }
+    public void setStatus(Integer status) { this.status = status; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }

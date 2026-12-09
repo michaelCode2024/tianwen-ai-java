@@ -1313,6 +1313,194 @@
     .log-pill.indigo { background: #EEF2FF; color: #4F46E5; }
     .log-pill.amber { background: #FEF3C7; color: #B45309; }
     .log-pill.purple { background: #F5F3FF; color: #7928CA; }
+
+    /* 商用 8 模块二级导航与数据可视化样式 */
+    .subnav-bar {
+      border-top: 1px solid var(--border-subtle);
+      background: rgba(250, 248, 255, 0.72);
+    }
+    .subnav-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 8px 24px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .subnav-inner::-webkit-scrollbar { display: none; }
+    .nav-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .nav-tab:hover {
+      background: rgba(99, 91, 255, 0.08);
+      color: var(--indigo-dark);
+    }
+    .nav-tab.on {
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      color: #FFFFFF;
+      box-shadow: 0 8px 18px -8px rgba(99, 91, 255, 0.55);
+    }
+    .nav-tab-badge {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #E11D48;
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .nav-tab.on .nav-tab-badge {
+      background: rgba(255, 255, 255, 0.25);
+      color: #FFFFFF;
+    }
+    .biz-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+    @media (max-width: 1024px) {
+      .biz-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 560px) {
+      .biz-kpi-grid { grid-template-columns: 1fr; }
+    }
+    .biz-kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .biz-kpi-card.clickable { cursor: pointer; transition: transform 0.14s ease, border-color 0.15s ease; }
+    .biz-kpi-card.clickable:hover { transform: translateY(-2px); border-color: var(--indigo); }
+    .biz-kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .biz-kpi-sub { font-size: 12px; color: var(--ink-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .biz-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .biz-grid-2 { grid-template-columns: 1fr; }
+    }
+    .biz-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .biz-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .biz-card-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+    .funnel-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 640px) {
+      .funnel-grid { grid-template-columns: 1fr; }
+    }
+    .funnel-step {
+      background: #FAF8FF;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .funnel-step-num { font-size: 24px; font-weight: 800; color: var(--ink); margin: 4px 0; }
+    .funnel-bar-track { height: 7px; border-radius: 999px; background: #E2E7FF; overflow: hidden; margin-top: 8px; }
+    .funnel-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #635BFF, #7928CA); }
+    .pager-pages { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .pager-num {
+      min-width: 30px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      cursor: pointer;
+    }
+    .pager-num:hover { border-color: var(--indigo); color: var(--indigo-dark); }
+    .pager-num.on {
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      border-color: transparent;
+      color: #FFFFFF;
+    }
+    .pager-dots { padding: 0 4px; color: var(--ink-muted); font-size: 12px; }
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status-tag.green { background: #ECFDF5; color: #047857; }
+    .status-tag.amber { background: #FEF3C7; color: #B45309; }
+    .status-tag.rose { background: #FFE4E6; color: #BE123C; }
+    .status-tag.indigo { background: #EEF2FF; color: #4338CA; }
+    .status-tag.slate { background: #F1F5F9; color: #475569; }
+    .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .form-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+    .form-field label { font-size: 12px; font-weight: 700; color: var(--ink-secondary); }
+    .notify-detail-grid { display: grid; grid-template-columns: 110px 1fr; gap: 8px 12px; font-size: 13px; margin-bottom: 14px; }
+    .notify-detail-k { color: var(--ink-muted); font-weight: 600; }
+    .notify-detail-v { color: var(--ink); font-weight: 600; word-break: break-all; }
+    .notify-detail-raw {
+      background: #FAF8FF;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .trend-svg-wrap { width: 100%; overflow-x: auto; }
   </style>
 </head>
 <body>
@@ -1343,16 +1531,10 @@
           <span class="brand-emblem sm" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
           </span>
-          <span class="topbar-title">天问 AI 分析后台</span>
+          <span class="topbar-title">天问体育商用管理后台</span>
         </div>
         <div class="topbar-actions">
-          <div class="seg-group" role="tablist" aria-label="工作区切换" id="viewSwitcher">
-            <button type="button" class="seg-btn on" data-view="analysis">赛事分析</button>
-            <button type="button" class="seg-btn" data-view="community">观赛圈管理</button>
-            <button type="button" class="seg-btn" data-view="announcements">系统公告</button>
-            <button type="button" class="seg-btn" data-view="logs">日志分析</button>
-          </div>
-          <div class="seg-group" id="modelSwitchGroup" role="tablist" aria-label="数据源切换">
+          <div class="seg-group hide" id="modelSwitchGroup" role="tablist" aria-label="数据源切换">
             <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
             <button type="button" class="seg-btn" data-model="nami">纳米</button>
           </div>
@@ -1385,10 +1567,27 @@
           </button>
         </div>
       </div>
+      <nav class="subnav-bar" aria-label="工作区模块导航">
+        <div class="subnav-inner" id="viewSwitcher" role="tablist">
+          <button type="button" class="nav-tab on" data-view="overview">经营总览</button>
+          <button type="button" class="nav-tab" data-view="users">注册与会员</button>
+          <button type="button" class="nav-tab" data-view="orders">充值与订单</button>
+          <button type="button" class="nav-tab" data-view="withdraws">提现审核 <span class="nav-tab-badge hide" id="navPendingWithdrawBadge">0</span></button>
+          <button type="button" class="nav-tab" data-view="analysis">赛事分析</button>
+          <button type="button" class="nav-tab" data-view="community">观赛圈管理</button>
+          <button type="button" class="nav-tab" data-view="announcements">系统公告</button>
+          <button type="button" class="nav-tab" data-view="logs">日志分析</button>
+        </div>
+      </nav>
     </header>
 
     <main class="main-wrap">
-      <div id="analysisView" class="cm-stack">
+      <section id="overviewView" class="cm-stack" aria-label="经营总览"></section>
+      <section id="usersView" class="cm-stack hide" aria-label="注册与会员"></section>
+      <section id="ordersView" class="cm-stack hide" aria-label="充值与订单"></section>
+      <section id="withdrawsView" class="cm-stack hide" aria-label="提现审核"></section>
+
+      <div id="analysisView" class="cm-stack hide">
         <div class="toolbar-row">
           <div class="search-box">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -1399,6 +1598,7 @@
 
         <div class="pill-row" id="days"></div>
         <section class="kpi-grid" id="stats"></section>
+        <section id="matchInsightsBox"></section>
         <div id="flash"></div>
         <section class="table-card" id="list"></section>
       </div>
@@ -1474,7 +1674,7 @@
     const state = {
       authed: false,
       admin: null,
-      view: "analysis",
+      view: "overview",
       date: "",
       model: "jiebao",
       q: "",
@@ -1482,10 +1682,65 @@
       items: [],
       days: [],
       loading: false,
+      analysisLoaded: false,
       error: "",
       emptyHint: "",
       detail: null,
       selectedId: "",
+      overview: {
+        days: 7,
+        loading: false,
+        loaded: false,
+        error: "",
+        data: null
+      },
+      users: {
+        q: "",
+        vipStatus: "all",
+        channel: "all",
+        page: 1,
+        pageSize: 10,
+        loading: false,
+        loaded: false,
+        error: "",
+        data: { items: [], total: 0, page: 1, pageSize: 10 }
+      },
+      orders: {
+        tab: "pay",
+        status: "ALL",
+        planType: "all",
+        chainKey: "all",
+        coin: "ALL",
+        days: 0,
+        q: "",
+        page: 1,
+        pageSize: 10,
+        loading: false,
+        loaded: false,
+        error: "",
+        data: { items: [], total: 0, page: 1, pageSize: 10, summary: {} }
+      },
+      accountLogs: {
+        userId: "",
+        q: "",
+        days: 0,
+        page: 1,
+        pageSize: 10,
+        loading: false,
+        loaded: false,
+        error: "",
+        data: { items: [], total: 0, page: 1, pageSize: 10 }
+      },
+      withdraws: {
+        status: "ALL",
+        q: "",
+        page: 1,
+        pageSize: 10,
+        loading: false,
+        loaded: false,
+        error: "",
+        data: { items: [], total: 0, page: 1, pageSize: 10, summary: {} }
+      },
       community: {
         loading: false,
         loaded: false,
@@ -1549,7 +1804,33 @@
     }
 
     /**
-     * 渲染通用表格分页栏；当总条数不超过 10 条时自动隐藏。
+     * 生成带省略号的数字页码按钮序列，支持直接跳转至目标页。
+     * @param {number} page 当前页码
+     * @param {number} totalPages 总页数
+     * @param {string} dataAttr 按钮数据属性名
+     * @param {string} extraAttr 附加数据属性字符串
+     * @returns {string} 页码按钮 HTML
+     */
+    function buildPageNumbersHtml(page, totalPages, dataAttr, extraAttr = "") {
+      const nums = [];
+      const add = n => { if (!nums.includes(n)) nums.push(n); };
+      add(1);
+      for (let i = Math.max(2, page - 2); i <= Math.min(totalPages - 1, page + 2); i++) add(i);
+      if (totalPages > 1) add(totalPages);
+      nums.sort((a, b) => a - b);
+      let html = `<div class="pager-pages">`;
+      let prev = 0;
+      nums.forEach(n => {
+        if (prev && n - prev > 1) html += `<span class="pager-dots">…</span>`;
+        html += `<button type="button" class="pager-num ${n === page ? "on" : ""}" ${extraAttr} ${dataAttr}="${n}">${n}</button>`;
+        prev = n;
+      });
+      html += `</div>`;
+      return html;
+    }
+
+    /**
+     * 渲染通用表格分页栏（含数字页码直达）；当总条数不超过 10 条时自动隐藏。
      * @param {"list"|"ann"|"logs"} key 表格分页状态键
      * @param {number} total 数据总条数
      * @returns {string} 分页栏 HTML 字符串
@@ -1564,15 +1845,67 @@
       return `
         <div class="cm-pager" style="padding:12px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;">
           <span>第 <b class="mono">${page}</b> / <b class="mono">${totalPages}</b> 页（共 ${safeTotal} 条）</span>
-          <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;">
+          <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <select class="btn-sm" data-tw-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;">
               ${[10, 20, 50].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
             </select>
             <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page - 1}" ${page <= 1 ? "disabled" : ""}>上一页</button>
+            ${buildPageNumbersHtml(page, totalPages, "data-tw-pager-go", `data-tw-pager-key="${key}"`)}
             <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page + 1}" ${page >= totalPages ? "disabled" : ""}>下一页</button>
           </div>
         </div>
       `;
+    }
+
+    /**
+     * 渲染服务端分页栏（含每页条数切换与数字页码直达）；当总条数不超过 10 条时自动隐藏。
+     * @param {string} key 服务端分页标识键
+     * @param {number} page 当前页码
+     * @param {number} pageSize 每页条数
+     * @param {number} total 数据总条数
+     * @returns {string} 分页栏 HTML 字符串
+     */
+    function renderServerPager(key, page, pageSize, total) {
+      const safeTotal = Math.max(0, Number(total) || 0);
+      if (safeTotal <= 10) return "";
+      const size = Math.max(1, Number(pageSize) || 10);
+      const totalPages = Math.max(1, Math.ceil(safeTotal / size));
+      const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+      return `
+        <div class="cm-pager" style="padding:12px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;">
+          <span>第 <b class="mono">${safePage}</b> / <b class="mono">${totalPages}</b> 页（共 ${safeTotal} 条）</span>
+          <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select class="btn-sm" data-srv-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;">
+              ${[10, 20, 50].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
+            </select>
+            <button type="button" class="btn-sm" data-srv-pager-key="${key}" data-srv-pager-go="${safePage - 1}" ${safePage <= 1 ? "disabled" : ""}>上一页</button>
+            ${buildPageNumbersHtml(safePage, totalPages, "data-srv-pager-go", `data-srv-pager-key="${key}"`)}
+            <button type="button" class="btn-sm" data-srv-pager-key="${key}" data-srv-pager-go="${safePage + 1}" ${safePage >= totalPages ? "disabled" : ""}>下一页</button>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * 为服务端分页控件绑定页码跳转与每页条数变更事件。
+     * @param {HTMLElement} root 渲染容器
+     * @param {string} key 服务端分页标识键
+     * @param {Function} onChange 变更回调 (nextPage, nextSize)
+     */
+    function bindServerPager(root, key, onChange) {
+      if (!root) return;
+      root.querySelectorAll(`button[data-srv-pager-key="${key}"]`).forEach(btn => {
+        btn.onclick = () => {
+          const next = Number(btn.dataset.srvPagerGo || 1);
+          if (Number.isFinite(next) && next >= 1) onChange(next, null);
+        };
+      });
+      const sel = root.querySelector(`select[data-srv-pager-size="${key}"]`);
+      if (sel) {
+        sel.onchange = () => {
+          onChange(1, Math.max(1, Number(sel.value) || 10));
+        };
+      }
     }
 
     /**
@@ -1631,14 +1964,18 @@
           <h3 style="margin:0 0 12px 0;font-size:15px;">已发布公告（${items.length} 条）</h3>
           <div class="table-scroll">
             <table>
-              <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>展示状态</th><th>操作</th></tr></thead>
+              <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>发布 / 更新时间</th><th>展示状态</th><th>操作</th></tr></thead>
               <tbody>
                 ${pagedAnn.length ? pagedAnn.map(a => `
                   <tr>
                     <td class="mono">#${a.id}</td>
                     <td><strong>${esc(a.title)}</strong></td>
                     <td><span class="badge" style="background:#EEF2FF;color:#4338CA;">${annModeLabel(a.noticeType)}</span></td>
-                    <td style="max-width:360px;">${esc(a.content)}</td>
+                    <td style="max-width:340px;">${esc(a.content)}</td>
+                    <td class="mono" style="white-space:nowrap;font-size:12px;color:#475569;">
+                      <div>更：${esc(a.updatedAt || "—")}</div>
+                      <div style="color:#94A3B8;font-size:11px;">发：${esc(a.createdAt || "—")}</div>
+                    </td>
                     <td>
                       <div style="display:inline-flex;align-items:center;gap:8px;">
                         <button type="button" class="ks-switch ${a.enabled ? "on" : ""}" role="switch" aria-checked="${a.enabled ? "true" : "false"}" data-tw-ann-toggle="${a.id}" data-enabled="${a.enabled ? "1" : "0"}">
@@ -1649,7 +1986,7 @@
                     </td>
                     <td><button type="button" class="btn-ghost" data-tw-ann-del="${a.id}">删除</button></td>
                   </tr>
-                `).join("") : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px;">暂无系统公告</td></tr>`}
+                `).join("") : `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:24px;">暂无系统公告</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -1859,8 +2196,9 @@
           state.admin = data.admin;
           errEl.textContent = "";
           syncAuthView();
+          syncViewMode();
           startNotifyPolling();
-          await loadList("");
+          await loadOverview();
           return;
         }
       } catch (e) {
@@ -1884,14 +2222,22 @@
       } catch (e) {}
       state.authed = false;
       state.admin = null;
-      state.view = "analysis";
+      state.view = "overview";
       state.items = [];
       state.days = [];
       state.date = "";
       state.q = "";
       state.filter = "all";
+      state.analysisLoaded = false;
+      state.overview.loaded = false;
+      state.overview.data = null;
+      state.users.loaded = false;
+      state.orders.loaded = false;
+      state.accountLogs.loaded = false;
+      state.withdraws.loaded = false;
       state.community.loaded = false;
       state.community.error = "";
+      state.logs.loaded = false;
       syncViewMode();
       document.getElementById("authErr").textContent = message || "";
       syncAuthView();
@@ -1997,6 +2343,7 @@
       ].map(([id, label]) => `<button type="button" class="filter-pill ${state.filter === id ? "on" : ""}" data-filter="${id}">${label}</button>`).join("");
       document.querySelectorAll(".filter-pill").forEach(el => el.onclick = () => {
         state.filter = el.dataset.filter;
+        state.tablePager.list.page = 1;
         renderList();
         renderStats();
       });
@@ -2049,7 +2396,7 @@
               ${pagedItems.map(item => {
                 const markets = item.markets || [];
                 return `<tr data-id="${esc(item.match_id)}" class="${String(item.match_id) === String(state.selectedId) ? "on" : ""}">
-                  <td><span class="mono">${esc((item.match_time || "").slice(11, 16) || "-")}</span><div class="league">${esc(item.league_name || "-")}</div></td>
+                  <td><span class="mono" style="white-space:nowrap;font-size:12px;">${esc(item.match_time || "-")}</span><div class="league">${esc(item.league_name || "-")}</div></td>
                   <td><div class="teams">${esc(item.home_team || "-")} vs ${esc(item.guest_team || "-")}</div><div class="league">${esc(item.stage || "赛前")}</div></td>
                   <td class="score mono">${esc(scoreText(item))}</td>
                   <td>${marketCell(markets[0])}</td>
@@ -2136,6 +2483,7 @@
       });
       renderDays();
       renderStats();
+      renderMatchInsights();
       renderList();
       if (state.selectedId) renderDrawer();
     }
@@ -2250,39 +2598,54 @@
       if (mask) mask.classList.remove("open");
     }
 
-    /** 切换顶栏工作区视图（赛事分析 / 观赛圈管理 / 系统公告 / 日志分析）并同步控件显隐。 */
+    /** 切换顶栏 8 大商用工作区视图并同步控件显隐。 */
     function syncViewMode() {
-      const isAnalysis = state.view === "analysis";
-      const isCommunity = state.view === "community";
-      const isAnnouncements = state.view === "announcements";
-      const isLogs = state.view === "logs";
-      const analysisEl = document.getElementById("analysisView");
-      const communityEl = document.getElementById("communityView");
-      const annEl = document.getElementById("announcementsView");
-      const logsEl = document.getElementById("logsView");
+      const views = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs"];
+      views.forEach(v => {
+        const el = document.getElementById(v + "View");
+        if (el) el.classList.toggle("hide", state.view !== v);
+      });
       const modelGroup = document.getElementById("modelSwitchGroup");
-      if (analysisEl) analysisEl.classList.toggle("hide", !isAnalysis);
-      if (communityEl) communityEl.classList.toggle("hide", !isCommunity);
-      if (annEl) annEl.classList.toggle("hide", !isAnnouncements);
-      if (logsEl) logsEl.classList.toggle("hide", !isLogs);
-      if (modelGroup) modelGroup.classList.toggle("hide", !isAnalysis);
-      document.querySelectorAll("#viewSwitcher .seg-btn[data-view]").forEach(el => {
+      if (modelGroup) modelGroup.classList.toggle("hide", state.view !== "analysis");
+      document.querySelectorAll("#viewSwitcher [data-view]").forEach(el => {
         el.classList.toggle("on", el.dataset.view === state.view);
       });
     }
 
-    /** 切换当前工作区视图；首次进入观赛圈管理、系统公告或日志分析时自动拉取数据。 */
-    async function switchView(nextView) {
-      const normalized = ["community", "announcements", "logs"].includes(nextView) ? nextView : "analysis";
-      if (state.view === normalized) return;
+    /** 切换当前工作区视图；首次进入各模块时自动拉取真实服务端数据。 */
+    async function switchView(nextView, opts = {}) {
+      const allowed = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs"];
+      const normalized = allowed.includes(nextView) ? nextView : "overview";
+      const forceReload = Boolean(opts && opts.forceReload);
+      if (state.view === normalized && !forceReload) return;
       state.view = normalized;
       closeSheet();
       syncViewMode();
-      if (state.view === "community" && !state.community.loaded) {
+      if (state.view === "overview" && (!state.overview.loaded || forceReload)) {
+        await loadOverview();
+      } else if (state.view === "users" && (!state.users.loaded || forceReload)) {
+        await loadUsers();
+      } else if (state.view === "orders") {
+        if (state.orders.tab === "account_logs") {
+          await loadAccountLogs();
+        } else if (!state.orders.loaded || forceReload) {
+          await loadPayOrders();
+        }
+      } else if (state.view === "withdraws" && (!state.withdraws.loaded || forceReload)) {
+        await loadWithdraws();
+      } else if (state.view === "analysis") {
+        if (!state.overview.loaded) loadOverview();
+        if (!state.analysisLoaded || forceReload) {
+          state.analysisLoaded = true;
+          await loadList(state.date || "");
+        } else {
+          renderMatchInsights();
+        }
+      } else if (state.view === "community" && (!state.community.loaded || forceReload)) {
         await loadCommunityAll();
       } else if (state.view === "announcements") {
         await loadAnnouncementsView();
-      } else if (state.view === "logs" && !state.logs.loaded) {
+      } else if (state.view === "logs" && (!state.logs.loaded || forceReload)) {
         await loadLogsAnalytics();
       }
     }
@@ -2833,16 +3196,7 @@
             </table>
           </div>
 
-          ${postTotal > 10 ? `<div class="cm-pager">
-            <span>第 <b class="mono">${pq.page}</b> / <b class="mono">${postTotalPages}</b> 页（共 ${postTotal} 条）</span>
-            <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;">
-              <select class="btn-sm" id="cmPostPageSizeSelect" aria-label="每页条数" style="height:30px;padding:0 8px;">
-                ${[10, 20, 50].map(s => `<option value="${s}" ${Number(pq.pageSize) === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
-              </select>
-              <button type="button" class="btn-sm" id="cmPostPrevBtn" ${pq.page <= 1 ? "disabled" : ""}>上一页</button>
-              <button type="button" class="btn-sm" id="cmPostNextBtn" ${pq.page >= postTotalPages ? "disabled" : ""}>下一页</button>
-            </div>
-          </div>` : ""}
+          ${renderServerPager("cm_posts", pq.page, pq.pageSize, postTotal)}
         </section>
 
         <section class="cm-panel">
@@ -2932,16 +3286,7 @@
             </table>
           </div>
 
-          ${cmtTotal > 10 ? `<div class="cm-pager">
-            <span>第 <b class="mono">${cq.page}</b> / <b class="mono">${cmtTotalPages}</b> 页（共 ${cmtTotal} 条）</span>
-            <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;">
-              <select class="btn-sm" id="cmCmtPageSizeSelect" aria-label="每页条数" style="height:30px;padding:0 8px;">
-                ${[10, 20, 50].map(s => `<option value="${s}" ${Number(cq.pageSize) === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
-              </select>
-              <button type="button" class="btn-sm" id="cmCmtPrevBtn" ${cq.page <= 1 ? "disabled" : ""}>上一页</button>
-              <button type="button" class="btn-sm" id="cmCmtNextBtn" ${cq.page >= cmtTotalPages ? "disabled" : ""}>下一页</button>
-            </div>
-          </div>` : ""}
+          ${renderServerPager("cm_cmts", cq.page, cq.pageSize, cmtTotal)}
         </section>
       `;
 
@@ -2990,26 +3335,11 @@
           loadCommunityPosts();
         };
       }
-      const postSizeSel = document.getElementById("cmPostPageSizeSelect");
-      if (postSizeSel) {
-        postSizeSel.onchange = () => {
-          state.community.postQuery.pageSize = Math.max(1, Number(postSizeSel.value) || 10);
-          state.community.postQuery.page = 1;
-          loadCommunityPosts();
-        };
-      }
-      const postPrev = document.getElementById("cmPostPrevBtn");
-      if (postPrev) postPrev.onclick = () => {
-        if (state.community.postQuery.page > 1) {
-          state.community.postQuery.page -= 1;
-          loadCommunityPosts();
-        }
-      };
-      const postNext = document.getElementById("cmPostNextBtn");
-      if (postNext) postNext.onclick = () => {
-        state.community.postQuery.page += 1;
+      bindServerPager(root, "cm_posts", (nextPage, nextSize) => {
+        if (nextSize) state.community.postQuery.pageSize = nextSize;
+        state.community.postQuery.page = nextPage;
         loadCommunityPosts();
-      };
+      });
 
       const cmtKw = document.getElementById("cmCmtKeyword");
       const cmtStatus = document.getElementById("cmCmtStatusSelect");
@@ -3031,26 +3361,11 @@
           loadCommunityComments();
         };
       }
-      const cmtSizeSel = document.getElementById("cmCmtPageSizeSelect");
-      if (cmtSizeSel) {
-        cmtSizeSel.onchange = () => {
-          state.community.commentQuery.pageSize = Math.max(1, Number(cmtSizeSel.value) || 10);
-          state.community.commentQuery.page = 1;
-          loadCommunityComments();
-        };
-      }
-      const cmtPrev = document.getElementById("cmCmtPrevBtn");
-      if (cmtPrev) cmtPrev.onclick = () => {
-        if (state.community.commentQuery.page > 1) {
-          state.community.commentQuery.page -= 1;
-          loadCommunityComments();
-        }
-      };
-      const cmtNext = document.getElementById("cmCmtNextBtn");
-      if (cmtNext) cmtNext.onclick = () => {
-        state.community.commentQuery.page += 1;
+      bindServerPager(root, "cm_cmts", (nextPage, nextSize) => {
+        if (nextSize) state.community.commentQuery.pageSize = nextSize;
+        state.community.commentQuery.page = nextPage;
         loadCommunityComments();
-      };
+      });
 
       root.querySelectorAll("button[data-post-act]").forEach(btn => {
         btn.onclick = () => moderatePost(btn.dataset.postId, btn.dataset.postAct);
@@ -3252,7 +3567,7 @@
         </section>
       `;
 
-      bindClientPager(root, "logs", renderLogsAnalytics);
+      bindClientPager(root, "logs", renderLogsView);
       root.querySelectorAll("button[data-log-days]").forEach(btn => {
         btn.onclick = () => {
           const dVal = Number(btn.dataset.logDays || 7);
@@ -3296,22 +3611,32 @@
       if (loginBtn) loginBtn.onclick = startGoogleSso;
       document.getElementById("q").oninput = e => {
         state.q = e.target.value;
+        state.tablePager.list.page = 1;
         renderList();
         renderStats();
       };
-      document.querySelectorAll("#viewSwitcher .seg-btn[data-view]").forEach(el => {
+      document.querySelectorAll("#viewSwitcher [data-view]").forEach(el => {
         el.onclick = () => switchView(el.dataset.view);
       });
       document.querySelectorAll(".seg-btn[data-model]").forEach(el => {
         el.onclick = () => {
           if (state.model === el.dataset.model) return;
           state.model = el.dataset.model;
+          state.tablePager.list.page = 1;
           closeSheet();
           loadList("");
         };
       });
       document.getElementById("btnRefresh").onclick = () => {
-        if (state.view === "community") {
+        if (state.view === "overview") {
+          loadOverview();
+        } else if (state.view === "users") {
+          loadUsers();
+        } else if (state.view === "orders") {
+          state.orders.tab === "account_logs" ? loadAccountLogs() : loadPayOrders();
+        } else if (state.view === "withdraws") {
+          loadWithdraws();
+        } else if (state.view === "community") {
           loadCommunityAll();
         } else if (state.view === "announcements") {
           loadAnnouncementsView();
@@ -3473,8 +3798,8 @@
       el.onclick = () => {
         notifyState.readIds.add(item.id);
         updateNotifyBadge();
-        switchView(item.targetView || "logs");
         el.remove();
+        openNotifyDetailModal(item);
       };
       stack.appendChild(el);
       setTimeout(() => { el.remove(); }, 5200);
@@ -3523,10 +3848,78 @@
           if (!item) return;
           notifyState.readIds.add(item.id);
           updateNotifyBadge();
-          closeNotifyDrawer();
-          switchView(item.targetView || "logs");
+          renderNotifyDrawer();
+          openNotifyDetailModal(item);
         };
       });
+    }
+
+    /**
+     * 解析通知事件的目标工作区模块（修复原先全部回落至赛事分析的问题）。
+     * @param {Object} item 通知事件对象
+     * @returns {{view: string, label: string}} 目标模块编码与中文名称
+     */
+    function resolveNotifyDestination(item) {
+      const cat = String((item && item.category) || "").toUpperCase();
+      const raw = String((item && item.targetView) || "").toLowerCase();
+      if (cat === "ORDER" || raw === "orders") return { view: "orders", label: "充值与订单" };
+      if (cat === "FINANCE" || raw === "withdraws") return { view: "withdraws", label: "提现审核" };
+      if (cat === "USER" || raw === "users") return { view: "users", label: "注册与会员" };
+      if (cat === "COMMUNITY" || raw === "community") return { view: "community", label: "观赛圈管理" };
+      return { view: "logs", label: "日志分析" };
+    }
+
+    /**
+     * 打开消息通知详情弹窗，展示完整订单号/金额/状态/操作人/IP/时间与原始上下文，并提供直达定位按钮。
+     * @param {Object} item 通知事件对象
+     */
+    function openNotifyDetailModal(item) {
+      if (!item) return;
+      const dest = resolveNotifyDestination(item);
+      const rows = [
+        ["通知标题", item.title || "—"],
+        ["分类 / 级别", `${item.category || "LOG"} · ${item.level || "INFO"}`],
+        ["目标单号 / ID", item.targetId || "—"],
+        ["操作人 / 主体", item.actor || "—"],
+        ...(item.amount ? [["涉及金额", `${item.amount} ${item.coin || "USDT"}${item.chainKey ? " (" + item.chainKey + ")" : ""}`]] : []),
+        ...(item.status ? [["当前状态", item.status]] : []),
+        ...(item.clientIp ? [["来源 IP", item.clientIp]] : []),
+        ["发生时间", `${item.createdAt || "—"}（北京时间）`]
+      ];
+      const bodyHtml = `
+        <div class="notify-detail-grid">
+          ${rows.map(([k, v]) => `<div class="notify-detail-k">${esc(k)}</div><div class="notify-detail-v mono">${esc(v)}</div>`).join("")}
+        </div>
+        <div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:6px;">摘要与原始上下文</div>
+        <div class="notify-detail-raw mono">${esc(item.detail || item.summary || "无附加详情")}</div>
+      `;
+      openCmModal("消息通知详情", bodyHtml, [
+        { label: "关闭", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: `直达「${dest.label}」定位`,
+          className: "btn-primary",
+          onClick: async () => {
+            closeCmModal();
+            closeNotifyDrawer();
+            const searchKey = String(item.searchKey || "").trim();
+            if (dest.view === "orders") {
+              state.orders.tab = "pay";
+              state.orders.q = searchKey;
+              state.orders.page = 1;
+            } else if (dest.view === "withdraws") {
+              state.withdraws.q = searchKey;
+              state.withdraws.page = 1;
+            } else if (dest.view === "users") {
+              state.users.q = searchKey;
+              state.users.page = 1;
+            } else if (dest.view === "logs" && searchKey) {
+              state.logs.q = searchKey;
+              state.tablePager.logs.page = 1;
+            }
+            await switchView(dest.view, { forceReload: true });
+          }
+        }
+      ]);
     }
 
     /** 轮询管理后台多源通知流，首轮仅建基线不炸音，后续增量事件播音并弹 Toast。 */
@@ -3616,6 +4009,1180 @@
       notifyState.items.forEach(it => notifyState.readIds.add(it.id));
       updateNotifyBadge();
       renderNotifyDrawer();
+    }
+
+    /** 同步顶栏待审提现数量徽章。 */
+    function syncPendingWithdrawBadge(count) {
+      const el = document.getElementById("navPendingWithdrawBadge");
+      if (!el) return;
+      const n = Math.max(0, Number(count) || 0);
+      el.textContent = n > 99 ? "99+" : String(n);
+      el.classList.toggle("hide", n <= 0);
+    }
+
+    /** 拉取经营总览聚合数据（KPI、转化漏斗、双序列趋势、渠道/套餐占比与赛事多维统计）。 */
+    async function loadOverview() {
+      if (!state.authed) return;
+      state.overview.loading = true;
+      state.overview.error = "";
+      if (state.view === "overview") renderOverviewView();
+      try {
+        const data = await api(`/api/h5/admin/overview?days=${encodeURIComponent(state.overview.days || 7)}`);
+        state.overview.data = data;
+        state.overview.loaded = true;
+        if (data && data.kpis) syncPendingWithdrawBadge(data.kpis.pendingWithdraws);
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) {
+          await logout(e.status === 403 ? "当前账号暂无访问权限" : "登录已失效，请重新登录 Google 账号");
+          return;
+        }
+        state.overview.error = e.message || "经营总览加载失败";
+      } finally {
+        state.overview.loading = false;
+        if (state.view === "overview") renderOverviewView();
+        if (state.view === "analysis") renderMatchInsights();
+      }
+    }
+
+    /** 绘制按日新增注册与实收 USDT 双序列趋势 SVG 图表（纯前端零外链）。 */
+    function renderDualTrendSvg(series) {
+      if (!Array.isArray(series) || !series.length) {
+        return renderEmptyState("暂无趋势数据", "当前窗口内尚无注册或实付记录");
+      }
+      const w = 680;
+      const h = 210;
+      const padL = 38;
+      const padR = 46;
+      const padT = 18;
+      const padB = 34;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxUsers = Math.max(...series.map(d => Number(d.newUsers || 0)), 1);
+      const maxRev = Math.max(...series.map(d => Number(d.paidUsdtNum || 0)), 1);
+      const stepX = series.length > 1 ? plotW / (series.length - 1) : plotW;
+      const barW = Math.max(8, Math.min(22, Math.floor((plotW / series.length) * 0.45)));
+
+      const revPoints = series.map((d, i) => {
+        const x = padL + (series.length === 1 ? plotW / 2 : i * stepX);
+        const y = padT + plotH - (Number(d.paidUsdtNum || 0) / maxRev) * plotH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+
+      const bars = series.map((d, i) => {
+        const cx = padL + (series.length === 1 ? plotW / 2 : i * stepX);
+        const bh = Math.max(2, (Number(d.newUsers || 0) / maxUsers) * plotH);
+        const by = padT + plotH - bh;
+        const showLbl = series.length <= 10 || i % Math.ceil(series.length / 7) === 0 || i === series.length - 1;
+        return `
+          <g>
+            <rect x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="4" fill="rgba(99,91,255,0.22)">
+              <title>${esc(d.day)}：新增注册 ${Number(d.newUsers || 0)} 人，实收 ${esc(d.paidUsdt)} USDT（${Number(d.paidOrders || 0)} 单）</title>
+            </rect>
+            ${showLbl ? `<text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="10.5" fill="#64748B" font-family="JetBrains Mono,monospace">${esc(d.label || d.day.slice(5))}</text>` : ""}
+          </g>
+        `;
+      }).join("");
+
+      const dots = series.map((d, i) => {
+        const x = padL + (series.length === 1 ? plotW / 2 : i * stepX);
+        const y = padT + plotH - (Number(d.paidUsdtNum || 0) / maxRev) * plotH;
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.6" fill="#059669" stroke="#FFFFFF" stroke-width="1.6"><title>${esc(d.day)} 实收 ${esc(d.paidUsdt)} USDT</title></circle>`;
+      }).join("");
+
+      return `
+        <div class="trend-svg-wrap">
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;min-width:460px;display:block;">
+            <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#EEF0FF" stroke-dasharray="3 3"/>
+            <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}" stroke="#EEF0FF" stroke-dasharray="3 3"/>
+            <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#E2E7FF"/>
+            <text x="${padL - 6}" y="${padT + 4}" text-anchor="end" font-size="10" fill="#635BFF" font-family="JetBrains Mono,monospace">${maxUsers}</text>
+            <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="10" fill="#94A3B8" font-family="JetBrains Mono,monospace">0</text>
+            <text x="${w - padR + 6}" y="${padT + 4}" text-anchor="start" font-size="10" fill="#059669" font-family="JetBrains Mono,monospace">$${maxRev.toFixed(0)}</text>
+            ${bars}
+            <polyline fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" points="${revPoints}"/>
+            ${dots}
+          </svg>
+        </div>
+        <div style="display:flex;align-items:center;gap:18px;font-size:12px;color:#475569;margin-top:8px;">
+          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:12px;height:12px;border-radius:3px;background:rgba(99,91,255,0.32);display:inline-block;"></i>按日新增注册（柱状）</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;"><i style="width:12px;height:3px;border-radius:2px;background:#059669;display:inline-block;"></i>按日实收 USDT（折线）</span>
+        </div>
+      `;
+    }
+
+    /** 渲染经营总览工作区。 */
+    function renderOverviewView() {
+      const root = document.getElementById("overviewView");
+      if (!root) return;
+      if (state.overview.loading && !state.overview.data) {
+        root.innerHTML = `<div class="biz-card">${renderEmptyState("正在聚合经营总览...", "正在同步用户、订单、提现与赛事真实统计")}</div>`;
+        return;
+      }
+      if (state.overview.error && !state.overview.data) {
+        root.innerHTML = `<div class="biz-card">${renderEmptyState("经营总览加载失败", state.overview.error)}</div>`;
+        return;
+      }
+      const d = state.overview.data || {};
+      const k = d.kpis || {};
+      const f = d.funnel || {};
+      const channels = Array.isArray(d.channelDistribution) ? d.channelDistribution : [];
+      const plans = Array.isArray(d.planDistribution) ? d.planDistribution : [];
+      const ma = d.matchAnalytics || {};
+      const leagues = Array.isArray(ma.leagueRanking) ? ma.leagueRanking : [];
+      const tiers = Array.isArray(ma.confidenceTiers) ? ma.confidenceTiers : [];
+
+      root.innerHTML = `
+        <div class="toolbar-row">
+          <div>
+            <div style="font-size:18px;font-weight:800;color:var(--ink);">经营总览</div>
+            <div style="font-size:12.5px;color:var(--ink-muted);">基于真实业务库实时统计 · 北京时间 ${esc(d.serverTime || "—")}</div>
+          </div>
+          <div class="seg-group" role="tablist" aria-label="趋势时间窗">
+            <button type="button" class="seg-btn ${state.overview.days === 7 ? "on" : ""}" data-ov-days="7">近 7 天</button>
+            <button type="button" class="seg-btn ${state.overview.days === 30 ? "on" : ""}" data-ov-days="30">近 30 天</button>
+          </div>
+        </div>
+
+        <section class="biz-kpi-grid">
+          <div class="biz-kpi-card clickable" data-ov-jump="users">
+            <div class="biz-kpi-top">
+              <span class="kpi-label" style="margin:0;">总注册用户</span>
+              <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            </div>
+            <div class="kpi-val mono">${Number(k.totalUsers || 0)}</div>
+            <div class="biz-kpi-sub"><span>今日 <b class="mono">+${Number(k.todayNewUsers || 0)}</b></span><span>7日 <b class="mono">+${Number(k.newUsers7d || 0)}</b></span><span>30日 <b class="mono">+${Number(k.newUsers30d || 0)}</b></span></div>
+          </div>
+
+          <div class="biz-kpi-card clickable" data-ov-jump="users">
+            <div class="biz-kpi-top">
+              <span class="kpi-label" style="margin:0;">有效付费 VIP / 7天体验期</span>
+              <span class="log-tray sm t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+            </div>
+            <div class="kpi-val mono v-rate">${Number(k.paidVipUsers || 0)} <span style="font-size:15px;color:#64748B;font-weight:700;">/ ${Number(k.trialVipUsers || 0)}</span></div>
+            <div class="biz-kpi-sub"><span>有效 VIP 总计 <b class="mono">${Number(k.activeVipUsers || 0)}</b> 人</span></div>
+          </div>
+
+          <div class="biz-kpi-card clickable" data-ov-jump="orders">
+            <div class="biz-kpi-top">
+              <span class="kpi-label" style="margin:0;">累计实收 / 今日实收 (USDT)</span>
+              <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+            </div>
+            <div class="kpi-val mono v-hit">$${esc(k.totalPaidUsdt || "0.00")}</div>
+            <div class="biz-kpi-sub"><span>今日 <b class="mono">$${esc(k.todayPaidUsdt || "0.00")}</b>（${Number(k.todayPaidOrders || 0)}单）</span><span>累计 <b class="mono">${Number(k.totalPaidOrders || 0)}</b> 单</span></div>
+          </div>
+
+          <div class="biz-kpi-card clickable" data-ov-jump="withdraws">
+            <div class="biz-kpi-top">
+              <span class="kpi-label" style="margin:0;">待审核提现</span>
+              <span class="log-tray sm t-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+            </div>
+            <div class="kpi-val mono ${Number(k.pendingWithdraws || 0) > 0 ? "v-miss" : ""}">${Number(k.pendingWithdraws || 0)} <span style="font-size:14px;color:#64748B;">笔</span></div>
+            <div class="biz-kpi-sub"><span>待审总额 <b class="mono">$${esc(k.pendingWithdrawAmount || "0.00")} USDT</b></span></div>
+          </div>
+        </section>
+
+        <section class="biz-card">
+          <div class="biz-card-head">
+            <span class="biz-card-title">
+              <span class="log-tray sm t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></span>
+              <span>注册 → 下单 → 实付 转化漏斗</span>
+            </span>
+            <span class="status-tag indigo mono">全链路付费转化 ${esc(f.overallRate || 0)}%</span>
+          </div>
+          <div class="funnel-grid">
+            <div class="funnel-step">
+              <div style="font-size:12px;color:var(--ink-muted);font-weight:700;">1. 累计注册用户</div>
+              <div class="funnel-step-num mono">${Number(f.registeredUsers || 0)}</div>
+              <div style="font-size:12px;color:var(--ink-secondary);">基数 100%</div>
+              <div class="funnel-bar-track"><div class="funnel-bar-fill" style="width:100%;"></div></div>
+            </div>
+            <div class="funnel-step">
+              <div style="font-size:12px;color:var(--ink-muted);font-weight:700;">2. 发起下单用户</div>
+              <div class="funnel-step-num mono">${Number(f.orderedUsers || 0)}</div>
+              <div style="font-size:12px;color:var(--ink-secondary);">注册→下单 <b class="mono">${esc(f.orderRate || 0)}%</b></div>
+              <div class="funnel-bar-track"><div class="funnel-bar-fill" style="width:${Math.min(100, Math.max(4, Number(f.orderRate || 0)))}%;"></div></div>
+            </div>
+            <div class="funnel-step">
+              <div style="font-size:12px;color:var(--ink-muted);font-weight:700;">3. 实付成交用户</div>
+              <div class="funnel-step-num mono" style="color:#059669;">${Number(f.paidUsers || 0)}</div>
+              <div style="font-size:12px;color:var(--ink-secondary);">下单→实付 <b class="mono">${esc(f.payRate || 0)}%</b></div>
+              <div class="funnel-bar-track"><div class="funnel-bar-fill" style="width:${Math.min(100, Math.max(4, Number(f.overallRate || 0)))}%;background:linear-gradient(90deg,#059669,#10B981);"></div></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="biz-card">
+          <div class="biz-card-head">
+            <span class="biz-card-title">
+              <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span>
+              <span>按日新增注册与实收营收双序列趋势（近 ${state.overview.days} 天）</span>
+            </span>
+            <span class="mono" style="font-size:12.5px;color:#059669;font-weight:700;">窗口实收 $${esc(k.windowPaidUsdt || "0.00")} USDT</span>
+          </div>
+          ${renderDualTrendSvg(d.dailyTrend || [])}
+        </section>
+
+        <section class="biz-grid-2">
+          <div class="biz-card">
+            <div class="biz-card-head">
+              <span class="biz-card-title">
+                <span class="log-tray sm t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/></svg></span>
+                <span>注册渠道分布</span>
+              </span>
+              <span class="kpi-label" style="margin:0;">Google / Telegram / 手机号</span>
+            </div>
+            <div class="log-bar-list">
+              ${channels.map(c => `
+                <div>
+                  <div class="log-bar-top">
+                    <span><b>${esc(c.label)}</b></span>
+                    <span class="mono">${Number(c.count || 0)} 人（${esc(c.ratio || 0)}%）</span>
+                  </div>
+                  <div class="log-bar-track"><div class="log-bar-fill" style="width:${Math.max(4, Number(c.ratio || 0))}%"></div></div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <div class="biz-card">
+            <div class="biz-card-head">
+              <span class="biz-card-title">
+                <span class="log-tray sm t-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
+                <span>套餐档位销量占比</span>
+              </span>
+              <span class="kpi-label" style="margin:0;">已支付订单分布</span>
+            </div>
+            ${plans.length ? `<div class="log-bar-list">
+              ${plans.map(p => `
+                <div>
+                  <div class="log-bar-top">
+                    <span><b>${esc(p.label)}</b></span>
+                    <span class="mono">${Number(p.count || 0)} 单 · $${esc(p.amountUsdt || "0.00")}（${esc(p.ratio || 0)}%）</span>
+                  </div>
+                  <div class="log-bar-track"><div class="log-bar-fill" style="width:${Math.max(4, Number(p.ratio || 0))}%;background:linear-gradient(90deg,#D97706,#F59E0B);"></div></div>
+                </div>
+              `).join("")}
+            </div>` : renderEmptyState("暂无实付套餐统计", "产生首笔已支付订单后自动展示")}
+          </div>
+        </section>
+
+        <section class="biz-grid-2">
+          <div class="biz-card">
+            <div class="biz-card-head">
+              <span class="biz-card-title">
+                <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span>
+                <span>联赛命中率排行（近 ${ma.days || state.overview.days} 天）</span>
+              </span>
+              <button type="button" class="btn-sm" data-ov-jump="analysis">前往赛事分析</button>
+            </div>
+            ${leagues.length ? `<div class="log-source-list">${leagues.slice(0, 6).map((l, idx) => `
+              <div class="log-source-row">
+                <span class="log-rank mono">${idx + 1}</span>
+                <span class="log-source-name">${esc(l.leagueName)}</span>
+                <span class="mono" style="font-size:12px;color:var(--ink-muted);">${Number(l.hit || 0)}/${Number(l.settled || 0)}</span>
+                <span class="status-tag ${Number(l.hitRate || 0) >= 65 ? "green" : "indigo"} mono">${esc(l.hitRate || 0)}%</span>
+              </div>
+            `).join("")}</div>` : renderEmptyState("暂无联赛结算排行", "待近窗赛事结算后展示")}
+          </div>
+
+          <div class="biz-card">
+            <div class="biz-card-head">
+              <span class="biz-card-title">
+                <span class="log-tray sm t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+                <span>高置信度分档命中率</span>
+              </span>
+              <span class="kpi-label" style="margin:0;">按模型支持率分档</span>
+            </div>
+            <div class="log-bar-list">
+              ${tiers.map(t => `
+                <div>
+                  <div class="log-bar-top">
+                    <span><b>${esc(t.label)}</b></span>
+                    <span class="mono">${Number(t.hit || 0)}/${Number(t.settled || 0)}（<b>${esc(t.hitRate || 0)}%</b>）</span>
+                  </div>
+                  <div class="log-bar-track"><div class="log-bar-fill" style="width:${Math.max(4, Number(t.hitRate || 0))}%;background:linear-gradient(90deg,#059669,#635BFF);"></div></div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        </section>
+      `;
+
+      root.querySelectorAll("button[data-ov-days]").forEach(btn => {
+        btn.onclick = () => {
+          const nextDays = Number(btn.dataset.ovDays || 7);
+          if (state.overview.days !== nextDays) {
+            state.overview.days = nextDays;
+            loadOverview();
+          }
+        };
+      });
+      root.querySelectorAll("[data-ov-jump]").forEach(el => {
+        el.onclick = () => switchView(el.dataset.ovJump);
+      });
+    }
+
+    /** 在赛事分析视图内渲染按联赛胜率排行与高置信度分档趋势双卡。 */
+    function renderMatchInsights() {
+      const box = document.getElementById("matchInsightsBox");
+      if (!box) return;
+      const ma = state.overview.data && state.overview.data.matchAnalytics;
+      if (!ma) {
+        box.innerHTML = "";
+        return;
+      }
+      const leagues = Array.isArray(ma.leagueRanking) ? ma.leagueRanking : [];
+      const tiers = Array.isArray(ma.confidenceTiers) ? ma.confidenceTiers : [];
+      const trend = Array.isArray(ma.dailyHitTrend) ? ma.dailyHitTrend : [];
+      box.innerHTML = `
+        <div class="biz-grid-2">
+          <div class="biz-card">
+            <div class="biz-card-head">
+              <span class="biz-card-title">
+                <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span>
+                <span>按联赛胜率排行（近 ${ma.days || 7} 天）</span>
+              </span>
+              <span class="kpi-label" style="margin:0;">已结算 ≥ 2 场</span>
+            </div>
+            ${leagues.length ? `<div class="log-source-list">${leagues.slice(0, 8).map((l, idx) => `
+              <div class="log-source-row">
+                <span class="log-rank mono">${idx + 1}</span>
+                <span class="log-source-name">${esc(l.leagueName)}</span>
+                <span class="mono" style="font-size:12px;color:var(--ink-muted);">${Number(l.hit)}中 / ${Number(l.miss)}黑 / ${Number(l.push)}走</span>
+                <span class="status-tag ${Number(l.hitRate) >= 65 ? "green" : "indigo"} mono">${esc(l.hitRate)}%</span>
+              </div>
+            `).join("")}</div>` : renderEmptyState("暂无联赛排行", "待结算满 2 场后展示")}
+          </div>
+
+          <div class="biz-card">
+            <div class="biz-card-head">
+              <span class="biz-card-title">
+                <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+                <span>高置信度分档与按日命中率趋势</span>
+              </span>
+              <span class="kpi-label" style="margin:0;">主推实绩</span>
+            </div>
+            <div class="log-bar-list" style="margin-bottom:14px;">
+              ${tiers.map(t => `
+                <div>
+                  <div class="log-bar-top">
+                    <span><b>${esc(t.label)}</b></span>
+                    <span class="mono">${Number(t.hit || 0)}/${Number(t.settled || 0)}（<b>${esc(t.hitRate || 0)}%</b>）</span>
+                  </div>
+                  <div class="log-bar-track"><div class="log-bar-fill" style="width:${Math.max(4, Number(t.hitRate || 0))}%"></div></div>
+                </div>
+              `).join("")}
+            </div>
+            ${trend.length ? `<div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;gap:8px;overflow-x:auto;">
+              ${trend.slice(-7).map(pt => `
+                <div style="min-width:74px;background:#FAF8FF;border:1px solid var(--border);border-radius:10px;padding:7px 9px;text-align:center;">
+                  <div class="mono" style="font-size:11px;color:var(--ink-muted);">${esc((pt.day || "").slice(5))}</div>
+                  <div class="mono" style="font-size:14px;font-weight:800;color:${Number(pt.hitRate) >= 60 ? "#059669" : "#131B2E"};">${esc(pt.hitRate)}%</div>
+                  <div class="mono" style="font-size:10.5px;color:var(--ink-muted);">90+: ${esc(pt.high90HitRate)}%</div>
+                </div>
+              `).join("")}
+            </div>` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    /** 拉取注册与会员服务端分页列表。 */
+    async function loadUsers() {
+      if (!state.authed) return;
+      state.users.loading = true;
+      state.users.error = "";
+      renderUsersView();
+      try {
+        const params = new URLSearchParams({
+          q: state.users.q || "",
+          vipStatus: state.users.vipStatus || "all",
+          channel: state.users.channel || "all",
+          page: String(state.users.page || 1),
+          pageSize: String(state.users.pageSize || 10)
+        });
+        const data = await api("/api/h5/admin/users?" + params.toString());
+        state.users.data = data;
+        state.users.loaded = true;
+      } catch (e) {
+        state.users.error = e.message || "会员列表加载失败";
+      } finally {
+        state.users.loading = false;
+        renderUsersView();
+      }
+    }
+
+    /** 渲染注册与会员管理工作区。 */
+    function renderUsersView() {
+      const root = document.getElementById("usersView");
+      if (!root) return;
+      const u = state.users;
+      const d = u.data || { items: [], total: 0, page: 1, pageSize: 10 };
+      const items = Array.isArray(d.items) ? d.items : [];
+      const total = Number(d.total || 0);
+
+      root.innerHTML = `
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-indigo", '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="#fff"/><circle cx="9" cy="7" r="4" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+              <div>
+                <div class="cm-panel-title">注册与会员管理（共 ${total} 人）</div>
+                <div class="cm-panel-desc">支持按关键词、VIP 状态与注册渠道服务端检索，调整余额、顺延 VIP 与封禁/解封实时写审计</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-filter-bar">
+            <input type="search" class="cm-input" id="twUserQ" value="${esc(u.q)}" placeholder="搜索用户 ID / 手机号 / 邮箱 / 昵称..." style="min-width:240px;" />
+            <select class="cm-select" id="twUserVipSel" aria-label="VIP状态">
+              <option value="all" ${u.vipStatus === "all" ? "selected" : ""}>全部会员状态</option>
+              <option value="paid_vip" ${u.vipStatus === "paid_vip" ? "selected" : ""}>有效付费 VIP</option>
+              <option value="trial" ${u.vipStatus === "trial" ? "selected" : ""}>7天体验期</option>
+              <option value="vip" ${u.vipStatus === "vip" ? "selected" : ""}>全部有效 VIP</option>
+              <option value="normal" ${u.vipStatus === "normal" ? "selected" : ""}>普通 / 已过期</option>
+              <option value="banned" ${u.vipStatus === "banned" ? "selected" : ""}>已封禁</option>
+            </select>
+            <select class="cm-select" id="twUserChSel" aria-label="注册渠道">
+              <option value="all" ${u.channel === "all" ? "selected" : ""}>全部渠道</option>
+              <option value="google" ${u.channel === "google" ? "selected" : ""}>Google</option>
+              <option value="telegram" ${u.channel === "telegram" ? "selected" : ""}>Telegram</option>
+              <option value="phone" ${u.channel === "phone" ? "selected" : ""}>手机号</option>
+            </select>
+            <button type="button" class="btn-ghost" id="twUserSearchBtn" style="height:36px;">筛选</button>
+            <button type="button" class="btn-ghost" id="twUserResetBtn" style="height:36px;">重置</button>
+          </div>
+
+          ${u.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(u.error)}</div>` : ""}
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID / 渠道</th>
+                  <th>账号与昵称</th>
+                  <th>VIP 权益与到期时间</th>
+                  <th>U 钱包余额 / 实付</th>
+                  <th>状态</th>
+                  <th>注册时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${u.loading && !items.length
+                  ? `<tr><td colspan="7">${renderEmptyState("正在加载会员数据...", "请稍候")}</td></tr>`
+                  : (items.length ? items.map(row => `
+                    <tr>
+                      <td>
+                        <div class="mono" style="font-weight:700;">#${esc(row.id)}</div>
+                        <span class="status-tag indigo">${esc(row.channelLabel || "手机号")}</span>
+                      </td>
+                      <td>
+                        <div class="mono" style="font-weight:700;color:var(--ink);">${esc(row.phone || "-")}</div>
+                        <div style="font-size:12px;color:var(--ink-muted);">${esc(row.nickname || "未设昵称")}</div>
+                      </td>
+                      <td>
+                        <div>
+                          ${row.isPaidVip ? `<span class="status-tag green">付费 ${esc(row.vipName)}</span>`
+                            : (row.isTrialVip ? `<span class="status-tag amber">7天体验期</span>`
+                              : `<span class="status-tag slate">普通用户</span>`)}
+                        </div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">到期：${esc(row.vipExpireAt || "—")}</div>
+                      </td>
+                      <td>
+                        <div class="mono" style="font-weight:700;">$${esc(row.balance || "0.00")} USDT</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">实付 ${Number(row.paidOrderCount || 0)} 单 · $${esc(row.totalPaidUsdt || "0.00")}</div>
+                      </td>
+                      <td>
+                        ${row.banned ? `<span class="status-tag rose">已封禁</span>` : `<span class="status-tag green">正常</span>`}
+                      </td>
+                      <td class="mono" style="white-space:nowrap;font-size:12px;">${esc(row.createdAt || "—")}</td>
+                      <td>
+                        <div class="cm-row-actions">
+                          <button type="button" class="btn-sm primary" data-user-adj="${esc(row.id)}">调整权益</button>
+                          <button type="button" class="btn-sm" data-user-logs="${esc(row.id)}">账变</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="7">${renderEmptyState("暂无符合条件的注册用户", "可放宽搜索关键词或筛选条件")}</td></tr>`)}
+              </tbody>
+            </table>
+          </div>
+          ${renderServerPager("users", u.page, u.pageSize, total)}
+        </section>
+      `;
+
+      const runSearch = () => {
+        state.users.q = (document.getElementById("twUserQ")?.value || "").trim();
+        state.users.vipStatus = document.getElementById("twUserVipSel")?.value || "all";
+        state.users.channel = document.getElementById("twUserChSel")?.value || "all";
+        state.users.page = 1;
+        loadUsers();
+      };
+      const qEl = document.getElementById("twUserQ");
+      if (qEl) qEl.onkeydown = e => { if (e.key === "Enter") runSearch(); };
+      const sBtn = document.getElementById("twUserSearchBtn");
+      if (sBtn) sBtn.onclick = runSearch;
+      const vSel = document.getElementById("twUserVipSel");
+      if (vSel) vSel.onchange = runSearch;
+      const cSel = document.getElementById("twUserChSel");
+      if (cSel) cSel.onchange = runSearch;
+      const rBtn = document.getElementById("twUserResetBtn");
+      if (rBtn) rBtn.onclick = () => {
+        state.users.q = "";
+        state.users.vipStatus = "all";
+        state.users.channel = "all";
+        state.users.page = 1;
+        loadUsers();
+      };
+
+      bindServerPager(root, "users", (nextPage, nextSize) => {
+        if (nextSize) state.users.pageSize = nextSize;
+        state.users.page = nextPage;
+        loadUsers();
+      });
+
+      root.querySelectorAll("button[data-user-adj]").forEach(btn => {
+        btn.onclick = () => {
+          const target = items.find(x => String(x.id) === String(btn.dataset.userAdj));
+          if (target) openUserAdjustModal(target);
+        };
+      });
+      root.querySelectorAll("button[data-user-logs]").forEach(btn => {
+        btn.onclick = async () => {
+          state.orders.tab = "account_logs";
+          state.accountLogs.userId = btn.dataset.userLogs;
+          state.accountLogs.page = 1;
+          await switchView("orders", { forceReload: true });
+        };
+      });
+    }
+
+    /** 打开管理员调整会员余额、VIP 等级天数与封禁状态的弹窗。 */
+    function openUserAdjustModal(user) {
+      const bodyHtml = `
+        <div style="font-size:12.5px;color:#475569;margin-bottom:12px;">
+          目标账号：<b class="mono">#${esc(user.id)} · ${esc(user.phone)}</b>（当前余额 <b class="mono">$${esc(user.balance)}</b>）
+        </div>
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="adjBalanceDelta">U 钱包余额变动（正加负减）</label>
+            <input id="adjBalanceDelta" class="auth-input" type="number" step="0.01" placeholder="如 10 或 -5，不改留空" />
+          </div>
+          <div class="form-field">
+            <label for="adjFreeViews">免费次数变动（正加负减）</label>
+            <input id="adjFreeViews" class="auth-input" type="number" step="1" placeholder="不改留空" />
+          </div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-field">
+            <label for="adjVipLevel">VIP 等级设置</label>
+            <select id="adjVipLevel" class="auth-input">
+              <option value="">保持当前（${esc(user.vipName)}）</option>
+              <option value="3">3 - 至尊 VIP（全站畅看）</option>
+              <option value="2">2 - SVIP 会员</option>
+              <option value="1">1 - VIP 会员</option>
+              <option value="0">0 - 取消 VIP（恢复普通）</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="adjVipDays">赠送 / 顺延 VIP 天数</label>
+            <input id="adjVipDays" class="auth-input" type="number" step="1" placeholder="如 30 / 90 / 365，不改留空" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="adjBanned">账号封禁状态</label>
+          <select id="adjBanned" class="auth-input">
+            <option value="false" ${!user.banned ? "selected" : ""}>正常（允许登录）</option>
+            <option value="true" ${user.banned ? "selected" : ""}>封禁（限制登录并踢下线）</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="adjRemark">操作备注（写入账变与安全审计）</label>
+          <input id="adjRemark" class="auth-input" type="text" placeholder="如：人工补偿 30 天会员 / 客服调账" />
+        </div>
+      `;
+      openCmModal(`调整会员 #${user.id}`, bodyHtml, [
+        { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: "确认提交",
+          className: "btn-primary",
+          onClick: async btn => {
+            btn.disabled = true;
+            try {
+              const payload = {
+                balanceDelta: document.getElementById("adjBalanceDelta")?.value || "",
+                freeViewsDelta: document.getElementById("adjFreeViews")?.value || "",
+                vipLevel: document.getElementById("adjVipLevel")?.value || "",
+                vipDays: document.getElementById("adjVipDays")?.value || "",
+                banned: document.getElementById("adjBanned")?.value === "true",
+                remark: (document.getElementById("adjRemark")?.value || "").trim()
+              };
+              await apiPostJson(`/api/h5/admin/users/${encodeURIComponent(user.id)}/adjust`, payload);
+              closeCmModal();
+              showToast("会员权益与状态已更新");
+              await loadUsers();
+              if (state.overview.loaded) loadOverview();
+            } catch (e) {
+              showToast(e.message || "调整失败", "err");
+            } finally {
+              btn.disabled = false;
+            }
+          }
+        }
+      ]);
+    }
+
+    /** 拉取充值与会员订单服务端分页数据。 */
+    async function loadPayOrders() {
+      if (!state.authed) return;
+      state.orders.loading = true;
+      state.orders.error = "";
+      renderOrdersView();
+      try {
+        const o = state.orders;
+        const params = new URLSearchParams({
+          status: o.status || "ALL",
+          planType: o.planType || "all",
+          chainKey: o.chainKey || "all",
+          coin: o.coin || "ALL",
+          days: String(o.days || 0),
+          q: o.q || "",
+          page: String(o.page || 1),
+          pageSize: String(o.pageSize || 10)
+        });
+        const data = await api("/api/h5/admin/pay-orders?" + params.toString());
+        state.orders.data = data;
+        state.orders.loaded = true;
+      } catch (e) {
+        state.orders.error = e.message || "充值订单加载失败";
+      } finally {
+        state.orders.loading = false;
+        renderOrdersView();
+      }
+    }
+
+    /** 拉取资金账变流水服务端分页数据。 */
+    async function loadAccountLogs() {
+      if (!state.authed) return;
+      state.accountLogs.loading = true;
+      state.accountLogs.error = "";
+      renderOrdersView();
+      try {
+        const al = state.accountLogs;
+        const params = new URLSearchParams({
+          q: al.q || "",
+          days: String(al.days || 0),
+          page: String(al.page || 1),
+          pageSize: String(al.pageSize || 10)
+        });
+        if (al.userId) params.set("userId", String(al.userId));
+        const data = await api("/api/h5/admin/account-logs?" + params.toString());
+        state.accountLogs.data = data;
+        state.accountLogs.loaded = true;
+      } catch (e) {
+        state.accountLogs.error = e.message || "账变流水加载失败";
+      } finally {
+        state.accountLogs.loading = false;
+        renderOrdersView();
+      }
+    }
+
+    /** 返回订单状态中文标签与样式类。 */
+    function orderStatusBadge(st) {
+      const s = String(st || "").toUpperCase();
+      if (s === "PAID") return `<span class="status-tag green">已支付</span>`;
+      if (s === "PENDING") return `<span class="status-tag amber">待支付</span>`;
+      if (s === "UNDERPAID") return `<span class="status-tag rose">少付待补</span>`;
+      if (s === "EXPIRED") return `<span class="status-tag slate">已过期</span>`;
+      return `<span class="status-tag slate">${esc(s || "未知")}</span>`;
+    }
+
+    /** 渲染充值与订单管理工作区（含充值订单与资金账变流水双子页签）。 */
+    function renderOrdersView() {
+      const root = document.getElementById("ordersView");
+      if (!root) return;
+      const o = state.orders;
+      const isLogsTab = o.tab === "account_logs";
+
+      if (isLogsTab) {
+        const al = state.accountLogs;
+        const d = al.data || { items: [], total: 0 };
+        const items = Array.isArray(d.items) ? d.items : [];
+        const total = Number(d.total || 0);
+        root.innerHTML = `
+          <div class="toolbar-row">
+            <div class="seg-group" role="tablist">
+              <button type="button" class="seg-btn" data-ord-tab="pay">充值与会员订单</button>
+              <button type="button" class="seg-btn on" data-ord-tab="account_logs">资金账变流水</button>
+            </div>
+          </div>
+          <section class="cm-panel">
+            <div class="cm-panel-head">
+              <div class="cm-panel-title-wrap">
+                ${cmTrayIcon("ico-blue", '<rect x="3" y="4" width="18" height="16" rx="3" fill="rgba(255,255,255,0.22)" stroke="#fff"/><line x1="7" y1="9" x2="17" y2="9" stroke="#fff"/><line x1="7" y1="13" x2="14" y2="13" stroke="#fff"/>')}
+                <div>
+                  <div class="cm-panel-title">资金与权益账变流水（共 ${total} 条）</div>
+                  <div class="cm-panel-desc">记录 U 钱包调账、提现驳回退回余额与人工权益调整全链路明细</div>
+                </div>
+              </div>
+            </div>
+            <div class="cm-filter-bar">
+              <input type="search" class="cm-input" id="twAccLogUid" value="${esc(al.userId)}" placeholder="按用户 ID 筛选..." style="width:150px;" />
+              <input type="search" class="cm-input" id="twAccLogQ" value="${esc(al.q)}" placeholder="搜索账号 / 操作人 / 备注..." style="min-width:220px;" />
+              <select class="cm-select" id="twAccLogDays">
+                <option value="0" ${al.days === 0 ? "selected" : ""}>全部时间</option>
+                <option value="7" ${al.days === 7 ? "selected" : ""}>近 7 天</option>
+                <option value="30" ${al.days === 30 ? "selected" : ""}>近 30 天</option>
+              </select>
+              <button type="button" class="btn-ghost" id="twAccLogSearchBtn" style="height:36px;">筛选</button>
+              <button type="button" class="btn-ghost" id="twAccLogResetBtn" style="height:36px;">重置</button>
+            </div>
+            ${al.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(al.error)}</div>` : ""}
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>ID</th><th>用户</th><th>余额变动</th><th>变动后余额</th><th>免费次数</th><th>备注</th><th>操作人</th><th>发生时间</th></tr>
+                </thead>
+                <tbody>
+                  ${al.loading && !items.length
+                    ? `<tr><td colspan="8">${renderEmptyState("正在加载账变流水...", "请稍候")}</td></tr>`
+                    : (items.length ? items.map(r => {
+                        const deltaNum = Number(r.balanceDelta || 0);
+                        return `<tr>
+                          <td class="mono">#${esc(r.id)}</td>
+                          <td><div class="mono" style="font-weight:700;">#${esc(r.userId)} ${esc(r.userPhone || "")}</div><div style="font-size:11.5px;color:var(--ink-muted);">${esc(r.userNickname || "")}</div></td>
+                          <td class="mono" style="font-weight:700;color:${deltaNum > 0 ? "#059669" : (deltaNum < 0 ? "#E11D48" : "#64748B")};">${deltaNum > 0 ? "+" : ""}${esc(r.balanceDelta)} U</td>
+                          <td class="mono">$${esc(r.balanceAfter)}</td>
+                          <td class="mono">${Number(r.freeViewsDelta) > 0 ? "+" : ""}${Number(r.freeViewsDelta || 0)}（余 ${Number(r.freeViewsAfter || 0)}）</td>
+                          <td style="max-width:260px;">${esc(r.remark || "—")}</td>
+                          <td class="mono" style="font-size:12px;">${esc(r.adminUsername || "系统")}</td>
+                          <td class="mono" style="white-space:nowrap;font-size:12px;">${esc(r.createdAt || "—")}</td>
+                        </tr>`;
+                      }).join("") : `<tr><td colspan="8">${renderEmptyState("暂无资金账变记录", "发生调账或提现退款后将自动记录")}</td></tr>`)}
+                </tbody>
+              </table>
+            </div>
+            ${renderServerPager("acc_logs", al.page, al.pageSize, total)}
+          </section>
+        `;
+        root.querySelectorAll("button[data-ord-tab]").forEach(btn => {
+          btn.onclick = () => {
+            state.orders.tab = btn.dataset.ordTab;
+            state.orders.tab === "account_logs" ? loadAccountLogs() : loadPayOrders();
+          };
+        });
+        const runAcc = () => {
+          state.accountLogs.userId = (document.getElementById("twAccLogUid")?.value || "").trim();
+          state.accountLogs.q = (document.getElementById("twAccLogQ")?.value || "").trim();
+          state.accountLogs.days = Number(document.getElementById("twAccLogDays")?.value || 0);
+          state.accountLogs.page = 1;
+          loadAccountLogs();
+        };
+        document.getElementById("twAccLogSearchBtn").onclick = runAcc;
+        document.getElementById("twAccLogDays").onchange = runAcc;
+        document.getElementById("twAccLogQ").onkeydown = e => { if (e.key === "Enter") runAcc(); };
+        document.getElementById("twAccLogUid").onkeydown = e => { if (e.key === "Enter") runAcc(); };
+        document.getElementById("twAccLogResetBtn").onclick = () => {
+          state.accountLogs = { ...state.accountLogs, userId: "", q: "", days: 0, page: 1 };
+          loadAccountLogs();
+        };
+        bindServerPager(root, "acc_logs", (nextPage, nextSize) => {
+          if (nextSize) state.accountLogs.pageSize = nextSize;
+          state.accountLogs.page = nextPage;
+          loadAccountLogs();
+        });
+        return;
+      }
+
+      const d = o.data || { items: [], total: 0, summary: {} };
+      const items = Array.isArray(d.items) ? d.items : [];
+      const total = Number(d.total || 0);
+      const sum = d.summary || {};
+
+      root.innerHTML = `
+        <div class="toolbar-row">
+          <div class="seg-group" role="tablist">
+            <button type="button" class="seg-btn on" data-ord-tab="pay">充值与会员订单</button>
+            <button type="button" class="seg-btn" data-ord-tab="account_logs">资金账变流水</button>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;">
+            <span class="status-tag green mono">已支付 ${Number(sum.paidCount || 0)} 单 · $${esc(sum.paidUsdt || "0.00")} USDT</span>
+            <span class="status-tag amber mono">待支付 ${Number(sum.pendingCount || 0)} 单</span>
+            <span class="status-tag slate mono">已过期 ${Number(sum.expiredCount || 0)} 单</span>
+          </div>
+        </div>
+
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-teal", '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="rgba(255,255,255,0.25)" stroke="#fff"/><polyline points="14 2 14 8 20 8" stroke="#fff"/>')}
+              <div>
+                <div class="cm-panel-title">充值与会员支付订单（共 ${total} 条）</div>
+                <div class="cm-panel-desc">支持按状态、套餐档位、公链、币种与时间窗组合检索，展示完整北京时间下单与到账时间</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-filter-bar">
+            <input type="search" class="cm-input" id="twOrdQ" value="${esc(o.q)}" placeholder="搜索订单号 / TxHash / 用户 ID / 账号..." style="min-width:220px;" />
+            <select class="cm-select" id="twOrdStatus">
+              <option value="ALL" ${o.status === "ALL" ? "selected" : ""}>全部状态</option>
+              <option value="PAID" ${o.status === "PAID" ? "selected" : ""}>已支付 (PAID)</option>
+              <option value="PENDING" ${o.status === "PENDING" ? "selected" : ""}>待支付 (PENDING)</option>
+              <option value="UNDERPAID" ${o.status === "UNDERPAID" ? "selected" : ""}>少付待补</option>
+              <option value="EXPIRED" ${o.status === "EXPIRED" ? "selected" : ""}>已过期 (EXPIRED)</option>
+            </select>
+            <select class="cm-select" id="twOrdPlan">
+              <option value="all" ${o.planType === "all" ? "selected" : ""}>全部套餐</option>
+              <option value="monthly" ${o.planType === "monthly" ? "selected" : ""}>月卡 9.9U</option>
+              <option value="quarterly" ${o.planType === "quarterly" ? "selected" : ""}>季卡 19.9U</option>
+              <option value="yearly" ${o.planType === "yearly" ? "selected" : ""}>年卡 39.9U</option>
+              <option value="wallet_topup" ${o.planType === "wallet_topup" ? "selected" : ""}>U 钱包储值</option>
+              <option value="unlock" ${o.planType === "unlock" ? "selected" : ""}>单场解锁</option>
+            </select>
+            <select class="cm-select" id="twOrdChain">
+              <option value="all" ${o.chainKey === "all" ? "selected" : ""}>全部公链</option>
+              <option value="tron" ${o.chainKey === "tron" ? "selected" : ""}>TRON</option>
+              <option value="arb" ${o.chainKey === "arb" ? "selected" : ""}>Arbitrum</option>
+              <option value="bsc" ${o.chainKey === "bsc" ? "selected" : ""}>BSC</option>
+              <option value="base" ${o.chainKey === "base" ? "selected" : ""}>Base</option>
+              <option value="polygon" ${o.chainKey === "polygon" ? "selected" : ""}>Polygon</option>
+              <option value="solana" ${o.chainKey === "solana" ? "selected" : ""}>Solana</option>
+              <option value="eth" ${o.chainKey === "eth" ? "selected" : ""}>Ethereum</option>
+            </select>
+            <select class="cm-select" id="twOrdCoin">
+              <option value="ALL" ${o.coin === "ALL" ? "selected" : ""}>全部币种</option>
+              <option value="USDT" ${o.coin === "USDT" ? "selected" : ""}>USDT</option>
+              <option value="USDC" ${o.coin === "USDC" ? "selected" : ""}>USDC</option>
+            </select>
+            <select class="cm-select" id="twOrdDays">
+              <option value="0" ${o.days === 0 ? "selected" : ""}>全部时间</option>
+              <option value="1" ${o.days === 1 ? "selected" : ""}>今日</option>
+              <option value="7" ${o.days === 7 ? "selected" : ""}>近 7 天</option>
+              <option value="30" ${o.days === 30 ? "selected" : ""}>近 30 天</option>
+            </select>
+            <button type="button" class="btn-ghost" id="twOrdSearchBtn" style="height:36px;">筛选</button>
+            <button type="button" class="btn-ghost" id="twOrdResetBtn" style="height:36px;">重置</button>
+          </div>
+
+          ${o.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(o.error)}</div>` : ""}
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>订单号</th>
+                  <th>用户</th>
+                  <th>套餐 / 标题</th>
+                  <th>金额与通道</th>
+                  <th>状态</th>
+                  <th>下单时间（北京时间）</th>
+                  <th>支付完成时间</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${o.loading && !items.length
+                  ? `<tr><td colspan="7">${renderEmptyState("正在加载充值订单...", "请稍候")}</td></tr>`
+                  : (items.length ? items.map(row => `
+                    <tr>
+                      <td>
+                        <div class="mono" style="font-weight:700;font-size:12px;">${esc(row.mchOrderNo)}</div>
+                        ${row.txHash ? `<div class="mono" style="font-size:11px;color:var(--ink-muted);" title="${esc(row.txHash)}">Tx: ${esc(row.txHash.slice(0, 12))}…</div>` : ""}
+                      </td>
+                      <td>
+                        <div class="mono" style="font-weight:700;">#${esc(row.userId)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc(row.userPhone || "—")}</div>
+                      </td>
+                      <td>
+                        <div style="font-weight:700;">${esc(row.planLabel || row.title)}</div>
+                        <div style="font-size:11.5px;color:var(--ink-muted);">${esc(row.title || "")}</div>
+                      </td>
+                      <td>
+                        <div class="mono" style="font-weight:700;color:#059669;">$${esc(row.actualAmount || row.usdAmount)} ${esc(row.coin || "USDT")}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc((row.chainKey || "auto").toUpperCase())}</div>
+                      </td>
+                      <td>${orderStatusBadge(row.status)}</td>
+                      <td class="mono" style="white-space:nowrap;font-size:12px;">${esc(row.createdAt || "—")}</td>
+                      <td class="mono" style="white-space:nowrap;font-size:12px;color:${row.paidAt && row.paidAt !== "—" ? "#059669" : "#94A3B8"};">${esc(row.paidAt || "—")}</td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="7">${renderEmptyState("暂无符合条件的支付订单", "可切换状态、公链或时间窗重新检索")}</td></tr>`)}
+              </tbody>
+            </table>
+          </div>
+          ${renderServerPager("pay_orders", o.page, o.pageSize, total)}
+        </section>
+      `;
+
+      root.querySelectorAll("button[data-ord-tab]").forEach(btn => {
+        btn.onclick = () => {
+          state.orders.tab = btn.dataset.ordTab;
+          state.orders.tab === "account_logs" ? loadAccountLogs() : loadPayOrders();
+        };
+      });
+      const runOrd = () => {
+        state.orders.q = (document.getElementById("twOrdQ")?.value || "").trim();
+        state.orders.status = document.getElementById("twOrdStatus")?.value || "ALL";
+        state.orders.planType = document.getElementById("twOrdPlan")?.value || "all";
+        state.orders.chainKey = document.getElementById("twOrdChain")?.value || "all";
+        state.orders.coin = document.getElementById("twOrdCoin")?.value || "ALL";
+        state.orders.days = Number(document.getElementById("twOrdDays")?.value || 0);
+        state.orders.page = 1;
+        loadPayOrders();
+      };
+      document.getElementById("twOrdSearchBtn").onclick = runOrd;
+      ["twOrdStatus", "twOrdPlan", "twOrdChain", "twOrdCoin", "twOrdDays"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.onchange = runOrd;
+      });
+      const ordQ = document.getElementById("twOrdQ");
+      if (ordQ) ordQ.onkeydown = e => { if (e.key === "Enter") runOrd(); };
+      document.getElementById("twOrdResetBtn").onclick = () => {
+        state.orders = { ...state.orders, status: "ALL", planType: "all", chainKey: "all", coin: "ALL", days: 0, q: "", page: 1 };
+        loadPayOrders();
+      };
+      bindServerPager(root, "pay_orders", (nextPage, nextSize) => {
+        if (nextSize) state.orders.pageSize = nextSize;
+        state.orders.page = nextPage;
+        loadPayOrders();
+      });
+    }
+
+    /** 拉取链上提现审核服务端分页列表。 */
+    async function loadWithdraws() {
+      if (!state.authed) return;
+      state.withdraws.loading = true;
+      state.withdraws.error = "";
+      renderWithdrawsView();
+      try {
+        const w = state.withdraws;
+        const params = new URLSearchParams({
+          status: w.status || "ALL",
+          q: w.q || "",
+          page: String(w.page || 1),
+          pageSize: String(w.pageSize || 10)
+        });
+        const data = await api("/api/h5/admin/withdraws?" + params.toString());
+        state.withdraws.data = data;
+        state.withdraws.loaded = true;
+        if (data && data.summary) syncPendingWithdrawBadge(data.summary.pendingCount);
+      } catch (e) {
+        state.withdraws.error = e.message || "提现列表加载失败";
+      } finally {
+        state.withdraws.loading = false;
+        renderWithdrawsView();
+      }
+    }
+
+    /** 返回提现状态标签 HTML。 */
+    function withdrawStatusBadge(st) {
+      const s = String(st || "").toUpperCase();
+      if (s === "PENDING_AUDIT") return `<span class="status-tag amber">待人工审核</span>`;
+      if (s === "APPROVED") return `<span class="status-tag indigo">审核通过待打款</span>`;
+      if (s === "PAID") return `<span class="status-tag green">已放款</span>`;
+      if (s === "REJECTED") return `<span class="status-tag rose">已驳回退款</span>`;
+      return `<span class="status-tag slate">${esc(s || "未知")}</span>`;
+    }
+
+    /** 渲染提现审核工作区。 */
+    function renderWithdrawsView() {
+      const root = document.getElementById("withdrawsView");
+      if (!root) return;
+      const w = state.withdraws;
+      const d = w.data || { items: [], total: 0, summary: {} };
+      const items = Array.isArray(d.items) ? d.items : [];
+      const total = Number(d.total || 0);
+      const sum = d.summary || {};
+
+      root.innerHTML = `
+        <section class="biz-kpi-grid">
+          <div class="biz-kpi-card">
+            <div class="kpi-label" style="margin:0;">待审核提现笔数</div>
+            <div class="kpi-val mono ${Number(sum.pendingCount || 0) > 0 ? "v-miss" : ""}">${Number(sum.pendingCount || 0)}</div>
+          </div>
+          <div class="biz-kpi-card">
+            <div class="kpi-label" style="margin:0;">待审核申请总额</div>
+            <div class="kpi-val mono">$${esc(sum.pendingAmount || "0.00")}</div>
+          </div>
+          <div class="biz-kpi-card">
+            <div class="kpi-label" style="margin:0;">累计已通过 / 放款笔数</div>
+            <div class="kpi-val mono v-hit">${Number(sum.paidCount || 0)}</div>
+          </div>
+          <div class="biz-kpi-card">
+            <div class="kpi-label" style="margin:0;">累计实到放款总额</div>
+            <div class="kpi-val mono v-hit">$${esc(sum.paidAmount || "0.00")}</div>
+          </div>
+        </section>
+
+        <section class="cm-panel">
+          <div class="cm-panel-head">
+            <div class="cm-panel-title-wrap">
+              ${cmTrayIcon("ico-rose", '<rect x="2" y="5" width="20" height="14" rx="2" fill="rgba(255,255,255,0.22)" stroke="#fff"/><line x1="2" y1="10" x2="22" y2="10" stroke="#fff"/>')}
+              <div>
+                <div class="cm-panel-title">链上提现审核（共 ${total} 条）</div>
+                <div class="cm-panel-desc">待审记录置顶展示；驳回时原子退回用户 U 钱包余额，所有审核动作同步落库审计并推送 Telegram</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="cm-filter-bar">
+            <input type="search" class="cm-input" id="twWdQ" value="${esc(w.q)}" placeholder="搜索提现单号 / 收款地址 / TxHash / 用户..." style="min-width:240px;" />
+            <select class="cm-select" id="twWdStatus">
+              <option value="ALL" ${w.status === "ALL" ? "selected" : ""}>全部状态</option>
+              <option value="PENDING_AUDIT" ${w.status === "PENDING_AUDIT" ? "selected" : ""}>待人工审核</option>
+              <option value="APPROVED" ${w.status === "APPROVED" ? "selected" : ""}>已通过</option>
+              <option value="PAID" ${w.status === "PAID" ? "selected" : ""}>已放款</option>
+              <option value="REJECTED" ${w.status === "REJECTED" ? "selected" : ""}>已驳回退款</option>
+            </select>
+            <button type="button" class="btn-ghost" id="twWdSearchBtn" style="height:36px;">筛选</button>
+            <button type="button" class="btn-ghost" id="twWdResetBtn" style="height:36px;">重置</button>
+          </div>
+
+          ${w.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(w.error)}</div>` : ""}
+
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>提现单号 / 申请时间</th>
+                  <th>申请人</th>
+                  <th>提现网络与收款地址</th>
+                  <th>申请 / 手续费 / 实到</th>
+                  <th>状态与备注</th>
+                  <th>审核操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${w.loading && !items.length
+                  ? `<tr><td colspan="6">${renderEmptyState("正在加载提现申请...", "请稍候")}</td></tr>`
+                  : (items.length ? items.map(row => `
+                    <tr>
+                      <td>
+                        <div class="mono" style="font-weight:700;font-size:12px;">${esc(row.withdrawNo)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(row.createdAt || "—")}</div>
+                      </td>
+                      <td>
+                        <div class="mono" style="font-weight:700;">#${esc(row.userId)}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc(row.userPhone || "—")}</div>
+                      </td>
+                      <td>
+                        <span class="status-tag indigo mono">${esc((row.chainKey || "").toUpperCase())} · ${esc(row.coin || "USDT")}</span>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-secondary);margin-top:4px;max-width:220px;word-break:break-all;">${esc(row.toAddress || "—")}</div>
+                      </td>
+                      <td>
+                        <div class="mono" style="font-weight:800;">$${esc(row.amount)} ${esc(row.coin || "USDT")}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">费 $${esc(row.fee)} · 实到 <b style="color:#059669;">$${esc(row.netAmount)}</b></div>
+                      </td>
+                      <td>
+                        ${withdrawStatusBadge(row.status)}
+                        ${row.txHash ? `<div class="mono" style="font-size:11px;color:#059669;margin-top:3px;" title="${esc(row.txHash)}">Tx: ${esc(row.txHash.slice(0, 14))}…</div>` : ""}
+                        ${row.remark ? `<div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(row.remark)}</div>` : ""}
+                      </td>
+                      <td>
+                        <div class="cm-row-actions">
+                          ${row.status === "PENDING_AUDIT" || row.status === "APPROVED"
+                            ? `<button type="button" class="btn-sm success" data-wd-approve="${esc(row.id)}">${row.status === "APPROVED" ? "填单放款" : "通过/放款"}</button>`
+                            : ""}
+                          ${row.status === "PENDING_AUDIT"
+                            ? `<button type="button" class="btn-sm danger" data-wd-reject="${esc(row.id)}">驳回退款</button>`
+                            : `<span class="muted" style="font-size:12px;">已完结</span>`}
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("") : `<tr><td colspan="6">${renderEmptyState("暂无符合条件的提现记录", "当前暂无待处理提现申请")}</td></tr>`)}
+              </tbody>
+            </table>
+          </div>
+          ${renderServerPager("withdraws", w.page, w.pageSize, total)}
+        </section>
+      `;
+
+      const runWd = () => {
+        state.withdraws.q = (document.getElementById("twWdQ")?.value || "").trim();
+        state.withdraws.status = document.getElementById("twWdStatus")?.value || "ALL";
+        state.withdraws.page = 1;
+        loadWithdraws();
+      };
+      document.getElementById("twWdSearchBtn").onclick = runWd;
+      document.getElementById("twWdStatus").onchange = runWd;
+      const wdQ = document.getElementById("twWdQ");
+      if (wdQ) wdQ.onkeydown = e => { if (e.key === "Enter") runWd(); };
+      document.getElementById("twWdResetBtn").onclick = () => {
+        state.withdraws = { ...state.withdraws, status: "ALL", q: "", page: 1 };
+        loadWithdraws();
+      };
+      bindServerPager(root, "withdraws", (nextPage, nextSize) => {
+        if (nextSize) state.withdraws.pageSize = nextSize;
+        state.withdraws.page = nextPage;
+        loadWithdraws();
+      });
+
+      root.querySelectorAll("button[data-wd-approve]").forEach(btn => {
+        btn.onclick = () => {
+          const wd = items.find(x => String(x.id) === String(btn.dataset.wdApprove));
+          if (wd) openWithdrawReviewModal(wd, "PAID");
+        };
+      });
+      root.querySelectorAll("button[data-wd-reject]").forEach(btn => {
+        btn.onclick = () => {
+          const wd = items.find(x => String(x.id) === String(btn.dataset.wdReject));
+          if (wd) openWithdrawReviewModal(wd, "REJECT");
+        };
+      });
+    }
+
+    /** 打开提现审核弹窗（支持确认放款填 TxHash 或驳回并原子退回余额）。 */
+    function openWithdrawReviewModal(wd, mode) {
+      const isReject = mode === "REJECT";
+      const bodyHtml = `
+        <div class="notify-detail-grid">
+          <div class="notify-detail-k">提现单号</div><div class="notify-detail-v mono">${esc(wd.withdrawNo)}</div>
+          <div class="notify-detail-k">申请用户</div><div class="notify-detail-v mono">#${esc(wd.userId)} · ${esc(wd.userPhone || "-")}</div>
+          <div class="notify-detail-k">申请 / 实到</div><div class="notify-detail-v mono">$${esc(wd.amount)} / $${esc(wd.netAmount)} ${esc(wd.coin || "USDT")}（${esc((wd.chainKey || "").toUpperCase())}）</div>
+          <div class="notify-detail-k">收款地址</div><div class="notify-detail-v mono">${esc(wd.toAddress || "-")}</div>
+        </div>
+        ${!isReject ? `
+          <div class="form-field">
+            <label for="wdReviewAction">审核状态</label>
+            <select id="wdReviewAction" class="auth-input">
+              <option value="PAID">确认已链上放款 (PAID)</option>
+              <option value="APPROVE">仅审核通过待打款 (APPROVED)</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label for="wdReviewTxHash">链上放款交易哈希 TxHash（选填）</label>
+            <input id="wdReviewTxHash" class="auth-input mono" type="text" placeholder="填入链上转账 Hash 便于用户核验..." />
+          </div>
+        ` : `<div style="background:#FFF1F2;border:1px solid #FECDD3;border-radius:10px;padding:10px 12px;color:#BE123C;font-size:12.5px;margin-bottom:12px;">驳回后将立即原子退回 <b class="mono">$${esc(wd.amount)} USDT</b> 至用户 U 钱包余额，并自动写入账变流水与安全审计。</div>`}
+        <div class="form-field">
+          <label for="wdReviewRemark">审核备注</label>
+          <input id="wdReviewRemark" class="auth-input" type="text" placeholder="${isReject ? "请填写驳回原因..." : "可选放款备注..."}" />
+        </div>
+      `;
+      openCmModal(isReject ? "驳回提现并退回余额" : "审核通过 / 确认放款", bodyHtml, [
+        { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: isReject ? "确认驳回并退款" : "确认提交",
+          className: isReject ? "btn-sm danger" : "btn-primary",
+          onClick: async btn => {
+            btn.disabled = true;
+            try {
+              const action = isReject ? "REJECT" : (document.getElementById("wdReviewAction")?.value || "PAID");
+              const txHash = isReject ? "" : (document.getElementById("wdReviewTxHash")?.value || "").trim();
+              const remark = (document.getElementById("wdReviewRemark")?.value || "").trim();
+              await apiPostJson(`/api/h5/admin/withdraws/${encodeURIComponent(wd.id)}/review`, { action, txHash, remark });
+              closeCmModal();
+              showToast(isReject ? "已驳回提现并退回余额" : "提现审核已更新");
+              await loadWithdraws();
+              if (state.overview.loaded) loadOverview();
+            } catch (e) {
+              showToast(e.message || "审核提交失败", "err");
+            } finally {
+              btn.disabled = false;
+            }
+          }
+        }
+      ]);
     }
 
     init();

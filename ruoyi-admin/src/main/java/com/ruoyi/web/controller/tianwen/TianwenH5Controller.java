@@ -11,6 +11,7 @@ import com.ruoyi.tianwen.dto.AuthRequest;
 import com.ruoyi.tianwen.dto.UnlockRequest;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.service.ITianwenUserService;
+import com.ruoyi.tianwen.service.impl.TianwenAdminCommercialService;
 import com.ruoyi.tianwen.service.impl.TianwenAdminSessionHelper;
 import com.ruoyi.tianwen.service.impl.TianwenAiAnalysisService;
 import com.ruoyi.tianwen.service.impl.TianwenAuditLogService;
@@ -54,6 +55,8 @@ public class TianwenH5Controller {
   private TianwenAuditLogService auditLogService;
   @Autowired(required = false)
   private TianwenAdminSessionHelper adminSessionHelper;
+  @Autowired(required = false)
+  private TianwenAdminCommercialService adminCommercialService;
   @Autowired(required = false)
   private ISysNoticeService sysNoticeService;
   private static final long REGISTER_WINDOW_MS = 3600_000L;
@@ -1544,9 +1547,26 @@ public class TianwenH5Controller {
       row.put("displayMode", resolveAnnouncementDisplayMode(n.getNoticeType()));
       row.put("enabled", "0".equals(n.getStatus()));
       row.put("updateTime", resolveAnnouncementUpdateFingerprint(n));
+      row.put("createdAt", formatNoticeDate(n.getCreateTime()));
+      row.put("updatedAt", formatNoticeDate(n.getUpdateTime() != null ? n.getUpdateTime() : n.getCreateTime()));
       items.add(row);
     }
     return ResponseEntity.ok(Map.of("code", 200, "items", items));
+  }
+
+  /**
+   * 将公告实体中的 {@link java.util.Date} 格式化为北京时间 {@code yyyy-MM-dd HH:mm:ss} 字符串。
+   *
+   * @param date 公告创建或更新时间
+   * @return 格式化后的时间字符串，为空时返回破折号
+   */
+  private static String formatNoticeDate(java.util.Date date) {
+    if (date == null) {
+      return "—";
+    }
+    return date.toInstant()
+        .atZone(java.time.ZoneId.of("Asia/Shanghai"))
+        .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
   }
 
   /**
@@ -1687,6 +1707,239 @@ public class TianwenH5Controller {
       sysNoticeService.deleteNoticeById(id);
     }
     return ResponseEntity.ok(Map.of("code", 200, "msg", "公告已删除"));
+  }
+
+  /**
+   * 校验商用管理后台请求的管理员 Google SSO 白名单会话，未授权时直接返回 401/403 响应。
+   *
+   * @param request HTTP 请求上下文
+   * @return 未通过鉴权时返回对应的 401/403 响应；已授权时返回 {@code null}
+   */
+  private ResponseEntity<Map<String, Object>> verifyCommercialAdminAccess(HttpServletRequest request) {
+    if (adminSessionHelper != null) {
+      TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+      return adminSessionHelper.buildUnauthorizedResponse(session);
+    }
+    AdminSessionResult fallback = resolveAdminSession(request);
+    if (fallback.state == AdminSessionState.FORBIDDEN) {
+      return ResponseEntity.status(HttpStatus.FORBIDDEN)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
+    }
+    if (fallback.state != AdminSessionState.ALLOWED) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 401, "msg", TianwenAdminSessionHelper.ADMIN_UNAUTHENTICATED_MSG));
+    }
+    return null;
+  }
+
+  /**
+   * 经营总览接口：聚合注册、VIP、营收、转化漏斗、按日双序列趋势、渠道/套餐分布及赛事命中率多维统计。
+   *
+   * @param days 趋势统计窗口（7 或 30，默认 7）
+   * @param request HTTP 请求对象
+   * @return 经营总览 JSON 响应
+   */
+  @GetMapping("/admin/overview")
+  public ResponseEntity<Map<String, Object>> adminOverview(
+      @RequestParam(value = "days", defaultValue = "7") int days,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.buildOverview(days));
+  }
+
+  /**
+   * 注册与会员管理服务端分页查询接口（支持关键词、VIP 状态与注册渠道筛选）。
+   *
+   * @param q 搜索关键词
+   * @param vipStatus VIP 状态筛选
+   * @param channel 注册渠道筛选
+   * @param page 页码（默认 1）
+   * @param pageSize 每页条数（默认 10）
+   * @param request HTTP 请求对象
+   * @return 分页会员列表
+   */
+  @GetMapping("/admin/users")
+  public ResponseEntity<Map<String, Object>> adminListUsers(
+      @RequestParam(value = "q", required = false) String q,
+      @RequestParam(value = "vipStatus", required = false) String vipStatus,
+      @RequestParam(value = "channel", required = false) String channel,
+      @RequestParam(value = "page", defaultValue = "1") int page,
+      @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.listUsers(q, vipStatus, channel, page, pageSize));
+  }
+
+  /**
+   * 管理员调整指定用户余额、VIP 等级与天数或封禁状态，同步写入账变与安全审计日志。
+   *
+   * @param id 目标用户 ID
+   * @param body 调整请求体
+   * @param request HTTP 请求对象
+   * @return 调整结果响应
+   */
+  @PostMapping("/admin/users/{id}/adjust")
+  public ResponseEntity<Map<String, Object>> adminAdjustUser(
+      @PathVariable("id") Long id,
+      @RequestBody(required = false) Map<String, Object> body,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.adjustUser(id, body, resolveAdminActor(request), resolveClientIp(request)));
+  }
+
+  /**
+   * 充值与会员支付订单服务端分页查询接口。
+   *
+   * @param status 订单状态（ALL / PAID / PENDING / EXPIRED / UNDERPAID）
+   * @param planType 套餐类型（all / monthly / quarterly / yearly / wallet_topup / unlock）
+   * @param chainKey 公链标识
+   * @param coin 币种
+   * @param q 搜索关键词
+   * @param days 时间窗天数（0 表示全部）
+   * @param page 页码（默认 1）
+   * @param pageSize 每页条数（默认 10）
+   * @param request HTTP 请求对象
+   * @return 分页订单列表与汇总统计
+   */
+  @GetMapping("/admin/pay-orders")
+  public ResponseEntity<Map<String, Object>> adminListPayOrders(
+      @RequestParam(value = "status", required = false) String status,
+      @RequestParam(value = "planType", required = false) String planType,
+      @RequestParam(value = "chainKey", required = false) String chainKey,
+      @RequestParam(value = "coin", required = false) String coin,
+      @RequestParam(value = "q", required = false) String q,
+      @RequestParam(value = "days", defaultValue = "0") int days,
+      @RequestParam(value = "page", defaultValue = "1") int page,
+      @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.listPayOrders(status, planType, chainKey, coin, q, days, page, pageSize));
+  }
+
+  /**
+   * 链上提现申请单服务端分页查询接口。
+   *
+   * @param status 提现状态筛选
+   * @param q 搜索关键词
+   * @param page 页码（默认 1）
+   * @param pageSize 每页条数（默认 10）
+   * @param request HTTP 请求对象
+   * @return 分页提现列表与待审统计
+   */
+  @GetMapping("/admin/withdraws")
+  public ResponseEntity<Map<String, Object>> adminListWithdraws(
+      @RequestParam(value = "status", required = false) String status,
+      @RequestParam(value = "q", required = false) String q,
+      @RequestParam(value = "page", defaultValue = "1") int page,
+      @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.listWithdraws(status, q, page, pageSize));
+  }
+
+  /**
+   * 管理员审核提现申请（通过/确认放款/驳回并退回 U 钱包余额），同步记录审计与推送 TG。
+   *
+   * @param id 提现单主键 ID
+   * @param body 请求体（action: APPROVE / PAID / REJECT，可选 txHash、remark）
+   * @param request HTTP 请求对象
+   * @return 审核结果响应
+   */
+  @PostMapping("/admin/withdraws/{id}/review")
+  public ResponseEntity<Map<String, Object>> adminReviewWithdraw(
+      @PathVariable("id") Long id,
+      @RequestBody(required = false) Map<String, Object> body,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.reviewWithdraw(id, body, resolveAdminActor(request), resolveClientIp(request)));
+  }
+
+  /**
+   * 资金账变流水服务端分页查询接口。
+   *
+   * @param userId 可选用户 ID
+   * @param q 搜索关键词
+   * @param days 时间窗天数（0 表示全部）
+   * @param page 页码（默认 1）
+   * @param pageSize 每页条数（默认 10）
+   * @param request HTTP 请求对象
+   * @return 分页账变流水
+   */
+  @GetMapping("/admin/account-logs")
+  public ResponseEntity<Map<String, Object>> adminListAccountLogs(
+      @RequestParam(value = "userId", required = false) Long userId,
+      @RequestParam(value = "q", required = false) String q,
+      @RequestParam(value = "days", defaultValue = "0") int days,
+      @RequestParam(value = "page", defaultValue = "1") int page,
+      @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminCommercialService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "商用管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminCommercialService.listAccountLogs(userId, q, days, page, pageSize));
   }
 
   /**

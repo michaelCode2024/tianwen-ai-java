@@ -739,6 +739,109 @@ public class TianwenOpsAlertService {
     }
 
     /**
+     * 在管理员完成提现审核（通过/放款/驳回退回余额）后异步推送私密运营通知卡片。
+     *
+     * @param withdrawNo 提现单号
+     * @param userId 用户 ID
+     * @param userAccount 用户账号（手机号或邮箱）
+     * @param amount 提现申请金额
+     * @param coin 币种（如 USDT）
+     * @param chainKey 公链标识
+     * @param nextStatus 审核后状态（APPROVED / PAID / REJECTED）
+     * @param adminActor 审核管理员邮箱
+     * @param txHash 放款链上交易哈希（可为空）
+     * @param remark 审核备注（可为空）
+     */
+    public void notifyWithdrawReviewed(
+            String withdrawNo,
+            Long userId,
+            String userAccount,
+            BigDecimal amount,
+            String coin,
+            String chainKey,
+            String nextStatus,
+            String adminActor,
+            String txHash,
+            String remark) {
+        String safeNo = trimToEmpty(withdrawNo);
+        if (safeNo.isEmpty()) {
+            return;
+        }
+        String statusUpper = nonEmptyOrDefault(nextStatus, "APPROVED").toUpperCase(Locale.ROOT);
+        String actionLabel = "REJECTED".equals(statusUpper)
+                ? "已驳回并退回余额"
+                : ("PAID".equals(statusUpper) ? "已确认放款" : "审核已通过");
+        String safeCoin = nonEmptyOrDefault(coin, "USDT");
+        String safeChain = nonEmptyOrDefault(chainKey, "tron").toUpperCase(Locale.ROOT);
+        String safeAmt = formatAmount(amount, "0");
+        String safeAcct = maskAccount(userAccount);
+        String safeAdmin = nonEmptyOrDefault(adminActor, "admin");
+        List<String> lines = new ArrayList<>();
+        lines.add("• <b>所属系统：</b>天问体育 AI（<code>sports-admin.kitspry.com</code>）");
+        lines.add("• <b>提现单号：</b><code>" + htmlEsc(safeNo) + "</code>");
+        lines.add("• <b>会员账号：</b><code>#" + (userId == null ? "-" : userId) + " / " + htmlEsc(safeAcct) + "</code>");
+        lines.add("");
+        lines.add("• <b>审核结果：</b>" + htmlEsc(actionLabel));
+        lines.add("• <b>提现金额：</b><code>" + htmlEsc(safeAmt) + " " + htmlEsc(safeCoin) + "</code>（" + htmlEsc(safeChain) + "）");
+        if (!trimToEmpty(txHash).isEmpty()) {
+            lines.add("• <b>交易哈希：</b><code>" + htmlEsc(maskAddress(txHash)) + "</code>");
+        }
+        if (!trimToEmpty(remark).isEmpty()) {
+            lines.add("• <b>审核备注：</b>" + htmlEsc(trimToEmpty(remark)));
+        }
+        lines.add("• <b>操作人员：</b><code>" + htmlEsc(safeAdmin) + "</code>");
+        lines.add("• <b>审核时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
+        String title = "REJECTED".equals(statusUpper)
+                ? "🟠 💸 ✦ 天问体育 · 提现已驳回退款 ✦"
+                : "🟢 🎉 ✿ 天问体育 · 提现审核完成 ✿";
+        dispatchAfterCommit(
+                title,
+                actionLabel + " · " + safeAmt + " " + safeCoin + "（" + safeNo + "）",
+                lines,
+                "tianwen:withdraw_review:" + safeNo + ":" + statusUpper,
+                60);
+    }
+
+    /**
+     * 在后端捕获未预期 HTTP 500 运行时异常时发送节流 Telegram 告警（同接口同异常类型 5 分钟冷却）。
+     *
+     * @param method HTTP 请求方法
+     * @param requestUri 请求路径
+     * @param clientIp 客户端真实 IP
+     * @param ex 捕获到的异常实例
+     */
+    public void notifyServerError(String method, String requestUri, String clientIp, Throwable ex) {
+        if (!isDispatchConfigured() || ex == null) {
+            return;
+        }
+        String safeMethod = nonEmptyOrDefault(method, "REQ").toUpperCase(Locale.ROOT);
+        String safeUri = nonEmptyOrDefault(requestUri, "/");
+        String exClass = ex.getClass().getSimpleName();
+        String exMsg = trimToEmpty(ex.getMessage());
+        if (exMsg.length() > 260) {
+            exMsg = exMsg.substring(0, 260) + "...";
+        }
+        String alertKey = "tianwen:http500:" + safeMethod + ":" + safeUri + ":" + exClass;
+        List<String> lines = new ArrayList<>();
+        lines.add("• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）");
+        lines.add("• <b>请求接口：</b><code>" + htmlEsc(safeMethod + " " + safeUri) + "</code>");
+        lines.add("• <b>异常类型：</b><code>" + htmlEsc(exClass) + "</code>");
+        if (!exMsg.isEmpty()) {
+            lines.add("• <b>异常摘要：</b>" + htmlEsc(exMsg));
+        }
+        if (!trimToEmpty(clientIp).isEmpty()) {
+            lines.add("• <b>来源 IP：</b><code>" + htmlEsc(trimToEmpty(clientIp)) + "</code>");
+        }
+        lines.add("• <b>发生时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
+        dispatchAfterCommit(
+                "🔴 🛠️ ✦ 天问体育 · 后端 500 异常告警 ✦",
+                safeMethod + " " + safeUri + " · " + exClass,
+                lines,
+                alertKey,
+                300);
+    }
+
+    /**
      * 在真实用户在观赛圈发帖、评论或阵营投票后异步推送私密运营通知卡片。
      *
      * @param actionType 互动动作名称（如 观赛圈发帖 / 观赛圈评论 / 阵营投票 / 赛事讨论）

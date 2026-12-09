@@ -144,6 +144,13 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                 if (promo7dCnt != null && promo7dCnt == 0) {
                     jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN promo_202612_7d TINYINT(1) NOT NULL DEFAULT 0");
                 }
+                Integer statusCnt = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(1) FROM information_schema.COLUMNS "
+                                + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_user' AND COLUMN_NAME = 'status'",
+                        Integer.class);
+                if (statusCnt != null && statusCnt == 0) {
+                    jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN status TINYINT(1) NOT NULL DEFAULT 0 AFTER vip_expire_at");
+                }
                 // 2026-12 年末活动：存量用户幂等补足 7 天全站免解锁直看体验 VIP（新老用户同享）
                 jdbcTemplate.execute(
                         "UPDATE tw_h5_user SET vip_level = 3, "
@@ -393,6 +400,9 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
     }
 
     private Map<String, Object> authResult(String msg, TianwenH5User user) {
+        if (user != null && Integer.valueOf(1).equals(user.getStatus())) {
+            throw new ServiceException("当前账号已被限制登录，请联系客服处理");
+        }
         String token = TianwenTokenUtil.createToken();
 
         TianwenH5Session session = new TianwenH5Session();
@@ -441,6 +451,9 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                 );
 
         if (user != null) {
+            if (Integer.valueOf(1).equals(user.getStatus())) {
+                return null;
+            }
             cacheUser(token, user);
         }
 

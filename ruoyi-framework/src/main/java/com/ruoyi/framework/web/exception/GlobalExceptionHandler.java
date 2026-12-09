@@ -18,6 +18,8 @@ import com.ruoyi.common.exception.DemoModeException;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.html.EscapeUtil;
+import com.ruoyi.tianwen.service.impl.TianwenOpsAlertService;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 全局异常处理器
@@ -28,6 +30,9 @@ import com.ruoyi.common.utils.html.EscapeUtil;
 public class GlobalExceptionHandler
 {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @Autowired(required = false)
+    private TianwenOpsAlertService opsAlertService;
 
     /**
      * 权限校验异常
@@ -91,25 +96,54 @@ public class GlobalExceptionHandler
     }
 
     /**
-     * 拦截未知的运行时异常
+     * 拦截未知的运行时异常并触发节流运维告警。
      */
     @ExceptionHandler(RuntimeException.class)
     public AjaxResult handleRuntimeException(RuntimeException e, HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生未知异常.", requestURI, e);
+        notifyUncaughtError(request, e);
         return AjaxResult.error(e.getMessage());
     }
 
     /**
-     * 系统异常
+     * 系统异常并触发节流运维告警。
      */
     @ExceptionHandler(Exception.class)
     public AjaxResult handleException(Exception e, HttpServletRequest request)
     {
         String requestURI = request.getRequestURI();
         log.error("请求地址'{}',发生系统异常.", requestURI, e);
+        notifyUncaughtError(request, e);
         return AjaxResult.error(e.getMessage());
+    }
+
+    /**
+     * 将未捕获的服务端异常异步上报至运维告警通道（内置 5 分钟冷却节流）。
+     *
+     * @param request HTTP 请求对象
+     * @param ex 捕获到的异常对象
+     */
+    private void notifyUncaughtError(HttpServletRequest request, Throwable ex)
+    {
+        if (opsAlertService == null || request == null || ex == null)
+        {
+            return;
+        }
+        try
+        {
+            String cfIp = request.getHeader("CF-Connecting-IP");
+            String xff = request.getHeader("X-Forwarded-For");
+            String clientIp = (cfIp != null && !cfIp.isBlank())
+                    ? cfIp.trim()
+                    : ((xff != null && !xff.isBlank()) ? xff.split(",")[0].trim() : request.getRemoteAddr());
+            opsAlertService.notifyServerError(request.getMethod(), request.getRequestURI(), clientIp, ex);
+        }
+        catch (Exception ignored)
+        {
+            // 告警异常不影响原错误响应返回
+        }
     }
 
     /**

@@ -474,14 +474,19 @@ public class TianwenAuditLogService {
 
         try {
             List<Map<String, Object>> payRows = jdbcTemplate.queryForList(
-                    "SELECT id, mch_order_no, user_id, title, usd_amount, coin, chain_key, status, paid_at, created_at " +
-                    "FROM tw_h5_pay_order ORDER BY id DESC LIMIT ?",
+                    "SELECT p.id, p.mch_order_no, p.gateway_order_no, p.user_id, p.order_type, p.plan_code, p.title, " +
+                    "p.usd_amount, p.actual_amount, p.coin, p.chain_key, p.tx_hash, p.status, p.paid_at, p.created_at, " +
+                    "u.phone AS user_phone " +
+                    "FROM tw_h5_pay_order p LEFT JOIN tw_h5_user u ON u.id = p.user_id ORDER BY p.id DESC LIMIT ?",
                     fetchEach
             );
             for (Map<String, Object> p : payRows) {
                 String status = strOrDefault(p.get("status"), "PENDING").toUpperCase(Locale.ROOT);
                 boolean paid = "PAID".equals(status) || "SUCCESS".equals(status) || "COMPLETED".equals(status);
                 Object ts = paid && p.get("paid_at") != null ? p.get("paid_at") : p.get("created_at");
+                String orderNo = strOrDefault(p.get("mch_order_no"), "-");
+                String userPhone = str(p.get("user_phone"));
+                String actorLabel = userPhone.isEmpty() ? ("用户#" + strOrDefault(p.get("user_id"), "-")) : userPhone;
                 Map<String, Object> ev = new LinkedHashMap<>();
                 ev.put("id", "order-" + str(p.get("id")) + "-" + status);
                 ev.put("category", "ORDER");
@@ -492,10 +497,27 @@ public class TianwenAuditLogService {
                         strOrDefault(p.get("title"), "会员/解锁订单"),
                         strOrDefault(p.get("usd_amount"), "0"),
                         strOrDefault(p.get("coin"), "USDT"),
-                        strOrDefault(p.get("mch_order_no"), "-")));
-                ev.put("actor", "用户#" + strOrDefault(p.get("user_id"), "-"));
+                        orderNo));
+                ev.put("actor", actorLabel);
+                ev.put("targetId", orderNo);
+                ev.put("status", status);
+                ev.put("amount", strOrDefault(p.get("actual_amount"), strOrDefault(p.get("usd_amount"), "0")));
+                ev.put("coin", strOrDefault(p.get("coin"), "USDT"));
+                ev.put("chainKey", strOrDefault(p.get("chain_key"), "auto"));
+                ev.put("detail", String.format("订单号: %s | 套餐: %s (%s) | 金额: %s %s | 公链: %s | 状态: %s | 下单时间: %s | 到账时间: %s%s",
+                        orderNo,
+                        strOrDefault(p.get("title"), "-"),
+                        strOrDefault(p.get("plan_code"), "-"),
+                        strOrDefault(p.get("usd_amount"), "0"),
+                        strOrDefault(p.get("coin"), "USDT"),
+                        strOrDefault(p.get("chain_key"), "auto"),
+                        status,
+                        formatTime(p.get("created_at")),
+                        formatTime(p.get("paid_at")),
+                        str(p.get("tx_hash")).isEmpty() ? "" : (" | TxHash: " + str(p.get("tx_hash")))));
                 ev.put("createdAt", formatTime(ts));
-                ev.put("targetView", "logs");
+                ev.put("targetView", "orders");
+                ev.put("searchKey", orderNo);
                 ev.put("_sortEpoch", toEpochMillis(ts));
                 events.add(ev);
             }
@@ -505,8 +527,9 @@ public class TianwenAuditLogService {
 
         try {
             List<Map<String, Object>> wdRows = jdbcTemplate.queryForList(
-                    "SELECT id, withdraw_no, user_id, chain_key, coin, amount, status, created_at " +
-                    "FROM tw_h5_withdraw_order ORDER BY id DESC LIMIT ?",
+                    "SELECT w.id, w.withdraw_no, w.user_id, w.chain_key, w.coin, w.to_address, w.amount, w.fee, w.net_amount, " +
+                    "w.status, w.tx_hash, w.remark, w.created_at, u.phone AS user_phone " +
+                    "FROM tw_h5_withdraw_order w LEFT JOIN tw_h5_user u ON u.id = w.user_id ORDER BY w.id DESC LIMIT ?",
                     fetchEach
             );
             for (Map<String, Object> w : wdRows) {
@@ -525,6 +548,9 @@ public class TianwenAuditLogService {
                 } else if ("PAID".equals(status) || "APPROVED".equals(status)) {
                     title = "提现已放款";
                 }
+                String withdrawNo = strOrDefault(w.get("withdraw_no"), "-");
+                String userPhone = str(w.get("user_phone"));
+                String actorLabel = userPhone.isEmpty() ? ("用户#" + strOrDefault(w.get("user_id"), "-")) : userPhone;
                 Map<String, Object> ev = new LinkedHashMap<>();
                 ev.put("id", "withdraw-" + str(w.get("id")) + "-" + status);
                 ev.put("category", "FINANCE");
@@ -535,10 +561,26 @@ public class TianwenAuditLogService {
                         strOrDefault(w.get("amount"), "0"),
                         strOrDefault(w.get("coin"), "USDT"),
                         strOrDefault(w.get("chain_key"), "-"),
-                        strOrDefault(w.get("withdraw_no"), "-")));
-                ev.put("actor", "用户#" + strOrDefault(w.get("user_id"), "-"));
+                        withdrawNo));
+                ev.put("actor", actorLabel);
+                ev.put("targetId", withdrawNo);
+                ev.put("status", status);
+                ev.put("amount", strOrDefault(w.get("amount"), "0"));
+                ev.put("coin", strOrDefault(w.get("coin"), "USDT"));
+                ev.put("chainKey", strOrDefault(w.get("chain_key"), "-"));
+                ev.put("detail", String.format("提现单号: %s | 申请金额: %s %s (手续费 %s / 实到 %s) | 公链: %s | 收款地址: %s | 状态: %s%s",
+                        withdrawNo,
+                        strOrDefault(w.get("amount"), "0"),
+                        strOrDefault(w.get("coin"), "USDT"),
+                        strOrDefault(w.get("fee"), "0"),
+                        strOrDefault(w.get("net_amount"), "0"),
+                        strOrDefault(w.get("chain_key"), "-"),
+                        strOrDefault(w.get("to_address"), "-"),
+                        status,
+                        str(w.get("remark")).isEmpty() ? "" : (" | 备注: " + str(w.get("remark")))));
                 ev.put("createdAt", formatTime(w.get("created_at")));
-                ev.put("targetView", "logs");
+                ev.put("targetView", "withdraws");
+                ev.put("searchKey", withdrawNo);
                 ev.put("_sortEpoch", toEpochMillis(w.get("created_at")));
                 events.add(ev);
             }
@@ -548,22 +590,33 @@ public class TianwenAuditLogService {
 
         try {
             List<Map<String, Object>> userRows = jdbcTemplate.queryForList(
-                    "SELECT id, phone, nickname, created_at FROM tw_h5_user ORDER BY id DESC LIMIT ?",
+                    "SELECT id, phone, nickname, vip_level, balance, created_at FROM tw_h5_user ORDER BY id DESC LIMIT ?",
                     fetchEach
             );
             for (Map<String, Object> u : userRows) {
                 String phone = strOrDefault(u.get("phone"), "");
                 String nick = strOrDefault(u.get("nickname"), "");
+                String uid = str(u.get("id"));
                 Map<String, Object> ev = new LinkedHashMap<>();
-                ev.put("id", "reg-" + str(u.get("id")));
+                ev.put("id", "reg-" + uid);
                 ev.put("category", "USER");
                 ev.put("level", "INFO");
                 ev.put("soundType", "info");
                 ev.put("title", "新用户注册");
                 ev.put("summary", nick.isEmpty() ? "新账号完成注册" : ("昵称：" + nick));
-                ev.put("actor", phone.isEmpty() ? ("用户#" + str(u.get("id"))) : phone);
+                ev.put("actor", phone.isEmpty() ? ("用户#" + uid) : phone);
+                ev.put("targetId", "#" + uid);
+                ev.put("status", "ACTIVE");
+                ev.put("detail", String.format("用户ID: #%s | 账号: %s | 昵称: %s | VIP等级: %s | 当前余额: %s USDT | 注册时间: %s",
+                        uid,
+                        phone.isEmpty() ? "-" : phone,
+                        nick.isEmpty() ? "-" : nick,
+                        strOrDefault(u.get("vip_level"), "0"),
+                        strOrDefault(u.get("balance"), "0.00"),
+                        formatTime(u.get("created_at"))));
                 ev.put("createdAt", formatTime(u.get("created_at")));
-                ev.put("targetView", "logs");
+                ev.put("targetView", "users");
+                ev.put("searchKey", phone.isEmpty() ? uid : phone);
                 ev.put("_sortEpoch", toEpochMillis(u.get("created_at")));
                 events.add(ev);
             }
@@ -580,16 +633,21 @@ public class TianwenAuditLogService {
             for (Map<String, Object> cp : postRows) {
                 String content = strOrDefault(cp.get("content"), "");
                 String preview = content.length() > 48 ? content.substring(0, 48) + "..." : content;
+                String pid = str(cp.get("id"));
                 Map<String, Object> ev = new LinkedHashMap<>();
-                ev.put("id", "post-" + str(cp.get("id")));
+                ev.put("id", "post-" + pid);
                 ev.put("category", "COMMUNITY");
                 ev.put("level", "INFO");
                 ev.put("soundType", "info");
                 ev.put("title", "观赛圈动态待审核");
                 ev.put("summary", preview.isEmpty() ? "收到一条待审核动态" : preview);
                 ev.put("actor", strOrDefault(cp.get("author_name"), "球友"));
+                ev.put("targetId", "动态#" + pid);
+                ev.put("status", "PENDING");
+                ev.put("detail", content.isEmpty() ? "待审核观赛圈动态" : content);
                 ev.put("createdAt", formatTime(cp.get("created_at")));
                 ev.put("targetView", "community");
+                ev.put("searchKey", strOrDefault(cp.get("author_name"), ""));
                 ev.put("_sortEpoch", toEpochMillis(cp.get("created_at")));
                 events.add(ev);
             }
@@ -599,7 +657,7 @@ public class TianwenAuditLogService {
 
         try {
             List<Map<String, Object>> auditRows = jdbcTemplate.queryForList(
-                    "SELECT id, category, action, actor, target_id, client_ip, created_at " +
+                    "SELECT id, category, action, actor, target_id, client_ip, detail_json, created_at " +
                     "FROM tw_security_audit_log ORDER BY id DESC LIMIT ?",
                     fetchEach
             );
@@ -626,8 +684,13 @@ public class TianwenAuditLogService {
                         strOrDefault(a.get("target_id"), "-"),
                         str(a.get("client_ip")).isEmpty() ? "" : (" · IP " + str(a.get("client_ip")))));
                 ev.put("actor", strOrDefault(a.get("actor"), "系统"));
+                ev.put("targetId", strOrDefault(a.get("target_id"), "-"));
+                ev.put("clientIp", strOrDefault(a.get("client_ip"), ""));
+                ev.put("status", cat.toUpperCase(Locale.ROOT));
+                ev.put("detail", strOrDefault(a.get("detail_json"), ""));
                 ev.put("createdAt", formatTime(a.get("created_at")));
                 ev.put("targetView", "logs");
+                ev.put("searchKey", strOrDefault(a.get("actor"), ""));
                 ev.put("_sortEpoch", toEpochMillis(a.get("created_at")));
                 events.add(ev);
             }
@@ -713,6 +776,8 @@ public class TianwenAuditLogService {
             case "COMMUNITY_CONFIG_SAVE" -> "观赛圈开关配置保存";
             case "COMMUNITY_OFFICIAL_GENERATE" -> "官方战报手动生成";
             case "ACCOUNT_ADJUST" -> "用户账户调账";
+            case "ADMIN_USER_ADJUST" -> "管理员调整会员与余额";
+            case "ADMIN_WITHDRAW_REVIEW" -> "管理员审核链上提现";
             case "WITHDRAW_ORDER" -> "链上提现申请";
             default -> action;
         };
