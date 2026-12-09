@@ -232,31 +232,53 @@ public class TianwenAdminCommercialService {
 
         String sql = "SELECT u.id, u.phone, u.nickname, u.avatar, u.balance, u.free_views_remaining, "
                 + "COALESCE(u.deduct_points, 0) AS deduct_points, u.vip_level, u.vip_start_at, u.vip_expire_at, "
-                + "COALESCE(u.status, 0) AS status, u.created_at, u.updated_at, "
-                + "(SELECT COUNT(1) FROM tw_h5_pay_order p WHERE p.user_id = u.id AND p.status = 'PAID') AS paid_order_count, "
-                + "(SELECT COALESCE(SUM(COALESCE(NULLIF(CAST(p.actual_amount AS DECIMAL(18,4)), 0), p.usd_amount, 0)), 0) "
-                + " FROM tw_h5_pay_order p WHERE p.user_id = u.id AND p.status = 'PAID') AS total_paid_usdt "
+                + "COALESCE(u.status, 0) AS status, u.created_at, u.updated_at "
                 + "FROM tw_h5_user u" + where + " ORDER BY u.id DESC LIMIT ? OFFSET ?";
         List<Object> listParams = new ArrayList<>(params);
         listParams.add(safeSize);
         listParams.add(offset);
 
         List<Map<String, Object>> rows = queryList(sql, listParams.toArray());
+        Map<Long, long[]> paidCountMap = new LinkedHashMap<>();
+        Map<Long, BigDecimal> paidAmountMap = new LinkedHashMap<>();
+        if (!rows.isEmpty()) {
+            StringBuilder inClause = new StringBuilder();
+            List<Object> idParams = new ArrayList<>(rows.size());
+            for (int i = 0; i < rows.size(); i++) {
+                long uid = toLong(rows.get(i).get("id"), 0L);
+                if (i > 0) {
+                    inClause.append(",");
+                }
+                inClause.append("?");
+                idParams.add(uid);
+            }
+            String aggSql = "SELECT user_id, COUNT(1) AS paid_order_count, "
+                    + "COALESCE(SUM(COALESCE(NULLIF(CAST(actual_amount AS DECIMAL(18,4)), 0), usd_amount, 0)), 0) AS total_paid_usdt "
+                    + "FROM tw_h5_pay_order WHERE status = 'PAID' AND user_id IN (" + inClause + ") GROUP BY user_id";
+            for (Map<String, Object> aggRow : queryList(aggSql, idParams.toArray())) {
+                long uid = toLong(aggRow.get("user_id"), 0L);
+                paidCountMap.put(uid, new long[] { toLong(aggRow.get("paid_order_count"), 0L) });
+                paidAmountMap.put(uid, toDecimal(aggRow.get("total_paid_usdt")));
+            }
+        }
+
         List<Map<String, Object>> items = new ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
         for (Map<String, Object> r : rows) {
+            long uid = toLong(r.get("id"), 0L);
             String phone = str(r.get("phone"));
             String chCode = detectChannelCode(phone);
             int vipLevel = toInt(r.get("vip_level"), 0);
             LocalDateTime expireAt = toLocalDateTime(r.get("vip_expire_at"));
             boolean vipActive = vipLevel > 0 && (expireAt == null || expireAt.isAfter(now));
-            long paidOrderCount = toLong(r.get("paid_order_count"), 0L);
+            long paidOrderCount = paidCountMap.containsKey(uid) ? paidCountMap.get(uid)[0] : 0L;
+            BigDecimal totalPaidUsdt = paidAmountMap.getOrDefault(uid, BigDecimal.ZERO);
             boolean isPaidVip = vipActive && paidOrderCount > 0;
             boolean isTrialVip = vipActive && paidOrderCount == 0;
             boolean banned = toInt(r.get("status"), 0) == 1;
 
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("id", toLong(r.get("id"), 0L));
+            item.put("id", uid);
             item.put("phone", phone);
             item.put("nickname", str(r.get("nickname")));
             item.put("avatar", str(r.get("avatar")));
@@ -275,7 +297,7 @@ public class TianwenAdminCommercialService {
             item.put("status", banned ? 1 : 0);
             item.put("banned", banned);
             item.put("paidOrderCount", paidOrderCount);
-            item.put("totalPaidUsdt", formatMoney(toDecimal(r.get("total_paid_usdt"))));
+            item.put("totalPaidUsdt", formatMoney(totalPaidUsdt));
             item.put("createdAt", formatTime(r.get("created_at")));
             item.put("updatedAt", formatTime(r.get("updated_at")));
             items.add(item);
@@ -654,12 +676,25 @@ public class TianwenAdminCommercialService {
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("pendingCount", queryLong("SELECT COUNT(1) FROM tw_h5_withdraw_order WHERE status = 'PENDING_AUDIT'"));
-        summary.put("pendingAmount", formatMoney(queryDecimal(
-                "SELECT COALESCE(SUM(amount), 0) FROM tw_h5_withdraw_order WHERE status = 'PENDING_AUDIT'")));
-        summary.put("paidCount", queryLong("SELECT COUNT(1) FROM tw_h5_withdraw_order WHERE status IN ('PAID', 'APPROVED')"));
-        summary.put("paidAmount", formatMoney(queryDecimal(
-                "SELECT COALESCE(SUM(net_amount), 0) FROM tw_h5_withdraw_order WHERE status IN ('PAID', 'APPROVED')")));
+        List<Map<String, Object>> sumRows = queryList(
+                "SELECT "
+                        + "SUM(CASE WHEN status = 'PENDING_AUDIT' THEN 1 ELSE 0 END) AS pending_cnt, "
+                        + "COALESCE(SUM(CASE WHEN status = 'PENDING_AUDIT' THEN amount ELSE 0 END), 0) AS pending_amt, "
+                        + "SUM(CASE WHEN status IN ('PAID', 'APPROVED') THEN 1 ELSE 0 END) AS paid_cnt, "
+                        + "COALESCE(SUM(CASE WHEN status IN ('PAID', 'APPROVED') THEN net_amount ELSE 0 END), 0) AS paid_amt "
+                        + "FROM tw_h5_withdraw_order");
+        if (!sumRows.isEmpty()) {
+            Map<String, Object> sr = sumRows.get(0);
+            summary.put("pendingCount", toLong(sr.get("pending_cnt"), 0L));
+            summary.put("pendingAmount", formatMoney(toDecimal(sr.get("pending_amt"))));
+            summary.put("paidCount", toLong(sr.get("paid_cnt"), 0L));
+            summary.put("paidAmount", formatMoney(toDecimal(sr.get("paid_amt"))));
+        } else {
+            summary.put("pendingCount", 0L);
+            summary.put("pendingAmount", "0.00");
+            summary.put("paidCount", 0L);
+            summary.put("paidAmount", "0.00");
+        }
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);

@@ -164,7 +164,177 @@
       text-align: center;
     }
 
-    /* 登录后 Luminous 磨砂吸顶顶栏 */
+    /* 登录后 Luminous 左菜单右内容工作台骨架 */
+    .admin-shell {
+      display: flex;
+      min-height: 100dvh;
+    }
+    .admin-sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 244px;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      transition: width 0.2s ease, transform 0.22s ease;
+    }
+    .admin-shell.sidebar-collapsed .admin-sidebar {
+      width: 72px;
+    }
+    .sidebar-head {
+      height: 64px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+    .sidebar-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .sidebar-brand-text {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .admin-shell.sidebar-collapsed .sidebar-brand-text,
+    .admin-shell.sidebar-collapsed .sidebar-group-title,
+    .admin-shell.sidebar-collapsed .sidebar-item-label,
+    .admin-shell.sidebar-collapsed .sidebar-item .nav-tab-badge {
+      display: none;
+    }
+    .admin-shell.sidebar-collapsed .sidebar-head {
+      justify-content: center;
+      padding: 0 8px;
+    }
+    .admin-shell.sidebar-collapsed .sidebar-brand {
+      display: none;
+    }
+    .sidebar-nav {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 10px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .sidebar-group-title {
+      padding: 0 10px 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+    .sidebar-group-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sidebar-item {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 12px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      text-align: left;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .admin-shell.sidebar-collapsed .sidebar-item {
+      justify-content: center;
+      padding: 8px;
+    }
+    .sidebar-item:hover {
+      background: #F4F5FF;
+      color: var(--indigo-dark);
+    }
+    .sidebar-item.on {
+      background: linear-gradient(135deg, rgba(99, 91, 255, 0.12) 0%, rgba(121, 40, 202, 0.08) 100%);
+      border-color: #C7D2FE;
+      color: var(--indigo-dark);
+      box-shadow: 0 4px 12px -6px rgba(99, 91, 255, 0.25);
+    }
+    .sidebar-item .nav-ic {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+    }
+    .sidebar-item .nav-ic svg {
+      width: 15px;
+      height: 15px;
+    }
+    .sidebar-item-label {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sidebar-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      background: rgba(19, 27, 46, 0.32);
+      backdrop-filter: blur(3px);
+    }
+    .admin-main-wrap {
+      flex: 1;
+      min-width: 0;
+      margin-left: 244px;
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 0.2s ease;
+    }
+    .admin-shell.sidebar-collapsed .admin-main-wrap {
+      margin-left: 72px;
+    }
+    .mobile-menu-btn {
+      display: none;
+    }
+    @media (max-width: 860px) {
+      .admin-sidebar {
+        transform: translateX(-100%);
+        width: 248px !important;
+      }
+      .admin-shell.mobile-nav-open .admin-sidebar {
+        transform: translateX(0);
+      }
+      .admin-shell.mobile-nav-open .sidebar-backdrop {
+        display: block;
+      }
+      .admin-main-wrap,
+      .admin-shell.sidebar-collapsed .admin-main-wrap {
+        margin-left: 0;
+      }
+      .mobile-menu-btn {
+        display: inline-flex;
+      }
+      #btnSidebarCollapse {
+        display: none;
+      }
+    }
     .topbar {
       position: sticky;
       top: 0;
@@ -175,7 +345,7 @@
       border-bottom: 1px solid var(--border);
     }
     .topbar-inner {
-      max-width: 1320px;
+      max-width: 1580px;
       margin: 0 auto;
       padding: 0 24px;
       height: 64px;
@@ -189,12 +359,18 @@
       display: flex;
       align-items: center;
       gap: 11px;
+      min-width: 0;
     }
     .topbar-title {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 800;
       letter-spacing: -0.02em;
       color: var(--ink);
+    }
+    .topbar-subtitle {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 1px;
     }
     .topbar-actions {
       display: flex;
@@ -356,12 +532,13 @@
 
     /* 主容器 */
     .main-wrap {
-      max-width: 1320px;
+      width: 100%;
+      max-width: 1580px;
       margin: 0 auto;
-      padding: 22px 24px 56px;
+      padding: 18px 24px 48px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .toolbar-row {
       display: flex;
@@ -473,13 +650,58 @@
       color: var(--ink-muted);
     }
 
-    /* 表格卡 */
+    /* 表格卡与即时加载遮罩 */
     .table-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 18px;
       box-shadow: var(--shadow-card);
       overflow: hidden;
+    }
+    .table-loading-wrap {
+      position: relative;
+      min-height: 120px;
+    }
+    .table-loading-mask {
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      background: rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(2px);
+      -webkit-backdrop-filter: blur(2px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--indigo-dark);
+    }
+    .ks-spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 999px;
+      border: 2.5px solid rgba(99, 91, 255, 0.22);
+      border-top-color: #635BFF;
+      animation: ksSpin 0.68s linear infinite;
+      flex-shrink: 0;
+    }
+    .copy-mini-btn {
+      border: 1px solid var(--border);
+      background: #FAF8FF;
+      color: var(--indigo-dark);
+      border-radius: 6px;
+      padding: 1px 6px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+    .copy-mini-btn:hover {
+      background: #EEF0FF;
+      border-color: var(--indigo);
     }
     .table-scroll { overflow-x: auto; }
     table {
@@ -489,7 +711,7 @@
       text-align: left;
     }
     th {
-      padding: 12px 14px;
+      padding: 8.5px 10px;
       background: var(--surface-soft);
       color: var(--ink);
       font-size: 12px;
@@ -498,9 +720,11 @@
       white-space: nowrap;
     }
     td {
-      padding: 12px 14px;
+      padding: 8px 10px;
       border-bottom: 1px solid var(--border-subtle);
-      vertical-align: top;
+      font-size: 12.5px;
+      line-height: 1.4;
+      vertical-align: middle;
     }
     tr:last-child td { border-bottom: none; }
     tbody tr { cursor: pointer; transition: background 0.14s ease; }
@@ -1523,63 +1747,119 @@
     </section>
   </main>
 
-  <!-- 登录后完整 Luminous 工作台 -->
-  <div id="appShell" class="hide">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="topbar-brand">
+  <!-- 登录后完整 Luminous 左菜单右内容工作台 -->
+  <div id="appShell" class="admin-shell hide">
+    <aside class="admin-sidebar" id="adminSidebar" aria-label="工作区模块导航">
+      <div class="sidebar-head">
+        <div class="sidebar-brand">
           <span class="brand-emblem sm" aria-hidden="true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
           </span>
-          <span class="topbar-title">天问体育商用管理后台</span>
+          <span class="sidebar-brand-text">天问体育后台</span>
         </div>
-        <div class="topbar-actions">
-          <div class="seg-group hide" id="modelSwitchGroup" role="tablist" aria-label="数据源切换">
-            <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
-            <button type="button" class="seg-btn" data-model="nami">纳米</button>
-          </div>
-          <a class="btn-ghost" href="https://sports.kitspry.com/" target="_blank" rel="noopener" style="text-decoration:none;">
-            <span>天问前台</span>
-            <span class="ks-ext-badge" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg>
-            </span>
-          </a>
-          <button type="button" class="ks-icon-btn" id="btnRefresh" title="刷新当前状态" aria-label="刷新当前状态">
-            <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
-          </button>
-          <button type="button" class="ks-notify-tray" id="btnNotifyBell" title="通知中心" aria-label="通知中心">
-            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-              <defs>
-                <linearGradient id="twBell3d" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#FFFFFF"/>
-                  <stop offset="100%" stop-color="#DDD6FE"/>
-                </linearGradient>
-              </defs>
-              <path d="M12 3a6 6 0 0 0-6 6v4.3l-1.5 2.4c-.3.5.1 1.3.7 1.3h13.6c.6 0 1-.8.7-1.3L18 13.3V9a6 6 0 0 0-6-6Z" fill="url(#twBell3d)"/>
-              <path d="M9.6 18.2a2.6 2.6 0 0 0 4.8 0h-4.8Z" fill="#FFFFFF" opacity="0.95"/>
-            </svg>
-            <span class="ks-notify-badge hide" id="notifyUnreadBadge">0</span>
-          </button>
-          <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
-            <span class="account-avatar" id="profileAvatar">管</span>
-            <span id="profileName">管理员</span>
-            <span class="account-role">ADMIN</span>
-          </button>
-        </div>
+        <button type="button" class="ks-icon-btn" id="btnSidebarCollapse" title="折叠/展开菜单" aria-label="折叠或展开左侧菜单" style="width:30px;height:30px;border-radius:8px;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
+        </button>
       </div>
-      <nav class="subnav-bar" aria-label="工作区模块导航">
-        <div class="subnav-inner" id="viewSwitcher" role="tablist">
-          <button type="button" class="nav-tab on" data-view="overview">经营总览</button>
-          <button type="button" class="nav-tab" data-view="users">注册与会员</button>
-          <button type="button" class="nav-tab" data-view="orders">充值与订单</button>
-          <button type="button" class="nav-tab" data-view="withdraws">提现审核 <span class="nav-tab-badge hide" id="navPendingWithdrawBadge">0</span></button>
-          <button type="button" class="nav-tab" data-view="analysis">赛事分析</button>
-          <button type="button" class="nav-tab" data-view="community">观赛圈管理</button>
-          <button type="button" class="nav-tab" data-view="announcements">系统公告</button>
-          <button type="button" class="nav-tab" data-view="logs">日志分析</button>
+      <nav class="sidebar-nav" id="viewSwitcher" role="tablist">
+        <div>
+          <div class="sidebar-group-title">经营与预测</div>
+          <div class="sidebar-group-list">
+            <button type="button" class="sidebar-item on" data-view="overview" title="经营总览">
+              <span class="nav-ic ico-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.28)"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.28)"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
+              <span class="sidebar-item-label">经营总览</span>
+            </button>
+            <button type="button" class="sidebar-item" data-view="analysis" title="赛事分析">
+              <span class="nav-ic ico-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19V5" /><path d="M3 19h18" /><path d="M7 14l4-4 3 3 5-6" /></svg></span>
+              <span class="sidebar-item-label">赛事分析</span>
+            </button>
+          </div>
+        </div>
+        <div>
+          <div class="sidebar-group-title">会员与财务</div>
+          <div class="sidebar-group-list">
+            <button type="button" class="sidebar-item" data-view="users" title="注册与会员">
+              <span class="nav-ic ico-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" fill="rgba(255,255,255,0.28)"/></svg></span>
+              <span class="sidebar-item-label">注册与会员</span>
+            </button>
+            <button type="button" class="sidebar-item" data-view="orders" title="充值与订单">
+              <span class="nav-ic ico-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="rgba(255,255,255,0.24)"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg></span>
+              <span class="sidebar-item-label">充值与订单</span>
+            </button>
+            <button type="button" class="sidebar-item" data-view="withdraws" title="提现审核">
+              <span class="nav-ic ico-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" fill="rgba(255,255,255,0.24)"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+              <span class="sidebar-item-label">提现审核</span>
+              <span class="nav-tab-badge hide" id="navPendingWithdrawBadge">0</span>
+            </button>
+          </div>
+        </div>
+        <div>
+          <div class="sidebar-group-title">社区与安全</div>
+          <div class="sidebar-group-list">
+            <button type="button" class="sidebar-item" data-view="community" title="观赛圈管理">
+              <span class="nav-ic ico-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="rgba(255,255,255,0.24)"/></svg></span>
+              <span class="sidebar-item-label">观赛圈管理</span>
+            </button>
+            <button type="button" class="sidebar-item" data-view="announcements" title="系统公告">
+              <span class="nav-ic ico-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="rgba(255,255,255,0.24)"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+              <span class="sidebar-item-label">系统公告</span>
+            </button>
+            <button type="button" class="sidebar-item" data-view="logs" title="日志分析">
+              <span class="nav-ic ico-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(255,255,255,0.24)"/><line x1="9" y1="12" x2="15" y2="12"/></svg></span>
+              <span class="sidebar-item-label">日志分析</span>
+            </button>
+          </div>
         </div>
       </nav>
-    </header>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+    <div class="admin-main-wrap">
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="topbar-brand">
+            <button type="button" class="ks-icon-btn mobile-menu-btn" id="btnMobileNav" title="打开菜单" aria-label="打开左侧菜单">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            <div>
+              <div class="topbar-title" id="topbarModuleTitle">经营总览</div>
+              <div class="topbar-subtitle" id="topbarModuleDesc">全站注册、会员转化、实收营收与提现待办实时聚合</div>
+            </div>
+          </div>
+          <div class="topbar-actions">
+            <div class="seg-group hide" id="modelSwitchGroup" role="tablist" aria-label="数据源切换">
+              <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
+              <button type="button" class="seg-btn" data-model="nami">纳米</button>
+            </div>
+            <a class="btn-ghost" href="https://sports.kitspry.com/" target="_blank" rel="noopener" style="text-decoration:none;">
+              <span>天问前台</span>
+              <span class="ks-ext-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg>
+              </span>
+            </a>
+            <button type="button" class="ks-icon-btn" id="btnRefresh" title="刷新当前状态" aria-label="刷新当前状态">
+              <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            </button>
+            <button type="button" class="ks-notify-tray" id="btnNotifyBell" title="通知中心" aria-label="通知中心">
+              <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+                <defs>
+                  <linearGradient id="twBell3d" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="100%" stop-color="#DDD6FE"/>
+                  </linearGradient>
+                </defs>
+                <path d="M12 3a6 6 0 0 0-6 6v4.3l-1.5 2.4c-.3.5.1 1.3.7 1.3h13.6c.6 0 1-.8.7-1.3L18 13.3V9a6 6 0 0 0-6-6Z" fill="url(#twBell3d)"/>
+                <path d="M9.6 18.2a2.6 2.6 0 0 0 4.8 0h-4.8Z" fill="#FFFFFF" opacity="0.95"/>
+              </svg>
+              <span class="ks-notify-badge hide" id="notifyUnreadBadge">0</span>
+            </button>
+            <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
+              <span class="account-avatar" id="profileAvatar">管</span>
+              <span id="profileName">管理员</span>
+              <span class="account-role">ADMIN</span>
+            </button>
+          </div>
+        </div>
+      </header>
 
     <main class="main-wrap">
       <section id="overviewView" class="cm-stack" aria-label="经营总览"></section>
@@ -1606,7 +1886,8 @@
       <section id="communityView" class="cm-stack hide" aria-label="观赛圈管理"></section>
       <section id="announcementsView" class="cm-stack hide" aria-label="系统公告管理"></section>
       <section id="logsView" class="cm-stack hide" aria-label="日志分析"></section>
-    </main>
+      </main>
+    </div>
   </div>
 
   <!-- 右侧赛事分析详情抽屉 -->
@@ -1743,6 +2024,8 @@
       },
       community: {
         loading: false,
+        postsLoading: false,
+        commentsLoading: false,
         loaded: false,
         savingConfig: false,
         generating: false,
@@ -1829,29 +2112,72 @@
       return html;
     }
 
+    /** 复制文本到剪贴板并弹出轻量反馈。 */
+    function copyText(val, label) {
+      const text = String(val || "").trim();
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast((label || "内容") + "已复制")).catch(() => showToast("复制失败", "err"));
+        return;
+      }
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast((label || "内容") + "已复制");
+      } catch (e) {
+        showToast("复制失败", "err");
+      }
+      document.body.removeChild(ta);
+    }
+
+    /** 同步顶栏刷新按钮旋转状态，指示异步请求进行中。 */
+    function setTopRefreshLoading(isLoading) {
+      const btn = document.getElementById("btnRefresh");
+      if (!btn) return;
+      btn.disabled = Boolean(isLoading);
+      btn.classList.toggle("is-loading", Boolean(isLoading));
+    }
+
+    /** 为表格容器叠加即时磨砂旋转加载遮罩，防止翻页或切页静默干等。 */
+    function wrapTableLoading(innerHtml, isLoading, text = "正在加载数据…") {
+      return `
+        <div class="table-loading-wrap">
+          ${innerHtml}
+          ${isLoading ? `<div class="table-loading-mask" role="status" aria-live="polite"><div class="ks-spinner"></div><span>${esc(text)}</span></div>` : ""}
+        </div>
+      `;
+    }
+
     /**
      * 渲染通用表格分页栏（含数字页码直达）；当总条数不超过 10 条时自动隐藏。
      * @param {"list"|"ann"|"logs"} key 表格分页状态键
      * @param {number} total 数据总条数
+     * @param {boolean} disabled 是否处于加载锁止状态
      * @returns {string} 分页栏 HTML 字符串
      */
-    function renderClientPager(key, total) {
+    function renderClientPager(key, total, disabled = false) {
       const safeTotal = Math.max(0, Number(total) || 0);
       if (safeTotal <= 10) return "";
       const st = state.tablePager[key] || { page: 1, pageSize: 10 };
       const size = Math.max(1, Number(st.pageSize) || 10);
       const totalPages = Math.max(1, Math.ceil(safeTotal / size));
       const page = Math.min(Math.max(1, Number(st.page) || 1), totalPages);
+      const disAttr = disabled ? "disabled" : "";
       return `
-        <div class="cm-pager" style="padding:12px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;">
+        <div class="cm-pager" style="padding:10px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;${disabled ? "opacity:0.65;pointer-events:none;" : ""}">
           <span>第 <b class="mono">${page}</b> / <b class="mono">${totalPages}</b> 页（共 ${safeTotal} 条）</span>
           <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <select class="btn-sm" data-tw-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;">
-              ${[10, 20, 50].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
+            <select class="btn-sm" data-tw-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;" ${disAttr}>
+              ${[10, 20, 50, 100].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
             </select>
-            <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page - 1}" ${page <= 1 ? "disabled" : ""}>上一页</button>
-            ${buildPageNumbersHtml(page, totalPages, "data-tw-pager-go", `data-tw-pager-key="${key}"`)}
-            <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page + 1}" ${page >= totalPages ? "disabled" : ""}>下一页</button>
+            <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page - 1}" ${disabled || page <= 1 ? "disabled" : ""}>上一页</button>
+            ${buildPageNumbersHtml(page, totalPages, "data-tw-pager-go", `data-tw-pager-key="${key}" ${disAttr}`)}
+            <button type="button" class="btn-sm" data-tw-pager-key="${key}" data-tw-pager-go="${page + 1}" ${disabled || page >= totalPages ? "disabled" : ""}>下一页</button>
           </div>
         </div>
       `;
@@ -1863,24 +2189,26 @@
      * @param {number} page 当前页码
      * @param {number} pageSize 每页条数
      * @param {number} total 数据总条数
+     * @param {boolean} disabled 是否处于加载锁止状态
      * @returns {string} 分页栏 HTML 字符串
      */
-    function renderServerPager(key, page, pageSize, total) {
+    function renderServerPager(key, page, pageSize, total, disabled = false) {
       const safeTotal = Math.max(0, Number(total) || 0);
       if (safeTotal <= 10) return "";
       const size = Math.max(1, Number(pageSize) || 10);
       const totalPages = Math.max(1, Math.ceil(safeTotal / size));
       const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+      const disAttr = disabled ? "disabled" : "";
       return `
-        <div class="cm-pager" style="padding:12px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;">
+        <div class="cm-pager" style="padding:10px 16px;border-top:1px solid var(--border-subtle,#E2E7FF);margin-top:0;${disabled ? "opacity:0.65;pointer-events:none;" : ""}">
           <span>第 <b class="mono">${safePage}</b> / <b class="mono">${totalPages}</b> 页（共 ${safeTotal} 条）</span>
           <div class="cm-action-group" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <select class="btn-sm" data-srv-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;">
-              ${[10, 20, 50].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
+            <select class="btn-sm" data-srv-pager-size="${key}" aria-label="每页条数" style="height:30px;padding:0 8px;" ${disAttr}>
+              ${[10, 20, 50, 100].map(s => `<option value="${s}" ${size === s ? "selected" : ""}>每页 ${s} 条</option>`).join("")}
             </select>
-            <button type="button" class="btn-sm" data-srv-pager-key="${key}" data-srv-pager-go="${safePage - 1}" ${safePage <= 1 ? "disabled" : ""}>上一页</button>
-            ${buildPageNumbersHtml(safePage, totalPages, "data-srv-pager-go", `data-srv-pager-key="${key}"`)}
-            <button type="button" class="btn-sm" data-srv-pager-key="${key}" data-srv-pager-go="${safePage + 1}" ${safePage >= totalPages ? "disabled" : ""}>下一页</button>
+            <button type="button" class="btn-sm" data-srv-pager-key="${key}" data-srv-pager-go="${safePage - 1}" ${disabled || safePage <= 1 ? "disabled" : ""}>上一页</button>
+            ${buildPageNumbersHtml(safePage, totalPages, "data-srv-pager-go", `data-srv-pager-key="${key}" ${disAttr}`)}
+            <button type="button" class="btn-sm" data-srv-pager-key="${key}" data-srv-pager-go="${safePage + 1}" ${disabled || safePage >= totalPages ? "disabled" : ""}>下一页</button>
           </div>
         </div>
       `;
@@ -2384,7 +2712,7 @@
         return;
       }
       const pagedItems = sliceClientRows("list", items);
-      root.innerHTML = `
+      root.innerHTML = wrapTableLoading(`
         <div class="table-scroll">
           <table>
             <thead>
@@ -2408,8 +2736,8 @@
             </tbody>
           </table>
         </div>
-        ${renderClientPager("list", items.length)}
-      `;
+        ${renderClientPager("list", items.length, state.loading)}
+      `, state.loading, "正在刷新赛事分析列表…");
       root.querySelectorAll("tr[data-id]").forEach(el => el.onclick = () => loadDetail(el.dataset.id));
       bindClientPager(root, "list", renderList);
     }
@@ -2598,7 +2926,18 @@
       if (mask) mask.classList.remove("open");
     }
 
-    /** 切换顶栏 8 大商用工作区视图并同步控件显隐。 */
+    /** 切换左侧 8 大商用工作区视图并同步顶栏标题、用途说明及控件显隐。 */
+    const VIEW_META = {
+      overview: { title: "经营总览", desc: "全站注册、会员转化、实收营收与提现待办实时聚合" },
+      users: { title: "注册与会员", desc: "多渠道注册会员检索、权益调整、额度修改与账号状态管理" },
+      orders: { title: "充值与订单", desc: "链上充值与会员订单全链路追踪及资金账变流水对账" },
+      withdraws: { title: "提现审核", desc: "链上提现申请人工复核、打款哈希回填与驳回原子退款" },
+      analysis: { title: "赛事分析", desc: "捷报与纳米双模型赛前快照、命中率核验与联赛分档统计" },
+      community: { title: "观赛圈管理", desc: "观赛圈功能开关、官方战报调度、动态与评论审核" },
+      announcements: { title: "系统公告", desc: "天问 H5 首页活动弹窗与顶部通知条实时发布与启停" },
+      logs: { title: "日志分析", desc: "安全审计、风控拦截、认证事件与异常来源聚合排查" }
+    };
+
     function syncViewMode() {
       const views = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs"];
       views.forEach(v => {
@@ -2610,6 +2949,13 @@
       document.querySelectorAll("#viewSwitcher [data-view]").forEach(el => {
         el.classList.toggle("on", el.dataset.view === state.view);
       });
+      const meta = VIEW_META[state.view] || VIEW_META.overview;
+      const titleEl = document.getElementById("topbarModuleTitle");
+      const descEl = document.getElementById("topbarModuleDesc");
+      if (titleEl) titleEl.textContent = meta.title;
+      if (descEl) descEl.textContent = meta.desc;
+      const shell = document.getElementById("appShell");
+      if (shell) shell.classList.remove("mobile-nav-open");
     }
 
     /** 切换当前工作区视图；首次进入各模块时自动拉取真实服务端数据。 */
@@ -2781,16 +3127,15 @@
       }
     }
 
-    /** 仅刷新观赛圈动态审核列表与概览计数。 */
+    /** 仅刷新观赛圈动态审核列表（含即时加载遮罩，不干扰评论表）。 */
     async function loadCommunityPosts() {
       if (!state.authed) return;
+      state.community.postsLoading = true;
+      setTopRefreshLoading(true);
+      renderCommunity();
       try {
         const qs = toQueryString(state.community.postQuery);
-        const [ovRes, postsRes] = await Promise.all([
-          api("/api/h5/admin/community/overview"),
-          api(`/api/h5/admin/community/posts?${qs}`)
-        ]);
-        applyCommunityOverviewAndConfig(ovRes, null);
+        const postsRes = await api(`/api/h5/admin/community/posts?${qs}`);
         const pData = unwrapPayload(postsRes);
         const pItems = Array.isArray(pData.items) ? pData.items : (Array.isArray(pData.rows) ? pData.rows : []);
         state.community.postsData = {
@@ -2799,22 +3144,24 @@
           page: Number(pData.page ?? state.community.postQuery.page),
           pageSize: Number(pData.pageSize ?? state.community.postQuery.pageSize)
         };
-        renderCommunity();
       } catch (e) {
         showToast(e.message || "刷新动态列表失败", "err");
+      } finally {
+        state.community.postsLoading = false;
+        setTopRefreshLoading(false);
+        if (state.authed && state.view === "community") renderCommunity();
       }
     }
 
-    /** 仅刷新观赛圈评论审核列表与概览计数。 */
+    /** 仅刷新观赛圈评论审核列表（含即时加载遮罩，不干扰动态表）。 */
     async function loadCommunityComments() {
       if (!state.authed) return;
+      state.community.commentsLoading = true;
+      setTopRefreshLoading(true);
+      renderCommunity();
       try {
         const qs = toQueryString(state.community.commentQuery);
-        const [ovRes, cmtsRes] = await Promise.all([
-          api("/api/h5/admin/community/overview"),
-          api(`/api/h5/admin/community/comments?${qs}`)
-        ]);
-        applyCommunityOverviewAndConfig(ovRes, null);
+        const cmtsRes = await api(`/api/h5/admin/community/comments?${qs}`);
         const cData = unwrapPayload(cmtsRes);
         const cItems = Array.isArray(cData.items) ? cData.items : (Array.isArray(cData.rows) ? cData.rows : []);
         state.community.commentsData = {
@@ -2823,9 +3170,12 @@
           page: Number(cData.page ?? state.community.commentQuery.page),
           pageSize: Number(cData.pageSize ?? state.community.commentQuery.pageSize)
         };
-        renderCommunity();
       } catch (e) {
         showToast(e.message || "刷新评论列表失败", "err");
+      } finally {
+        state.community.commentsLoading = false;
+        setTopRefreshLoading(false);
+        if (state.authed && state.view === "community") renderCommunity();
       }
     }
 
@@ -3132,7 +3482,7 @@
             <button type="button" class="btn-ghost" id="cmPostResetBtn" style="height:36px;">重置</button>
           </div>
 
-          <div class="table-scroll">
+          ${wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
@@ -3144,7 +3494,7 @@
                 </tr>
               </thead>
               <tbody>
-                ${cm.loading && !posts.length
+                ${(cm.loading || cm.postsLoading) && !posts.length
                   ? `<tr><td colspan="5">${renderEmptyState("正在加载观赛圈动态...", "请稍候")}</td></tr>`
                   : (posts.length ? posts.map(post => {
                       const st = statusMeta(post.status);
@@ -3196,7 +3546,7 @@
             </table>
           </div>
 
-          ${renderServerPager("cm_posts", pq.page, pq.pageSize, postTotal)}
+          ${renderServerPager("cm_posts", pq.page, pq.pageSize, postTotal, cm.loading || cm.postsLoading)}`, (cm.loading || cm.postsLoading) && posts.length > 0, `正在加载动态第 ${pq.page} 页…`)}
         </section>
 
         <section class="cm-panel">
@@ -3222,7 +3572,7 @@
             <button type="button" class="btn-ghost" id="cmCmtResetBtn" style="height:36px;">重置</button>
           </div>
 
-          <div class="table-scroll">
+          ${wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
@@ -3234,7 +3584,7 @@
                 </tr>
               </thead>
               <tbody>
-                ${cm.loading && !comments.length
+                ${(cm.loading || cm.commentsLoading) && !comments.length
                   ? `<tr><td colspan="5">${renderEmptyState("正在加载评论列表...", "请稍候")}</td></tr>`
                   : (comments.length ? comments.map(cmt => {
                       const st = statusMeta(cmt.status);
@@ -3286,7 +3636,7 @@
             </table>
           </div>
 
-          ${renderServerPager("cm_cmts", cq.page, cq.pageSize, cmtTotal)}
+          ${renderServerPager("cm_cmts", cq.page, cq.pageSize, cmtTotal, cm.loading || cm.commentsLoading)}`, (cm.loading || cm.commentsLoading) && comments.length > 0, `正在加载评论第 ${cq.page} 页…`)}
         </section>
       `;
 
@@ -3385,6 +3735,7 @@
     async function loadLogsAnalytics() {
       state.logs.loading = true;
       state.logs.error = "";
+      setTopRefreshLoading(true);
       renderLogsView();
       try {
         const params = new URLSearchParams({
@@ -3399,6 +3750,7 @@
         state.logs.error = e.message || "日志分析数据加载失败";
       } finally {
         state.logs.loading = false;
+        setTopRefreshLoading(false);
         renderLogsView();
       }
     }
@@ -3537,7 +3889,7 @@
             <div class="pill-row">${catPills}</div>
             <span class="kpi-label" style="margin-top:0;">展示 ${items.length} 条记录</span>
           </div>
-          ${items.length > 0 ? `<div class="table-scroll">
+          ${items.length > 0 ? wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
@@ -3563,7 +3915,7 @@
                   </tr>`).join("")}
               </tbody>
             </table>
-          </div>${renderClientPager("logs", items.length)}` : renderEmptyState("暂无匹配的日志记录", "可切换时间窗或调整分类与关键词后重试")}
+          </div>${renderClientPager("logs", items.length, state.logs.loading)}`, state.logs.loading, "正在刷新日志明细…") : renderEmptyState("暂无匹配的日志记录", "可切换时间窗或调整分类与关键词后重试")}
         </section>
       `;
 
@@ -3617,6 +3969,32 @@
       };
       document.querySelectorAll("#viewSwitcher [data-view]").forEach(el => {
         el.onclick = () => switchView(el.dataset.view);
+      });
+      const shell = document.getElementById("appShell");
+      const collapseBtn = document.getElementById("btnSidebarCollapse");
+      if (collapseBtn && shell) {
+        if (localStorage.getItem("tw_admin_sidebar_collapsed") === "1") {
+          shell.classList.add("sidebar-collapsed");
+        }
+        collapseBtn.onclick = () => {
+          shell.classList.toggle("sidebar-collapsed");
+          localStorage.setItem("tw_admin_sidebar_collapsed", shell.classList.contains("sidebar-collapsed") ? "1" : "0");
+        };
+      }
+      const mobileNavBtn = document.getElementById("btnMobileNav");
+      const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+      if (mobileNavBtn && shell) {
+        mobileNavBtn.onclick = () => shell.classList.toggle("mobile-nav-open");
+      }
+      if (sidebarBackdrop && shell) {
+        sidebarBackdrop.onclick = () => shell.classList.remove("mobile-nav-open");
+      }
+      document.addEventListener("click", e => {
+        const copyBtn = e.target && e.target.closest ? e.target.closest("[data-copy-text]") : null;
+        if (copyBtn) {
+          e.stopPropagation();
+          copyText(copyBtn.dataset.copyText, copyBtn.dataset.copyLabel || "内容");
+        }
       });
       document.querySelectorAll(".seg-btn[data-model]").forEach(el => {
         el.onclick = () => {
@@ -4387,11 +4765,12 @@
       `;
     }
 
-    /** 拉取注册与会员服务端分页列表。 */
+    /** 拉取注册与会员服务端分页列表（含即时加载反馈）。 */
     async function loadUsers() {
       if (!state.authed) return;
       state.users.loading = true;
       state.users.error = "";
+      setTopRefreshLoading(true);
       renderUsersView();
       try {
         const params = new URLSearchParams({
@@ -4408,6 +4787,7 @@
         state.users.error = e.message || "会员列表加载失败";
       } finally {
         state.users.loading = false;
+        setTopRefreshLoading(false);
         renderUsersView();
       }
     }
@@ -4455,48 +4835,60 @@
 
           ${u.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(u.error)}</div>` : ""}
 
-          <div class="table-scroll">
+          ${wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
                   <th>ID / 渠道</th>
                   <th>账号与昵称</th>
-                  <th>VIP 权益与到期时间</th>
-                  <th>U 钱包余额 / 实付</th>
+                  <th>会员等级</th>
+                  <th>开通 / 到期时间</th>
+                  <th>U 钱包余额</th>
+                  <th>累计实付</th>
+                  <th>免费次数 / 积分</th>
                   <th>状态</th>
-                  <th>注册时间</th>
+                  <th>注册 / 最近活跃</th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody>
                 ${u.loading && !items.length
-                  ? `<tr><td colspan="7">${renderEmptyState("正在加载会员数据...", "请稍候")}</td></tr>`
+                  ? `<tr><td colspan="10">${renderEmptyState("正在加载会员数据...", "请稍候")}</td></tr>`
                   : (items.length ? items.map(row => `
                     <tr>
-                      <td>
+                      <td style="white-space:nowrap;">
                         <div class="mono" style="font-weight:700;">#${esc(row.id)}</div>
                         <span class="status-tag indigo">${esc(row.channelLabel || "手机号")}</span>
                       </td>
                       <td>
-                        <div class="mono" style="font-weight:700;color:var(--ink);">${esc(row.phone || "-")}</div>
-                        <div style="font-size:12px;color:var(--ink-muted);">${esc(row.nickname || "未设昵称")}</div>
+                        <div class="mono" style="font-weight:700;color:var(--ink);white-space:nowrap;">${esc(row.phone || "-")}${row.phone ? `<button type="button" class="copy-mini-btn" data-copy-text="${esc(row.phone)}" data-copy-label="账号">复制</button>` : ""}</div>
+                        <div style="font-size:11.5px;color:var(--ink-muted);">${esc(row.nickname || "未设昵称")}</div>
                       </td>
-                      <td>
-                        <div>
-                          ${row.isPaidVip ? `<span class="status-tag green">付费 ${esc(row.vipName)}</span>`
-                            : (row.isTrialVip ? `<span class="status-tag amber">7天体验期</span>`
-                              : `<span class="status-tag slate">普通用户</span>`)}
-                        </div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:3px;">到期：${esc(row.vipExpireAt || "—")}</div>
+                      <td style="white-space:nowrap;">
+                        ${row.isPaidVip ? `<span class="status-tag green">付费 ${esc(row.vipName)}</span>`
+                          : (row.isTrialVip ? `<span class="status-tag amber">7天体验期</span>`
+                            : `<span class="status-tag slate">${esc(row.vipName || "普通用户")}</span>`)}
                       </td>
-                      <td>
-                        <div class="mono" style="font-weight:700;">$${esc(row.balance || "0.00")} USDT</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">实付 ${Number(row.paidOrderCount || 0)} 单 · $${esc(row.totalPaidUsdt || "0.00")}</div>
+                      <td class="mono" style="white-space:nowrap;font-size:11.5px;">
+                        <div>起：${esc(row.vipStartAt || "—")}</div>
+                        <div style="color:${row.vipActive ? "var(--ink)" : "var(--ink-muted)"};">止：${esc(row.vipExpireAt || "—")}</div>
                       </td>
-                      <td>
+                      <td class="mono" style="white-space:nowrap;font-weight:700;">$${esc(row.balance || "0.00")}</td>
+                      <td class="mono" style="white-space:nowrap;font-size:12px;">
+                        <div style="font-weight:700;color:${Number(row.paidOrderCount || 0) > 0 ? "#059669" : "var(--ink-muted)"};">$${esc(row.totalPaidUsdt || "0.00")}</div>
+                        <div style="font-size:11px;color:var(--ink-muted);">${Number(row.paidOrderCount || 0)} 单</div>
+                      </td>
+                      <td class="mono" style="white-space:nowrap;font-size:12px;">
+                        <div>${Number(row.freeViewsRemaining || 0)} 次</div>
+                        <div style="font-size:11px;color:var(--ink-muted);">${Number(row.deductPoints || 0)} 分</div>
+                      </td>
+                      <td style="white-space:nowrap;">
                         ${row.banned ? `<span class="status-tag rose">已封禁</span>` : `<span class="status-tag green">正常</span>`}
                       </td>
-                      <td class="mono" style="white-space:nowrap;font-size:12px;">${esc(row.createdAt || "—")}</td>
+                      <td class="mono" style="white-space:nowrap;font-size:11.5px;">
+                        <div>${esc(row.createdAt || "—")}</div>
+                        <div style="color:var(--ink-muted);font-size:11px;">活：${esc(row.updatedAt || "—")}</div>
+                      </td>
                       <td>
                         <div class="cm-row-actions">
                           <button type="button" class="btn-sm primary" data-user-adj="${esc(row.id)}">调整权益</button>
@@ -4504,11 +4896,11 @@
                         </div>
                       </td>
                     </tr>
-                  `).join("") : `<tr><td colspan="7">${renderEmptyState("暂无符合条件的注册用户", "可放宽搜索关键词或筛选条件")}</td></tr>`)}
+                  `).join("") : `<tr><td colspan="10">${renderEmptyState("暂无符合条件的注册用户", "可放宽搜索关键词或筛选条件")}</td></tr>`)}
               </tbody>
             </table>
           </div>
-          ${renderServerPager("users", u.page, u.pageSize, total)}
+          ${renderServerPager("users", u.page, u.pageSize, total, u.loading)}`, u.loading && items.length > 0, `正在加载会员第 ${u.page} 页…`)}
         </section>
       `;
 
@@ -4633,11 +5025,12 @@
       ]);
     }
 
-    /** 拉取充值与会员订单服务端分页数据。 */
+    /** 拉取充值与会员订单服务端分页数据（含即时加载反馈）。 */
     async function loadPayOrders() {
       if (!state.authed) return;
       state.orders.loading = true;
       state.orders.error = "";
+      setTopRefreshLoading(true);
       renderOrdersView();
       try {
         const o = state.orders;
@@ -4658,15 +5051,17 @@
         state.orders.error = e.message || "充值订单加载失败";
       } finally {
         state.orders.loading = false;
+        setTopRefreshLoading(false);
         renderOrdersView();
       }
     }
 
-    /** 拉取资金账变流水服务端分页数据。 */
+    /** 拉取资金账变流水服务端分页数据（含即时加载反馈）。 */
     async function loadAccountLogs() {
       if (!state.authed) return;
       state.accountLogs.loading = true;
       state.accountLogs.error = "";
+      setTopRefreshLoading(true);
       renderOrdersView();
       try {
         const al = state.accountLogs;
@@ -4684,6 +5079,7 @@
         state.accountLogs.error = e.message || "账变流水加载失败";
       } finally {
         state.accountLogs.loading = false;
+        setTopRefreshLoading(false);
         renderOrdersView();
       }
     }
@@ -4739,7 +5135,7 @@
               <button type="button" class="btn-ghost" id="twAccLogResetBtn" style="height:36px;">重置</button>
             </div>
             ${al.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(al.error)}</div>` : ""}
-            <div class="table-scroll">
+            ${wrapTableLoading(`<div class="table-scroll">
               <table>
                 <thead>
                   <tr><th>ID</th><th>用户</th><th>余额变动</th><th>变动后余额</th><th>免费次数</th><th>备注</th><th>操作人</th><th>发生时间</th></tr>
@@ -4763,7 +5159,7 @@
                 </tbody>
               </table>
             </div>
-            ${renderServerPager("acc_logs", al.page, al.pageSize, total)}
+            ${renderServerPager("acc_logs", al.page, al.pageSize, total, al.loading)}`, al.loading && items.length > 0, `正在加载账变流水第 ${al.page} 页…`)}
           </section>
         `;
         root.querySelectorAll("button[data-ord-tab]").forEach(btn => {
@@ -4868,17 +5264,17 @@
 
           ${o.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(o.error)}</div>` : ""}
 
-          <div class="table-scroll">
+          ${wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>订单号</th>
+                  <th>订单号 / 网关单号</th>
                   <th>用户</th>
                   <th>套餐 / 标题</th>
-                  <th>金额与通道</th>
-                  <th>状态</th>
-                  <th>下单时间（北京时间）</th>
-                  <th>支付完成时间</th>
+                  <th>应付 / 实付 & 通道</th>
+                  <th>链上 TxHash</th>
+                  <th>支付与入账状态</th>
+                  <th>下单 / 完成时间</th>
                 </tr>
               </thead>
               <tbody>
@@ -4887,30 +5283,38 @@
                   : (items.length ? items.map(row => `
                     <tr>
                       <td>
-                        <div class="mono" style="font-weight:700;font-size:12px;">${esc(row.mchOrderNo)}</div>
-                        ${row.txHash ? `<div class="mono" style="font-size:11px;color:var(--ink-muted);" title="${esc(row.txHash)}">Tx: ${esc(row.txHash.slice(0, 12))}…</div>` : ""}
+                        <div class="mono" style="font-weight:700;font-size:12px;white-space:nowrap;">${esc(row.mchOrderNo)}<button type="button" class="copy-mini-btn" data-copy-text="${esc(row.mchOrderNo)}" data-copy-label="订单号">复制</button></div>
+                        ${row.gatewayOrderNo ? `<div class="mono" style="font-size:11px;color:var(--ink-muted);">网关: ${esc(row.gatewayOrderNo)}</div>` : ""}
                       </td>
                       <td>
-                        <div class="mono" style="font-weight:700;">#${esc(row.userId)}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc(row.userPhone || "—")}</div>
+                        <div class="mono" style="font-weight:700;white-space:nowrap;">#${esc(row.userId)} ${esc(row.userPhone || "—")}</div>
+                        <div style="font-size:11.5px;color:var(--ink-muted);">${esc(row.userNickname || "未设昵称")}</div>
                       </td>
                       <td>
                         <div style="font-weight:700;">${esc(row.planLabel || row.title)}</div>
                         <div style="font-size:11.5px;color:var(--ink-muted);">${esc(row.title || "")}</div>
                       </td>
-                      <td>
-                        <div class="mono" style="font-weight:700;color:#059669;">$${esc(row.actualAmount || row.usdAmount)} ${esc(row.coin || "USDT")}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc((row.chainKey || "auto").toUpperCase())}</div>
+                      <td style="white-space:nowrap;">
+                        <div class="mono" style="font-weight:700;color:#059669;">实 $${esc(row.actualAmount || row.usdAmount)} ${esc(row.coin || "USDT")}</div>
+                        <div class="mono" style="font-size:11px;color:var(--ink-muted);">应 $${esc(row.expectedAmount || row.usdAmount)} · ${esc((row.chainKey || "auto").toUpperCase())}</div>
                       </td>
-                      <td>${orderStatusBadge(row.status)}</td>
-                      <td class="mono" style="white-space:nowrap;font-size:12px;">${esc(row.createdAt || "—")}</td>
-                      <td class="mono" style="white-space:nowrap;font-size:12px;color:${row.paidAt && row.paidAt !== "—" ? "#059669" : "#94A3B8"};">${esc(row.paidAt || "—")}</td>
+                      <td class="mono" style="font-size:11.5px;white-space:nowrap;">
+                        ${row.txHash ? `<span title="${esc(row.txHash)}">${esc(row.txHash.slice(0, 12))}…</span><button type="button" class="copy-mini-btn" data-copy-text="${esc(row.txHash)}" data-copy-label="TxHash">复制</button>` : `<span class="muted">—</span>`}
+                      </td>
+                      <td style="white-space:nowrap;">
+                        <div>${orderStatusBadge(row.status)}</div>
+                        <div style="font-size:11px;margin-top:2px;color:${row.fulfilled ? "#059669" : "#94A3B8"};">${row.fulfilled ? "已履约入账" : "待履约"}</div>
+                      </td>
+                      <td class="mono" style="white-space:nowrap;font-size:11.5px;">
+                        <div>下：${esc(row.createdAt || "—")}</div>
+                        <div style="color:${row.paidAt && row.paidAt !== "—" ? "#059669" : "#94A3B8"};">付：${esc(row.paidAt || "—")}</div>
+                      </td>
                     </tr>
                   `).join("") : `<tr><td colspan="7">${renderEmptyState("暂无符合条件的支付订单", "可切换状态、公链或时间窗重新检索")}</td></tr>`)}
               </tbody>
             </table>
           </div>
-          ${renderServerPager("pay_orders", o.page, o.pageSize, total)}
+          ${renderServerPager("pay_orders", o.page, o.pageSize, total, o.loading)}`, o.loading && items.length > 0, `正在加载充值订单第 ${o.page} 页…`)}
         </section>
       `;
 
@@ -4948,11 +5352,12 @@
       });
     }
 
-    /** 拉取链上提现审核服务端分页列表。 */
+    /** 拉取链上提现审核服务端分页列表（含即时加载反馈）。 */
     async function loadWithdraws() {
       if (!state.authed) return;
       state.withdraws.loading = true;
       state.withdraws.error = "";
+      setTopRefreshLoading(true);
       renderWithdrawsView();
       try {
         const w = state.withdraws;
@@ -4970,6 +5375,7 @@
         state.withdraws.error = e.message || "提现列表加载失败";
       } finally {
         state.withdraws.loading = false;
+        setTopRefreshLoading(false);
         renderWithdrawsView();
       }
     }
@@ -5040,11 +5446,11 @@
 
           ${w.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(w.error)}</div>` : ""}
 
-          <div class="table-scroll">
+          ${wrapTableLoading(`<div class="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>提现单号 / 申请时间</th>
+                  <th>提现单号 / 申请与更新时间</th>
                   <th>申请人</th>
                   <th>提现网络与收款地址</th>
                   <th>申请 / 手续费 / 实到</th>
@@ -5057,25 +5463,26 @@
                   ? `<tr><td colspan="6">${renderEmptyState("正在加载提现申请...", "请稍候")}</td></tr>`
                   : (items.length ? items.map(row => `
                     <tr>
-                      <td>
+                      <td style="white-space:nowrap;">
                         <div class="mono" style="font-weight:700;font-size:12px;">${esc(row.withdrawNo)}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(row.createdAt || "—")}</div>
+                        <div class="mono" style="font-size:11px;color:var(--ink-muted);margin-top:2px;">申：${esc(row.createdAt || "—")}</div>
+                        <div class="mono" style="font-size:11px;color:var(--ink-muted);">更：${esc(row.updatedAt || "—")}</div>
                       </td>
                       <td>
-                        <div class="mono" style="font-weight:700;">#${esc(row.userId)}</div>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc(row.userPhone || "—")}</div>
+                        <div class="mono" style="font-weight:700;white-space:nowrap;">#${esc(row.userId)} ${esc(row.userPhone || "—")}</div>
+                        <div style="font-size:11.5px;color:var(--ink-muted);">${esc(row.userNickname || "未设昵称")}</div>
                       </td>
                       <td>
                         <span class="status-tag indigo mono">${esc((row.chainKey || "").toUpperCase())} · ${esc(row.coin || "USDT")}</span>
-                        <div class="mono" style="font-size:11.5px;color:var(--ink-secondary);margin-top:4px;max-width:220px;word-break:break-all;">${esc(row.toAddress || "—")}</div>
+                        <div class="mono" style="font-size:11.5px;color:var(--ink-secondary);margin-top:4px;max-width:240px;word-break:break-all;">${esc(row.toAddress || "—")}${row.toAddress ? `<button type="button" class="copy-mini-btn" data-copy-text="${esc(row.toAddress)}" data-copy-label="收款地址">复制</button>` : ""}</div>
                       </td>
-                      <td>
+                      <td style="white-space:nowrap;">
                         <div class="mono" style="font-weight:800;">$${esc(row.amount)} ${esc(row.coin || "USDT")}</div>
                         <div class="mono" style="font-size:11.5px;color:var(--ink-muted);">费 $${esc(row.fee)} · 实到 <b style="color:#059669;">$${esc(row.netAmount)}</b></div>
                       </td>
                       <td>
                         ${withdrawStatusBadge(row.status)}
-                        ${row.txHash ? `<div class="mono" style="font-size:11px;color:#059669;margin-top:3px;" title="${esc(row.txHash)}">Tx: ${esc(row.txHash.slice(0, 14))}…</div>` : ""}
+                        ${row.txHash ? `<div class="mono" style="font-size:11px;color:#059669;margin-top:3px;" title="${esc(row.txHash)}">Tx: ${esc(row.txHash.slice(0, 14))}…<button type="button" class="copy-mini-btn" data-copy-text="${esc(row.txHash)}" data-copy-label="TxHash">复制</button></div>` : ""}
                         ${row.remark ? `<div style="font-size:11.5px;color:var(--ink-muted);margin-top:2px;">${esc(row.remark)}</div>` : ""}
                       </td>
                       <td>
@@ -5093,7 +5500,7 @@
               </tbody>
             </table>
           </div>
-          ${renderServerPager("withdraws", w.page, w.pageSize, total)}
+          ${renderServerPager("withdraws", w.page, w.pageSize, total, w.loading)}`, w.loading && items.length > 0, `正在加载提现记录第 ${w.page} 页…`)}
         </section>
       `;
 
