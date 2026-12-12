@@ -11,6 +11,7 @@ import com.ruoyi.tianwen.dto.AuthRequest;
 import com.ruoyi.tianwen.dto.UnlockRequest;
 import com.ruoyi.tianwen.service.ITianwenRecommendationService;
 import com.ruoyi.tianwen.service.ITianwenUserService;
+import com.ruoyi.tianwen.service.impl.TianwenAdminAccountService;
 import com.ruoyi.tianwen.service.impl.TianwenAdminCommercialService;
 import com.ruoyi.tianwen.service.impl.TianwenAdminSessionHelper;
 import com.ruoyi.tianwen.service.impl.TianwenAiAnalysisService;
@@ -57,6 +58,8 @@ public class TianwenH5Controller {
   private TianwenAdminSessionHelper adminSessionHelper;
   @Autowired(required = false)
   private TianwenAdminCommercialService adminCommercialService;
+  @Autowired(required = false)
+  private TianwenAdminAccountService adminAccountService;
   @Autowired(required = false)
   private ISysNoticeService sysNoticeService;
   private static final long REGISTER_WINDOW_MS = 3600_000L;
@@ -940,6 +943,9 @@ public class TianwenH5Controller {
           .header("Cache-Control", "no-store")
           .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
     }
+    if (adminAccountService != null) {
+      adminAccountService.syncGoogleSsoAdmin(claims.email, claims.name, resolveClientIp(request));
+    }
     String sessionToken = signAdminSessionToken(claims);
     if (sessionToken.isEmpty()) {
       return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -987,6 +993,9 @@ public class TianwenH5Controller {
           .header("Cache-Control", "no-store")
           .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
     }
+    if (adminAccountService != null) {
+      adminAccountService.syncGoogleSsoAdmin(claims.email, claims.name, resolveClientIp(request));
+    }
     String sessionToken = signAdminSessionToken(claims);
     if (sessionToken.isEmpty()) {
       return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -1006,13 +1015,41 @@ public class TianwenH5Controller {
   }
 
   /**
-   * 查询当前分析后台管理员 Google SSO 登录态，每次请求均实时重验白名单与签名。
+   * 查询当前分析后台管理员登录态，每次请求均实时重验白名单或已审批账号状态与签名。
    *
    * @param request HTTP 请求对象
-   * @return 已授权返回 200 及管理员信息，未登录返回 401，非白名单返回 403
+   * @return 已授权返回 200 及管理员信息，未登录返回 200(authenticated=false)，无权限返回 403
    */
   @GetMapping("/admin/auth/me")
   public ResponseEntity<Map<String, Object>> adminAuthMe(HttpServletRequest request) {
+    if (adminSessionHelper != null) {
+      TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+      if (session.state == TianwenAdminSessionHelper.SessionState.FORBIDDEN) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .header("Cache-Control", "no-store")
+            .body(Map.of("code", 403, "authenticated", false, "msg", ADMIN_FORBIDDEN_MSG));
+      }
+      if (!session.isAllowed()) {
+        return ResponseEntity.ok()
+            .header("Cache-Control", "no-store")
+            .body(Map.of("code", 200, "authenticated", false, "msg", "请先登录管理员账号"));
+      }
+      Map<String, Object> admin = new LinkedHashMap<>();
+      admin.put("username", session.username.isEmpty() ? session.email : session.username);
+      admin.put("email", session.email);
+      admin.put("name", session.name.isEmpty() ? session.email : session.name);
+      admin.put("picture", session.picture);
+      admin.put("role", session.role);
+      admin.put("source", session.source);
+      if (adminAccountService != null) {
+        admin.put("pendingCount", adminAccountService.getPendingCount());
+      }
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("code", 200);
+      out.put("authenticated", true);
+      out.put("admin", admin);
+      return ResponseEntity.ok().header("Cache-Control", "no-store").body(out);
+    }
     AdminSessionResult session = resolveAdminSession(request);
     if (session.state == AdminSessionState.FORBIDDEN) {
       return ResponseEntity.status(HttpStatus.FORBIDDEN)
@@ -1022,13 +1059,300 @@ public class TianwenH5Controller {
     if (session.state != AdminSessionState.ALLOWED || session.claims == null) {
       return ResponseEntity.ok()
           .header("Cache-Control", "no-store")
-          .body(Map.of("code", 200, "authenticated", false, "msg", "请使用管理员 Google 账号登录"));
+          .body(Map.of("code", 200, "authenticated", false, "msg", "请先登录管理员账号"));
     }
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
     out.put("authenticated", true);
     out.put("admin", buildAdminProfile(session.claims));
     return ResponseEntity.ok().header("Cache-Control", "no-store").body(out);
+  }
+
+  /**
+   * 管理员账号或邮箱密码登录接口，含同 IP 15 分钟 10 次防爆破限流与审批状态拦截。
+   *
+   * @param body    请求体（account 或 username, password）
+   * @param request HTTP 请求对象
+   * @return 登录成功签发 HttpOnly {@code tw_admin_session} Cookie，待审或停用返回 403
+   */
+  @PostMapping("/admin/auth/login")
+  public ResponseEntity<Map<String, Object>> adminAuthPasswordLogin(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    if (adminAccountService == null || adminSessionHelper == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号认证服务未装配"));
+    }
+    String account = "";
+    String password = "";
+    if (body != null) {
+      Object acc = body.get("account");
+      if (acc == null) {
+        acc = body.get("username");
+      }
+      account = acc == null ? "" : String.valueOf(acc).trim();
+      Object pwd = body.get("password");
+      password = pwd == null ? "" : String.valueOf(pwd);
+    }
+    TianwenAdminAccountService.LoginOutcome outcome =
+        adminAccountService.loginWithPassword(account, password, resolveClientIp(request));
+    if (!outcome.isSuccess()) {
+      return ResponseEntity.status(outcome.httpStatus())
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", outcome.httpStatus(), "msg", outcome.message()));
+    }
+    String sessionToken = adminSessionHelper.signSessionToken(
+        outcome.username(),
+        outcome.email(),
+        outcome.displayName(),
+        "",
+        outcome.role(),
+        ADMIN_SESSION_TTL_SEC);
+    if (sessionToken.isEmpty()) {
+      return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 500, "msg", "统一认证密钥未配置"));
+    }
+    String origin = resolvePublicOrigin(request);
+    Map<String, Object> admin = new LinkedHashMap<>();
+    admin.put("username", outcome.username());
+    admin.put("email", outcome.email().isEmpty() ? outcome.username() : outcome.email());
+    admin.put("name", outcome.displayName());
+    admin.put("picture", "");
+    admin.put("role", outcome.role());
+    admin.put("source", outcome.source());
+    admin.put("pendingCount", adminAccountService.getPendingCount());
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("msg", "登录成功");
+    out.put("token", sessionToken);
+    out.put("admin", admin);
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .header("Set-Cookie", buildAdminSessionCookie(sessionToken, origin, ADMIN_SESSION_TTL_SEC))
+        .body(out);
+  }
+
+  /**
+   * 公开提交管理后台账号注册申请（同 IP 每小时限 5 次），默认落库待审批并推送私密运营提醒。
+   *
+   * @param body    请求体（username, email, displayName, password, applyNote）
+   * @param request HTTP 请求对象
+   * @return 申请受理结果
+   */
+  @PostMapping("/admin/auth/register-apply")
+  public ResponseEntity<Map<String, Object>> adminAuthRegisterApply(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    if (adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号认证服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.registerApply(body, resolveClientIp(request)));
+  }
+
+  /**
+   * 查询当前登录管理员的个人中心档案信息。
+   *
+   * @param request HTTP 请求对象
+   * @return 个人资料响应
+   */
+  @GetMapping("/admin/auth/profile")
+  public ResponseEntity<Map<String, Object>> adminAuthProfile(HttpServletRequest request) {
+    if (adminSessionHelper == null || adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号认证服务未装配"));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) {
+      return denied;
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.getProfile(session));
+  }
+
+  /**
+   * 更新当前登录管理员的显示姓名或设置/修改独立登录密码。
+   *
+   * @param body    请求体（displayName, oldPassword, newPassword）
+   * @param request HTTP 请求对象
+   * @return 更新后的个人资料响应
+   */
+  @PostMapping("/admin/auth/password")
+  public ResponseEntity<Map<String, Object>> adminAuthUpdatePassword(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    if (adminSessionHelper == null || adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号认证服务未装配"));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) {
+      return denied;
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.updatePasswordAndProfile(session, body, resolveClientIp(request)));
+  }
+
+  /**
+   * 查询当前登录管理员本人的近 10 条中文操作记录。
+   *
+   * @param limit   最大返回条数（默认 10）
+   * @param request HTTP 请求对象
+   * @return 个人近期中文操作记录列表
+   */
+  @GetMapping("/admin/auth/my-logs")
+  public ResponseEntity<Map<String, Object>> adminAuthMyLogs(
+      @RequestParam(value = "limit", defaultValue = "10") int limit,
+      HttpServletRequest request) {
+    if (adminSessionHelper == null || adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号认证服务未装配"));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) {
+      return denied;
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.listMyLogs(session, limit));
+  }
+
+  /**
+   * 分页查询后台管理员账号与待审批列表（默认 10 条/页）。
+   *
+   * @param status   状态筛选（ALL / PENDING / ACTIVE / DISABLED）
+   * @param q        搜索关键词
+   * @param page     页码
+   * @param pageSize 每页条数
+   * @param request  HTTP 请求对象
+   * @return 分页账号数据及各状态统计
+   */
+  @GetMapping("/admin/accounts")
+  public ResponseEntity<Map<String, Object>> adminListAccounts(
+      @RequestParam(value = "status", defaultValue = "ALL") String status,
+      @RequestParam(value = "q", required = false) String q,
+      @RequestParam(value = "page", defaultValue = "1") int page,
+      @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.listAccounts(status, q, page, pageSize));
+  }
+
+  /**
+   * 管理员手动直接新建已启用的后台管理员账号。
+   *
+   * @param body    请求体（username, email, displayName, password, role）
+   * @param request HTTP 请求对象
+   * @return 创建结果响应
+   */
+  @PostMapping("/admin/accounts/create")
+  public ResponseEntity<Map<String, Object>> adminCreateAccount(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.createAccount(body, resolveAdminActor(request), resolveClientIp(request)));
+  }
+
+  /**
+   * 审批后台账号注册申请（同意开通或驳回）。
+   *
+   * @param body    请求体（id, action: APPROVE / REJECT, remark）
+   * @param request HTTP 请求对象
+   * @return 审批结果响应
+   */
+  @PostMapping("/admin/accounts/review")
+  public ResponseEntity<Map<String, Object>> adminReviewAccount(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.reviewAccount(body, resolveAdminActor(request), resolveClientIp(request)));
+  }
+
+  /**
+   * 启用或停用后台管理员账号（保护当前登录者本人与白名单主超管）。
+   *
+   * @param body    请求体（id, status: ACTIVE / DISABLED）
+   * @param request HTTP 请求对象
+   * @return 状态更新响应
+   */
+  @PostMapping("/admin/accounts/status")
+  public ResponseEntity<Map<String, Object>> adminUpdateAccountStatus(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    if (adminSessionHelper == null || adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号管理服务未装配"));
+    }
+    TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+    if (denied != null) {
+      return denied;
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.updateAccountStatus(body, session, resolveClientIp(request)));
+  }
+
+  /**
+   * 管理员为指定后台账号重置登录密码。
+   *
+   * @param body    请求体（id, newPassword）
+   * @param request HTTP 请求对象
+   * @return 重置结果响应
+   */
+  @PostMapping("/admin/accounts/reset-password")
+  public ResponseEntity<Map<String, Object>> adminResetAccountPassword(
+      @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (adminAccountService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .header("Cache-Control", "no-store")
+          .body(Map.of("code", 503, "msg", "账号管理服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(adminAccountService.resetAccountPassword(body, resolveAdminActor(request), resolveClientIp(request)));
   }
 
   /**
@@ -1089,6 +1413,20 @@ public class TianwenH5Controller {
   }
 
   private AdminSessionResult resolveAdminSession(HttpServletRequest request) {
+    if (adminSessionHelper != null) {
+      TianwenAdminSessionHelper.AdminSession helperSession = adminSessionHelper.resolveSession(request);
+      if (helperSession.state == TianwenAdminSessionHelper.SessionState.ALLOWED) {
+        return new AdminSessionResult(
+            AdminSessionState.ALLOWED,
+            new SsoClaims(helperSession.email, helperSession.name, helperSession.picture));
+      }
+      if (helperSession.state == TianwenAdminSessionHelper.SessionState.FORBIDDEN) {
+        return new AdminSessionResult(
+            AdminSessionState.FORBIDDEN,
+            new SsoClaims(helperSession.email, helperSession.name, helperSession.picture));
+      }
+      return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+    }
     String token = readAdminSessionToken(request);
     String secret = properties.resolvedSsoSharedSecret();
     if (token.isEmpty() || secret.isEmpty() || !token.contains(".")) {

@@ -823,16 +823,42 @@ public class TianwenOpsAlertService {
         if (exMsg.length() > 260) {
             exMsg = exMsg.substring(0, 260) + "...";
         }
+        String reqCountry = "";
+        String reqUa = "";
+        String reqReferer = "";
+        String reqQuery = "";
+        try {
+            RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+            if (attrs instanceof ServletRequestAttributes sra) {
+                HttpServletRequest req = sra.getRequest();
+                if (req != null) {
+                    reqCountry = trimToEmpty(req.getHeader("CF-IPCountry"));
+                    reqUa = abbreviateText(trimToEmpty(req.getHeader("User-Agent")), 120);
+                    reqReferer = abbreviateText(trimToEmpty(req.getHeader("Referer")), 120);
+                    reqQuery = abbreviateText(trimToEmpty(req.getQueryString()), 100);
+                }
+            }
+        } catch (Exception ignored) {
+            // 非 Web 请求上下文时忽略请求头提取
+        }
+        String fullPath = reqQuery.isEmpty() ? safeUri : (safeUri + "?" + reqQuery);
         String alertKey = "tianwen:http500:" + safeMethod + ":" + safeUri + ":" + exClass;
         List<String> lines = new ArrayList<>();
         lines.add("• <b>所属系统：</b>天问体育 AI（<code>sports.kitspry.com</code>）");
-        lines.add("• <b>请求接口：</b><code>" + htmlEsc(safeMethod + " " + safeUri) + "</code>");
+        lines.add("• <b>请求接口：</b><code>" + htmlEsc(safeMethod + " " + fullPath) + "</code>");
         lines.add("• <b>异常类型：</b><code>" + htmlEsc(exClass) + "</code>");
         if (!exMsg.isEmpty()) {
             lines.add("• <b>异常摘要：</b>" + htmlEsc(exMsg));
         }
         if (!trimToEmpty(clientIp).isEmpty()) {
-            lines.add("• <b>来源 IP：</b><code>" + htmlEsc(trimToEmpty(clientIp)) + "</code>");
+            lines.add("• <b>来源 IP：</b><code>" + htmlEsc(trimToEmpty(clientIp)) + "</code>"
+                    + (reqCountry.isEmpty() ? "" : "（地区：" + htmlEsc(reqCountry) + "）"));
+        }
+        if (!reqUa.isEmpty()) {
+            lines.add("• <b>访客终端：</b><code>" + htmlEsc(reqUa) + "</code>");
+        }
+        if (!reqReferer.isEmpty()) {
+            lines.add("• <b>来源页面：</b>" + htmlEsc(reqReferer));
         }
         lines.add("• <b>发生时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
         dispatchAfterCommit(
@@ -1156,6 +1182,90 @@ public class TianwenOpsAlertService {
             return s.substring(0, Math.min(2, s.length())) + "***" + s.substring(Math.max(0, s.length() - 2));
         }
         return s.substring(0, 4) + "..." + s.substring(s.length() - 4);
+    }
+
+    /**
+     * 当收到新的后台管理员注册申请时异步推送中文待审批提醒；测试或占位邮箱静默跳过。
+     *
+     * @param username    申请登录账号
+     * @param email       申请联系邮箱
+     * @param displayName 申请人显示姓名
+     * @param applyNote   申请说明备注
+     * @param clientIp    申请人来源 IP
+     */
+    public void notifyAdminRegisterApply(
+            String username,
+            String email,
+            String displayName,
+            String applyNote,
+            String clientIp) {
+        if (isAdminApplyTestEmail(email) || isAdminApplyTestEmail(username)) {
+            return;
+        }
+        String safeUser = nonEmptyOrDefault(username, "-");
+        String safeEmail = nonEmptyOrDefault(email, "未填写");
+        String safeName = nonEmptyOrDefault(displayName, safeUser);
+        String safeNote = nonEmptyOrDefault(applyNote, "未填写申请说明");
+        String safeIp = nonEmptyOrDefault(clientIp, "未知");
+        List<String> lines = new ArrayList<>();
+        lines.add("申请账号：" + htmlEsc(safeUser));
+        lines.add("显示姓名：" + htmlEsc(safeName));
+        lines.add("联系邮箱：" + htmlEsc(safeEmail));
+        lines.add("申请说明：" + htmlEsc(safeNote));
+        lines.add("来源 IP：" + htmlEsc(safeIp));
+        lines.add("审批入口：" + htmlEsc(adminUrl));
+        dispatchAfterCommit(
+                "天问后台｜新管理员注册待审批",
+                "收到新的后台账号申请，请前往「账号与审批」核验开通或驳回",
+                lines,
+                "admin-register-apply:" + safeUser.toLowerCase(Locale.ROOT),
+                60);
+    }
+
+    /**
+     * 判断后台注册申请邮箱或账号是否属于测试占位地址，命中时静默跳过 Telegram 提醒。
+     *
+     * @param raw 邮箱或账号文本
+     * @return 命中测试邮箱特征返回 {@code true}
+     */
+    static boolean isAdminApplyTestEmail(String raw) {
+        String value = trimToEmpty(raw).toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) {
+            return false;
+        }
+        if (isInternalSmokeAccount(value)) {
+            return true;
+        }
+        if (value.startsWith("qa.")
+                || value.startsWith("smoke.")
+                || value.startsWith("probe.")
+                || value.startsWith("e2e.")
+                || value.startsWith("autotest.")) {
+            return true;
+        }
+        int atIdx = value.lastIndexOf('@');
+        if (atIdx > 0 && atIdx < value.length() - 1) {
+            String local = value.substring(0, atIdx);
+            String domain = value.substring(atIdx + 1).replaceAll("\\.+$", "");
+            if (local.startsWith("qa.")
+                    || local.startsWith("smoke.")
+                    || local.startsWith("probe.")
+                    || local.startsWith("e2e.")
+                    || local.startsWith("autotest.")) {
+                return true;
+            }
+            if ("mailinator.com".equals(domain)
+                    || domain.startsWith("example.")
+                    || domain.endsWith(".example.com")
+                    || domain.endsWith(".example.org")
+                    || domain.endsWith(".example.net")
+                    || domain.endsWith(".test")
+                    || domain.endsWith(".invalid")
+                    || domain.endsWith(".local")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -156,7 +156,7 @@ public class TianwenAuditLogService {
                 item.put("actor", actor);
                 item.put("targetId", strOrDefault(row.get("target_id"), "-"));
                 item.put("clientIp", strOrDefault(row.get("client_ip"), ""));
-                item.put("detail", strOrDefault(row.get("detail_json"), ""));
+                item.put("detail", formatAuditDetail(strOrDefault(row.get("detail_json"), "")));
                 item.put("createdAt", formatTime(row.get("created_at")));
                 item.put("sortEpoch", toEpochMillis(row.get("created_at")));
                 allEvents.add(item);
@@ -236,11 +236,11 @@ public class TianwenAuditLogService {
             for (Map<String, Object> w : withdrawRows) {
                 String status = strOrDefault(w.get("status"), "PENDING_AUDIT").toUpperCase(Locale.ROOT);
                 boolean anomaly = "REJECTED".equals(status) || "FAILED".equals(status);
-                String detailText = String.format("%s %s (%s) · 状态 %s",
+                String detailText = String.format("%s %s (%s) · 状态：%s",
                         strOrDefault(w.get("amount"), "0"),
                         strOrDefault(w.get("coin"), "USDT"),
                         strOrDefault(w.get("chain_key"), ""),
-                        status);
+                        statusLabel(status));
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("id", "wd-" + str(w.get("id")));
                 item.put("category", anomaly ? "anomaly" : "admin");
@@ -504,17 +504,16 @@ public class TianwenAuditLogService {
                 ev.put("amount", strOrDefault(p.get("actual_amount"), strOrDefault(p.get("usd_amount"), "0")));
                 ev.put("coin", strOrDefault(p.get("coin"), "USDT"));
                 ev.put("chainKey", strOrDefault(p.get("chain_key"), "auto"));
-                ev.put("detail", String.format("订单号: %s | 套餐: %s (%s) | 金额: %s %s | 公链: %s | 状态: %s | 下单时间: %s | 到账时间: %s%s",
+                ev.put("detail", String.format("订单号: %s | 套餐: %s | 金额: %s %s | 公链: %s | 状态: %s | 下单时间: %s | 到账时间: %s%s",
                         orderNo,
-                        strOrDefault(p.get("title"), "-"),
-                        strOrDefault(p.get("plan_code"), "-"),
+                        strOrDefault(p.get("title"), strOrDefault(p.get("plan_code"), "-")),
                         strOrDefault(p.get("usd_amount"), "0"),
                         strOrDefault(p.get("coin"), "USDT"),
-                        strOrDefault(p.get("chain_key"), "auto"),
-                        status,
+                        strOrDefault(p.get("chain_key"), "自动匹配"),
+                        statusLabel(status),
                         formatTime(p.get("created_at")),
                         formatTime(p.get("paid_at")),
-                        str(p.get("tx_hash")).isEmpty() ? "" : (" | TxHash: " + str(p.get("tx_hash")))));
+                        str(p.get("tx_hash")).isEmpty() ? "" : (" | 交易哈希: " + str(p.get("tx_hash")))));
                 ev.put("createdAt", formatTime(ts));
                 ev.put("targetView", "orders");
                 ev.put("searchKey", orderNo);
@@ -576,7 +575,7 @@ public class TianwenAuditLogService {
                         strOrDefault(w.get("net_amount"), "0"),
                         strOrDefault(w.get("chain_key"), "-"),
                         strOrDefault(w.get("to_address"), "-"),
-                        status,
+                        statusLabel(status),
                         str(w.get("remark")).isEmpty() ? "" : (" | 备注: " + str(w.get("remark")))));
                 ev.put("createdAt", formatTime(w.get("created_at")));
                 ev.put("targetView", "withdraws");
@@ -687,7 +686,7 @@ public class TianwenAuditLogService {
                 ev.put("targetId", strOrDefault(a.get("target_id"), "-"));
                 ev.put("clientIp", strOrDefault(a.get("client_ip"), ""));
                 ev.put("status", cat.toUpperCase(Locale.ROOT));
-                ev.put("detail", strOrDefault(a.get("detail_json"), ""));
+                ev.put("detail", formatAuditDetail(strOrDefault(a.get("detail_json"), "")));
                 ev.put("createdAt", formatTime(a.get("created_at")));
                 ev.put("targetView", "logs");
                 ev.put("searchKey", strOrDefault(a.get("actor"), ""));
@@ -779,7 +778,192 @@ public class TianwenAuditLogService {
             case "ADMIN_USER_ADJUST" -> "管理员调整会员与余额";
             case "ADMIN_WITHDRAW_REVIEW" -> "管理员审核链上提现";
             case "WITHDRAW_ORDER" -> "链上提现申请";
+            case "ADMIN_PWD_LOGIN" -> "后台账号密码登录";
+            case "ADMIN_PWD_LOGIN_FAILED" -> "后台账号登录校验失败";
+            case "ADMIN_LOGIN_RATE_LIMITED" -> "后台登录频次限制拦截";
+            case "ADMIN_REGISTER_APPLY" -> "提交后台账号注册申请";
+            case "ADMIN_REGISTER_RATE_LIMITED" -> "后台注册申请频次限制";
+            case "ADMIN_ACCOUNT_CREATE" -> "新建后台管理员账号";
+            case "ADMIN_ACCOUNT_REVIEW" -> "审批后台注册申请";
+            case "ADMIN_ACCOUNT_STATUS" -> "调整后台账号启停状态";
+            case "ADMIN_ACCOUNT_RESET_PWD" -> "重置后台账号密码";
+            case "ADMIN_PROFILE_UPDATE" -> "更新管理员个人资料";
+            case "ADMIN_PASSWORD_CHANGE" -> "修改管理员登录密码";
             default -> action;
+        };
+    }
+
+    /**
+     * 查询指定管理员近期操作日志，返回已中文化格式化的记录列表（用于个人中心展示）。
+     *
+     * @param username 登录用户名（可为空）
+     * @param email    管理员邮箱（可为空）
+     * @param limit    最大返回条数（1 到 30，默认 10）
+     * @return 中文操作日志列表
+     */
+    public List<Map<String, Object>> listRecentLogsByActor(String username, String email, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 30));
+        String u = str(username);
+        String e = str(email);
+        if (u.isEmpty() && e.isEmpty()) {
+            return List.of();
+        }
+        try {
+            List<Map<String, Object>> rows;
+            if (!u.isEmpty() && !e.isEmpty() && !u.equalsIgnoreCase(e)) {
+                rows = jdbcTemplate.queryForList(
+                        "SELECT id, category, action, actor, target_id, client_ip, detail_json, created_at "
+                                + "FROM tw_security_audit_log "
+                                + "WHERE LOWER(actor) = ? OR LOWER(actor) = ? "
+                                + "ORDER BY id DESC LIMIT ?",
+                        u.toLowerCase(Locale.ROOT), e.toLowerCase(Locale.ROOT), safeLimit);
+            } else {
+                String key = !e.isEmpty() ? e.toLowerCase(Locale.ROOT) : u.toLowerCase(Locale.ROOT);
+                rows = jdbcTemplate.queryForList(
+                        "SELECT id, category, action, actor, target_id, client_ip, detail_json, created_at "
+                                + "FROM tw_security_audit_log "
+                                + "WHERE LOWER(actor) = ? "
+                                + "ORDER BY id DESC LIMIT ?",
+                        key, safeLimit);
+            }
+            List<Map<String, Object>> out = new ArrayList<>(rows.size());
+            for (Map<String, Object> row : rows) {
+                String cat = strOrDefault(row.get("category"), "admin").toLowerCase(Locale.ROOT);
+                String action = strOrDefault(row.get("action"), "UNKNOWN").toUpperCase(Locale.ROOT);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", row.get("id"));
+                item.put("category", cat);
+                item.put("categoryLabel", categoryLabel(cat));
+                item.put("action", action);
+                item.put("actionLabel", actionLabel(action));
+                item.put("targetId", strOrDefault(row.get("target_id"), "-"));
+                item.put("clientIp", strOrDefault(row.get("client_ip"), ""));
+                item.put("detail", formatAuditDetail(strOrDefault(row.get("detail_json"), "")));
+                item.put("createdAt", formatTime(row.get("created_at")));
+                out.add(item);
+            }
+            return out;
+        } catch (Exception ignored) {
+            return List.of();
+        }
+    }
+
+    /**
+     * 将审计日志 {@code detail_json} 解析并格式化为清晰的中文业务键值对摘要，避免原始 JSON 字符串直出。
+     *
+     * @param rawDetail 原始详情文本或 JSON 字符串
+     * @return 中文可读摘要文本
+     */
+    public static String formatAuditDetail(String rawDetail) {
+        String text = str(rawDetail);
+        if (text.isEmpty()) {
+            return "—";
+        }
+        if (text.startsWith("{") && text.endsWith("}")) {
+            try {
+                com.alibaba.fastjson2.JSONObject obj = JSON.parseObject(text);
+                if (obj != null && !obj.isEmpty()) {
+                    List<String> parts = new ArrayList<>();
+                    for (Map.Entry<String, Object> entry : obj.entrySet()) {
+                        String val = formatDetailValue(entry.getValue());
+                        if (val.isEmpty()) {
+                            continue;
+                        }
+                        parts.add(detailKeyLabel(entry.getKey()) + "：" + val);
+                    }
+                    if (!parts.isEmpty()) {
+                        return String.join(" · ", parts);
+                    }
+                }
+            } catch (Exception ignored) {
+                // 非标准 JSON 文本保留原样并做状态码中文化替换
+            }
+        }
+        return text.replace("PENDING_AUDIT", "待人工审核")
+                .replace("PENDING", "待处理")
+                .replace("APPROVED", "已通过")
+                .replace("REJECTED", "已驳回")
+                .replace("PAID", "已支付")
+                .replace("FAILED", "失败");
+    }
+
+    private static String detailKeyLabel(String key) {
+        if (key == null) {
+            return "说明";
+        }
+        return switch (key.trim()) {
+            case "reason" -> "原因";
+            case "name", "displayName", "display_name" -> "姓名";
+            case "username" -> "账号";
+            case "email" -> "邮箱";
+            case "role" -> "角色";
+            case "source" -> "来源";
+            case "status" -> "状态";
+            case "action" -> "操作";
+            case "remark" -> "备注";
+            case "applyNote", "apply_note" -> "申请说明";
+            case "txHash", "tx_hash" -> "交易哈希";
+            case "vipLevel", "vip_level" -> "会员等级";
+            case "balanceDelta", "balance_delta" -> "余额变动";
+            case "freeViewsDelta", "free_views_delta" -> "次数变动";
+            case "matchId", "match_id" -> "赛事编号";
+            case "postId", "post_id" -> "动态编号";
+            case "commentId", "comment_id" -> "评论编号";
+            case "count" -> "数量";
+            case "days" -> "天数";
+            case "ip", "clientIp" -> "来源 IP";
+            case "target", "targetId" -> "目标";
+            case "operator" -> "操作人";
+            case "title" -> "标题";
+            default -> key;
+        };
+    }
+
+    private static String formatDetailValue(Object raw) {
+        if (raw == null) {
+            return "";
+        }
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty()) {
+            return "";
+        }
+        return switch (s.toUpperCase(Locale.ROOT)) {
+            case "PENDING_AUDIT" -> "待人工审核";
+            case "PENDING" -> "待审批";
+            case "ACTIVE" -> "正常启用";
+            case "DISABLED" -> "已停用";
+            case "PAID" -> "已放款/已支付";
+            case "APPROVED", "APPROVE" -> "已通过";
+            case "REJECTED", "REJECT" -> "已驳回";
+            case "FAILED" -> "失败";
+            case "SUPER_ADMIN" -> "超级管理员";
+            case "ADMIN" -> "普通管理员";
+            case "MANUAL" -> "管理员新建";
+            case "REGISTER" -> "自主申请";
+            case "GOOGLE_SSO" -> "Google 快捷登录";
+            case "TRUE" -> "是";
+            case "FALSE" -> "否";
+            default -> s;
+        };
+    }
+
+    private static String statusLabel(String status) {
+        if (status == null) {
+            return "未知";
+        }
+        return switch (status.trim().toUpperCase(Locale.ROOT)) {
+            case "PENDING_AUDIT" -> "待人工审核";
+            case "PENDING" -> "待处理";
+            case "PAID" -> "已支付";
+            case "SUCCESS", "COMPLETED" -> "已完成";
+            case "APPROVED" -> "已通过";
+            case "REJECTED" -> "已驳回";
+            case "FAILED" -> "处理失败";
+            case "EXPIRED" -> "已过期";
+            case "CANCELLED" -> "已取消";
+            case "ACTIVE" -> "正常启用";
+            case "DISABLED" -> "已停用";
+            default -> status;
         };
     }
 

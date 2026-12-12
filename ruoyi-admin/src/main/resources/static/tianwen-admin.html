@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <title>天问 AI 分析后台</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23635BFF%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%237928CA%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2216%22%20fill%3D%22url(%23g)%22%2F%3E%3Cpath%20d%3D%22M18%2042l9-10%208%207%2011-15%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%224.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2246%22%20cy%3D%2224%22%20r%3D%223.5%22%20fill%3D%22%23fff%22%2F%3E%3C%2Fsvg%3E" />
+  <link rel="icon" type="image/png" href="/tianwen-logo-192.png?v=20261212" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
@@ -52,72 +52,97 @@
     .hide { display: none !important; }
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-    /* 未登录极简居中门禁 */
+    /* 未登录极简居中门禁（零纵向滚动条） */
     .auth-gate {
       min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px 16px;
+      padding: 16px;
+      overflow-y: auto;
     }
     .auth-card {
       width: 100%;
-      max-width: 400px;
+      max-width: 408px;
       background: rgba(255, 255, 255, 0.96);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 34px 28px 30px;
+      border-radius: 22px;
+      padding: 26px 26px 22px;
       box-shadow: var(--shadow-login);
       text-align: center;
     }
-    .brand-emblem {
-      width: 52px;
-      height: 52px;
-      border-radius: 15px;
-      margin: 0 auto 16px;
-      background: linear-gradient(135deg, #635BFF 0%, #5347EE 52%, #7928CA 100%);
-      color: #FFFFFF;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 12px 26px -8px rgba(99, 91, 255, 0.48), inset 0 1px 1px rgba(255, 255, 255, 0.55);
+    .brand-logo-img {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: transparent;
+      border: none;
+      object-fit: cover;
+      display: block;
+      margin: 0 auto 12px;
     }
-    .brand-emblem.sm {
+    .brand-logo-img.sm {
       width: 34px;
       height: 34px;
-      border-radius: 10px;
       margin: 0;
       flex-shrink: 0;
     }
     .auth-title {
-      font-size: 21px;
+      font-size: 20px;
       font-weight: 800;
       letter-spacing: -0.02em;
       color: var(--ink);
-      margin-bottom: 22px;
+      margin-bottom: 14px;
+    }
+    .auth-mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: #F2F3FF;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .auth-mode-tab {
+      height: 34px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .auth-mode-tab.on {
+      background: #FFFFFF;
+      color: var(--indigo-dark);
+      box-shadow: 0 2px 8px rgba(99, 91, 255, 0.14);
     }
     .auth-form {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 10px;
       text-align: left;
     }
     .auth-field label {
       display: block;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--ink-secondary);
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .auth-input {
       width: 100%;
-      height: 44px;
-      padding: 0 14px;
-      border-radius: 12px;
+      height: 40px;
+      padding: 0 13px;
+      border-radius: 11px;
       border: 1px solid var(--border);
       background: #FAF8FF;
       color: var(--ink);
-      font-size: 14px;
+      font-size: 13.5px;
       font-family: inherit;
       outline: none;
       transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
@@ -128,9 +153,9 @@
       box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
     }
     .btn-primary {
-      height: 44px;
+      height: 42px;
       border: none;
-      border-radius: 12px;
+      border-radius: 11px;
       background: linear-gradient(135deg, #635BFF 0%, #5347EE 50%, #7928CA 100%);
       color: #FFFFFF;
       font-size: 14px;
@@ -146,21 +171,62 @@
     }
     .btn-primary:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
     .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
-    .google-g-pill {
-      width: 26px;
-      height: 26px;
+    .auth-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0 12px;
+      color: #94A3B8;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .auth-divider::before,
+    .auth-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .auth-oauth-row {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .google-circle-btn {
+      width: 44px;
+      height: 44px;
       border-radius: 50%;
+      border: 1px solid var(--border);
       background: #FFFFFF;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(19, 27, 46, 0.08);
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
+    .google-circle-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: var(--indigo);
+      box-shadow: 0 8px 20px rgba(99, 91, 255, 0.18);
+    }
+    .google-circle-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .auth-err {
-      min-height: 20px;
+      min-height: 18px;
+      margin-top: 8px;
       font-size: 12.5px;
       font-weight: 600;
       color: var(--rose);
+      text-align: center;
+    }
+    .auth-ok {
+      margin-top: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      font-size: 12.5px;
+      font-weight: 600;
       text-align: center;
     }
 
@@ -174,27 +240,25 @@
       top: 0;
       left: 0;
       bottom: 0;
-      width: 244px;
+      width: 248px;
       z-index: 40;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border-right: 1px solid var(--border);
+      background: #F6F7FC;
+      border-right: 1px solid #E5E9F5;
       display: flex;
       flex-direction: column;
       transition: width 0.2s ease, transform 0.22s ease;
     }
     .admin-shell.sidebar-collapsed .admin-sidebar {
-      width: 72px;
+      width: 68px;
     }
     .sidebar-head {
       height: 64px;
-      padding: 0 14px;
+      padding: 0 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      border-bottom: 1px solid var(--border-subtle);
+      border-bottom: 1px solid #E5E9F5;
       flex-shrink: 0;
     }
     .sidebar-brand {
@@ -215,66 +279,127 @@
     .admin-shell.sidebar-collapsed .sidebar-brand-text,
     .admin-shell.sidebar-collapsed .sidebar-group-title,
     .admin-shell.sidebar-collapsed .sidebar-item-label,
-    .admin-shell.sidebar-collapsed .sidebar-item .nav-tab-badge {
+    .admin-shell.sidebar-collapsed .sidebar-item .nav-tab-badge,
+    .admin-shell.sidebar-collapsed .sidebar-collapse-text {
       display: none;
     }
     .admin-shell.sidebar-collapsed .sidebar-head {
       justify-content: center;
       padding: 0 8px;
     }
-    .admin-shell.sidebar-collapsed .sidebar-brand {
-      display: none;
+    .sidebar-collapse-foot {
+      flex-shrink: 0;
+      padding: 10px 10px 12px;
+      border-top: 1px solid #E5E9F5;
     }
+    .admin-shell.sidebar-collapsed .sidebar-collapse-foot {
+      padding: 10px 8px 12px;
+    }
+    .sidebar-collapse-apple {
+      width: 100%;
+      height: 36px;
+      padding: 0 11px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: #64748B;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+      user-select: none;
+    }
+    .sidebar-collapse-apple:hover {
+      background: rgba(19, 27, 46, 0.055);
+      color: #131B2E;
+    }
+    .sidebar-collapse-apple:active { transform: scale(0.985); }
+    .sidebar-collapse-apple .ico-chev-r { display: none; }
+    .admin-shell.sidebar-collapsed .sidebar-collapse-apple {
+      width: 40px;
+      padding: 0;
+      margin: 0 auto;
+      display: flex;
+      justify-content: center;
+    }
+    .admin-shell.sidebar-collapsed .sidebar-collapse-apple .ico-chev-l { display: none; }
+    .admin-shell.sidebar-collapsed .sidebar-collapse-apple .ico-chev-r { display: inline; }
     .sidebar-nav {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 10px 24px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      padding: 12px 10px 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
+    }
+    .sidebar-nav::-webkit-scrollbar {
+      display: none;
     }
     .sidebar-group-title {
-      padding: 0 10px 6px;
+      padding: 2px 10px 5px;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: 0.04em;
-      color: var(--ink-muted);
+      color: #94A3B8;
     }
     .sidebar-group-list {
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 2px;
     }
     .sidebar-item {
+      position: relative;
       width: 100%;
+      height: 38px;
       border: 1px solid transparent;
       background: transparent;
-      border-radius: 12px;
-      padding: 8px 10px;
+      border-radius: 10px;
+      padding: 0 10px;
       display: flex;
       align-items: center;
       gap: 10px;
       cursor: pointer;
       font-family: inherit;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 600;
       color: var(--ink-secondary);
       text-align: left;
       transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .admin-shell.sidebar-collapsed .sidebar-item {
       justify-content: center;
-      padding: 8px;
+      padding: 0;
+    }
+    .admin-shell.sidebar-collapsed .sidebar-item.on::before {
+      display: none;
     }
     .sidebar-item:hover {
-      background: #F4F5FF;
-      color: var(--indigo-dark);
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--ink);
     }
     .sidebar-item.on {
-      background: linear-gradient(135deg, rgba(99, 91, 255, 0.12) 0%, rgba(121, 40, 202, 0.08) 100%);
-      border-color: #C7D2FE;
+      background: #FFFFFF;
+      border-color: rgba(99, 91, 255, 0.14);
       color: var(--indigo-dark);
-      box-shadow: 0 4px 12px -6px rgba(99, 91, 255, 0.25);
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(19, 27, 46, 0.05), 0 1px 2px rgba(99, 91, 255, 0.08);
+    }
+    .sidebar-item.on::before {
+      content: "";
+      position: absolute;
+      left: 3px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 15px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, #635BFF 0%, #7928CA 100%);
     }
     .sidebar-item .nav-ic {
       width: 28px;
@@ -302,13 +427,13 @@
     .admin-main-wrap {
       flex: 1;
       min-width: 0;
-      margin-left: 244px;
+      margin-left: 248px;
       display: flex;
       flex-direction: column;
       transition: margin-left 0.2s ease;
     }
     .admin-shell.sidebar-collapsed .admin-main-wrap {
-      margin-left: 72px;
+      margin-left: 68px;
     }
     .mobile-menu-btn {
       display: none;
@@ -661,6 +786,11 @@
     .table-loading-wrap {
       position: relative;
       min-height: 148px;
+    }
+    .cm-stack > .table-loading-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
     .table-loading-mask {
       position: absolute;
@@ -1126,6 +1256,11 @@
       gap: 8px;
       flex-wrap: wrap;
       margin-bottom: 12px;
+    }
+    .cm-filter-bar .cm-input[type="search"] {
+      flex: 1 1 340px;
+      min-width: 300px;
+      max-width: 480px;
     }
     .cm-badge {
       display: inline-flex;
@@ -1865,24 +2000,265 @@
       overflow-y: auto;
     }
     .trend-svg-wrap { width: 100%; overflow-x: auto; }
+
+    /* 侧边栏深饱和青蓝托盘（账号与审批） */
+    .nav-ic.ico-cyan {
+      background: linear-gradient(145deg, #0EA5E9 0%, #2563EB 100%);
+      box-shadow: 0 4px 10px -2px rgba(37, 99, 235, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    /* 个人中心正式双栏布局（左 34% / 右 66%） */
+    .profile-layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 34%) minmax(0, 66%);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .profile-layout { grid-template-columns: 1fr; }
+    }
+    .profile-card {
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+    }
+    .profile-hero {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 16px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .profile-avatar-lg {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      color: #FFFFFF;
+      font-size: 20px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 8px 20px -6px rgba(99, 91, 255, 0.45);
+    }
+    .profile-role-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #EEF2FF;
+      color: #4338CA;
+    }
+    .profile-role-pill.super {
+      background: linear-gradient(135deg, #EEF2FF 0%, #F3E8FF 100%);
+      color: #6D28D9;
+      border: 1px solid #DDD6FE;
+    }
+    .profile-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 720px) {
+      .profile-form-grid { grid-template-columns: 1fr; }
+    }
+
+    /* Luminous 紫靛圆角自定义下拉组件（MutationObserver 自动接管全站原生 select） */
+    select.lum-native-hidden {
+      position: absolute !important;
+      width: 1px !important;
+      height: 1px !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+    }
+    .lum-select {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      min-width: 112px;
+      vertical-align: middle;
+    }
+    .lum-select.lum-full { width: 100%; }
+    .lum-select-trigger {
+      width: 100%;
+      min-height: 34px;
+      padding: 5px 30px 5px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+    }
+    .lum-select.lum-compact .lum-select-trigger {
+      min-height: 30px;
+      padding: 3px 26px 3px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+    .lum-select.lum-tall .lum-select-trigger {
+      min-height: 40px;
+      padding: 7px 32px 7px 13px;
+      font-size: 13.5px;
+      border-radius: 11px;
+      background: #FAF8FF;
+    }
+    .lum-select-trigger:hover:not(:disabled) {
+      border-color: rgba(99, 91, 255, 0.55);
+      background: #FAF8FF;
+    }
+    .lum-select.open .lum-select-trigger {
+      border-color: var(--indigo);
+      background: #FFFFFF;
+      box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.14);
+    }
+    .lum-select-trigger:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .lum-select-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lum-select-arrow {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      color: #635BFF;
+      pointer-events: none;
+      transition: transform 0.16s ease;
+    }
+    .lum-select.open .lum-select-arrow {
+      transform: translateY(-50%) rotate(180deg);
+    }
+    .lum-select-menu {
+      position: fixed;
+      z-index: 9999;
+      min-width: 136px;
+      max-height: 260px;
+      overflow-y: auto;
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.98);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 18px 40px -12px rgba(19, 27, 46, 0.18), 0 4px 12px rgba(99, 91, 255, 0.08);
+      display: none;
+    }
+    .lum-select-menu.open { display: block; }
+    .lum-select-opt {
+      width: 100%;
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      font-family: inherit;
+      color: var(--ink-secondary);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+    .lum-select-opt:hover {
+      background: #F2F3FF;
+      color: var(--ink);
+    }
+    .lum-select-opt.on {
+      background: linear-gradient(135deg, #EEF0FF 0%, #F5F0FF 100%);
+      color: var(--indigo-dark);
+      font-weight: 700;
+    }
+    .lum-select-opt.on::after {
+      content: "✓";
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--indigo);
+    }
   </style>
 </head>
 <body>
   <!-- 未登录极简居中登录卡（零后台内容外泄） -->
   <main id="authGate" class="auth-gate">
     <section class="auth-card" aria-label="管理员登录">
-      <div class="brand-emblem" aria-hidden="true">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
-      </div>
+      <img class="brand-logo-img" src="/tianwen-logo-192.png?v=20261212" alt="天问体育" />
       <h1 class="auth-title">天问 AI 分析后台</h1>
-      <div class="auth-form">
-        <button id="googleLoginBtn" class="btn-primary" type="button">
-          <span class="google-g-pill" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
-          </span>
-          <span>使用 Google 账号登录</span>
+      <div class="auth-mode-tabs" role="tablist" aria-label="认证模式切换">
+        <button type="button" class="auth-mode-tab on" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">账号登录</button>
+        <button type="button" class="auth-mode-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">申请注册</button>
+      </div>
+      <form id="pwdLoginForm" class="auth-form" autocomplete="on">
+        <div class="auth-field">
+          <label for="loginAccountInput">登录账号 / 邮箱</label>
+          <input id="loginAccountInput" class="auth-input" type="text" placeholder="请输入管理员账号或邮箱" autocomplete="username" required />
+        </div>
+        <div class="auth-field">
+          <label for="loginPasswordInput">登录密码</label>
+          <input id="loginPasswordInput" class="auth-input" type="password" placeholder="请输入登录密码" autocomplete="current-password" required />
+        </div>
+        <button id="pwdLoginBtn" class="btn-primary" type="submit" style="margin-top:4px;">登录管理后台</button>
+      </form>
+      <form id="registerApplyForm" class="auth-form hide" autocomplete="off">
+        <div class="auth-field">
+          <label for="regUsernameInput">登录账号</label>
+          <input id="regUsernameInput" class="auth-input" type="text" placeholder="3~60 位字母、数字或下划线" required />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="auth-field">
+            <label for="regDisplayNameInput">显示姓名</label>
+            <input id="regDisplayNameInput" class="auth-input" type="text" placeholder="例如：运营小张" />
+          </div>
+          <div class="auth-field">
+            <label for="regEmailInput">联系邮箱（选填）</label>
+            <input id="regEmailInput" class="auth-input" type="email" placeholder="name@domain.com" />
+          </div>
+        </div>
+        <div class="auth-field">
+          <label for="regPasswordInput">设置密码（至少 8 位）</label>
+          <input id="regPasswordInput" class="auth-input" type="password" placeholder="请输入 8 位以上密码" minlength="8" required />
+        </div>
+        <div class="auth-field">
+          <label for="regNoteInput">申请说明（选填）</label>
+          <input id="regNoteInput" class="auth-input" type="text" placeholder="请简述岗位或用途，便于管理员审批" maxlength="300" />
+        </div>
+        <button id="regSubmitBtn" class="btn-primary" type="submit" style="margin-top:2px;">提交注册申请</button>
+      </form>
+      <div id="authErr" class="auth-err" role="alert"></div>
+      <div id="authOk" class="auth-ok hide" role="status"></div>
+      <div class="auth-divider"><span>其他登录方式</span></div>
+      <div class="auth-oauth-row">
+        <button id="googleLoginBtn" class="google-circle-btn" type="button" title="使用 Google 账号快捷登录" aria-label="使用 Google 账号快捷登录">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
         </button>
-        <div id="authErr" class="auth-err" role="alert"></div>
       </div>
     </section>
   </main>
@@ -1892,25 +2268,20 @@
     <aside class="admin-sidebar" id="adminSidebar" aria-label="工作区模块导航">
       <div class="sidebar-head">
         <div class="sidebar-brand">
-          <span class="brand-emblem sm" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15l4-4 3 3 5-6"/></svg>
-          </span>
+          <img class="brand-logo-img sm" src="/tianwen-logo-192.png?v=20261212" alt="天问体育" />
           <span class="sidebar-brand-text">天问体育后台</span>
         </div>
-        <button type="button" class="ks-icon-btn" id="btnSidebarCollapse" title="折叠/展开菜单" aria-label="折叠或展开左侧菜单" style="width:30px;height:30px;border-radius:8px;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-        </button>
       </div>
       <nav class="sidebar-nav" id="viewSwitcher" role="tablist">
         <div>
           <div class="sidebar-group-title">经营与预测</div>
           <div class="sidebar-group-list">
             <button type="button" class="sidebar-item on" data-view="overview" title="经营总览">
-              <span class="nav-ic ico-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.28)"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="rgba(255,255,255,0.28)"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
+              <span class="nav-ic ico-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="8" height="9" rx="2.4" fill="#FFFFFF"/><rect x="13" y="3" width="8" height="6" rx="2.4" fill="#FFFFFF" fill-opacity="0.58"/><rect x="13" y="11" width="8" height="10" rx="2.4" fill="#FFFFFF"/><rect x="3" y="14" width="8" height="7" rx="2.4" fill="#FFFFFF" fill-opacity="0.58"/></svg></span>
               <span class="sidebar-item-label">经营总览</span>
             </button>
             <button type="button" class="sidebar-item" data-view="analysis" title="赛事分析">
-              <span class="nav-ic ico-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19V5" /><path d="M3 19h18" /><path d="M7 14l4-4 3 3 5-6" /></svg></span>
+              <span class="nav-ic ico-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="13" width="4" height="7.5" rx="1.6" fill="#FFFFFF" fill-opacity="0.56"/><rect x="10" y="9" width="4" height="11.5" rx="1.6" fill="#FFFFFF" fill-opacity="0.78"/><rect x="16.5" y="4.5" width="4" height="16" rx="1.6" fill="#FFFFFF"/></svg></span>
               <span class="sidebar-item-label">赛事分析</span>
             </button>
           </div>
@@ -1919,15 +2290,15 @@
           <div class="sidebar-group-title">会员与财务</div>
           <div class="sidebar-group-list">
             <button type="button" class="sidebar-item" data-view="users" title="注册与会员">
-              <span class="nav-ic ico-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" fill="rgba(255,255,255,0.28)"/></svg></span>
+              <span class="nav-ic ico-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="9.2" cy="8" r="3.6" fill="#FFFFFF"/><path d="M2.8 19.2c0-3.1 2.9-5.2 6.4-5.2s6.4 2.1 6.4 5.2c0 .6-.5 1.1-1.1 1.1H3.9c-.6 0-1.1-.5-1.1-1.1Z" fill="#FFFFFF"/><circle cx="16.8" cy="9.4" r="2.5" fill="#FFFFFF" fill-opacity="0.54"/><path d="M15.8 14.5c2.7.2 5.2 1.8 5.4 4.5.04.58-.42 1.1-1 1.1h-3.6" fill="#FFFFFF" fill-opacity="0.54"/></svg></span>
               <span class="sidebar-item-label">注册与会员</span>
             </button>
             <button type="button" class="sidebar-item" data-view="orders" title="充值与订单">
-              <span class="nav-ic ico-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" fill="rgba(255,255,255,0.24)"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/></svg></span>
+              <span class="nav-ic ico-green" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4.5" y="3.5" width="15" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.46"/><rect x="8" y="8" width="8" height="2.2" rx="1.1" fill="#FFFFFF"/><rect x="8" y="12.2" width="8" height="2.2" rx="1.1" fill="#FFFFFF"/><rect x="8" y="16.2" width="5" height="2.1" rx="1.05" fill="#FFFFFF"/></svg></span>
               <span class="sidebar-item-label">充值与订单</span>
             </button>
             <button type="button" class="sidebar-item" data-view="withdraws" title="提现审核">
-              <span class="nav-ic ico-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" fill="rgba(255,255,255,0.24)"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+              <span class="nav-ic ico-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="5" width="19" height="14" rx="3.2" fill="#FFFFFF" fill-opacity="0.46"/><rect x="2.5" y="8.8" width="19" height="3" fill="#FFFFFF"/><rect x="14.5" y="13.8" width="4.4" height="2.4" rx="1.2" fill="#FFFFFF"/></svg></span>
               <span class="sidebar-item-label">提现审核</span>
               <span class="nav-tab-badge hide" id="navPendingWithdrawBadge">0</span>
             </button>
@@ -1937,20 +2308,37 @@
           <div class="sidebar-group-title">社区与安全</div>
           <div class="sidebar-group-list">
             <button type="button" class="sidebar-item" data-view="community" title="观赛圈管理">
-              <span class="nav-ic ico-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="rgba(255,255,255,0.24)"/></svg></span>
+              <span class="nav-ic ico-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 1.7.6 3.3 1.7 4.6l-1.2 4.1c-.14.5.32.94.82.78l4.1-1.3c1 .35 2 .53 3.08.53 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5Z" fill="#FFFFFF" fill-opacity="0.46"/><circle cx="8.6" cy="11.2" r="1.4" fill="#FFFFFF"/><circle cx="12" cy="11.2" r="1.4" fill="#FFFFFF"/><circle cx="15.4" cy="11.2" r="1.4" fill="#FFFFFF"/></svg></span>
               <span class="sidebar-item-label">观赛圈管理</span>
             </button>
             <button type="button" class="sidebar-item" data-view="announcements" title="系统公告">
-              <span class="nav-ic ico-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" fill="rgba(255,255,255,0.24)"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span>
+              <span class="nav-ic ico-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3a6 6 0 0 0-6 6v4l-1.5 2.4c-.3.5.1 1.3.7 1.3h13.6c.6 0 1-.8.7-1.3L18 13V9a6 6 0 0 0-6-6Z" fill="#FFFFFF"/><path d="M9.6 18.2a2.5 2.5 0 0 0 4.8 0h-4.8Z" fill="#FFFFFF" fill-opacity="0.58"/></svg></span>
               <span class="sidebar-item-label">系统公告</span>
             </button>
             <button type="button" class="sidebar-item" data-view="logs" title="日志分析">
-              <span class="nav-ic ico-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" fill="rgba(255,255,255,0.24)"/><line x1="9" y1="12" x2="15" y2="12"/></svg></span>
+              <span class="nav-ic ico-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.8 4.5 6v5.4c0 4.9 3.2 9.2 7.5 10.6 4.3-1.4 7.5-5.7 7.5-10.6V6L12 2.8Z" fill="#FFFFFF" fill-opacity="0.46"/><path d="m9.4 12.2 1.8 1.8 3.8-4" stroke="#FFFFFF" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
               <span class="sidebar-item-label">日志分析</span>
+            </button>
+            <button type="button" class="sidebar-item" data-view="accounts" title="账号与审批">
+              <span class="nav-ic ico-cyan" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="9.5" cy="7.5" r="3.4" fill="#FFFFFF"/><path d="M3.2 18.6c0-3 2.8-5 6.3-5 1.1 0 2.1.2 3 .58-.34.72-.52 1.54-.52 2.42v2.05c0 .45.06.88.17 1.3H4.3c-.6 0-1.1-.5-1.1-1.35Z" fill="#FFFFFF" fill-opacity="0.56"/><path d="M17.5 11.4 13.5 13v2.9c0 2.6 1.7 4.9 4 5.7 2.3-.8 4-3.1 4-5.7V13l-4-1.6Z" fill="#FFFFFF"/><path d="m16.1 16.3 1.1 1.1 2.2-2.3" stroke="#2563EB" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="sidebar-item-label">账号与审批</span>
+              <span class="nav-tab-badge hide" id="navPendingAccountsBadge">0</span>
             </button>
           </div>
         </div>
       </nav>
+      <div class="sidebar-collapse-foot">
+        <button type="button" class="sidebar-collapse-apple" id="btnSidebarCollapse" title="收起侧栏" aria-label="收起侧栏">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3.2" stroke="currentColor" stroke-width="1.75" />
+            <rect x="4.5" y="5.5" width="5" height="13" rx="1.8" fill="currentColor" fill-opacity="0.14" />
+            <line x1="9.5" y1="4.5" x2="9.5" y2="19.5" stroke="currentColor" stroke-width="1.75" />
+            <path class="ico-chev-l" d="M15.7 9.5L13.2 12L15.7 14.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+            <path class="ico-chev-r" d="M13.2 9.5L15.7 12L13.2 14.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span class="sidebar-collapse-text">收起侧栏</span>
+        </button>
+      </div>
     </aside>
     <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
     <div class="admin-main-wrap">
@@ -1970,12 +2358,6 @@
               <button type="button" class="seg-btn on" data-model="jiebao">捷报</button>
               <button type="button" class="seg-btn" data-model="nami">纳米</button>
             </div>
-            <a class="btn-ghost" href="https://sports.kitspry.com/" target="_blank" rel="noopener" style="text-decoration:none;">
-              <span>天问前台</span>
-              <span class="ks-ext-badge" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="8 7 17 7 17 16"/></svg>
-              </span>
-            </a>
             <button type="button" class="ks-icon-btn" id="btnRefresh" title="刷新当前状态" aria-label="刷新当前状态">
               <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
             </button>
@@ -1995,7 +2377,6 @@
             <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
               <span class="account-avatar" id="profileAvatar">管</span>
               <span id="profileName">管理员</span>
-              <span class="account-role">ADMIN</span>
             </button>
           </div>
         </div>
@@ -2026,6 +2407,8 @@
       <section id="communityView" class="cm-stack hide" aria-label="观赛圈管理"></section>
       <section id="announcementsView" class="cm-stack hide" aria-label="系统公告管理"></section>
       <section id="logsView" class="cm-stack hide" aria-label="日志分析"></section>
+      <section id="accountsView" class="cm-stack hide" aria-label="账号与审批"></section>
+      <section id="profileView" class="cm-stack hide" aria-label="个人中心"></section>
       </main>
     </div>
   </div>
@@ -2081,10 +2464,10 @@
         </div>
         <div class="notify-pills" id="notifyLvlPills">
           <button type="button" class="notify-pill on" data-lvl="ALL">全部分级</button>
-          <button type="button" class="notify-pill" data-lvl="INFO">INFO</button>
-          <button type="button" class="notify-pill" data-lvl="WARN">WARN</button>
-          <button type="button" class="notify-pill" data-lvl="ERROR">ERROR</button>
-          <button type="button" class="notify-pill" data-lvl="CRITICAL">CRITICAL</button>
+          <button type="button" class="notify-pill" data-lvl="INFO">提示</button>
+          <button type="button" class="notify-pill" data-lvl="WARN">预警</button>
+          <button type="button" class="notify-pill" data-lvl="ERROR">异常</button>
+          <button type="button" class="notify-pill" data-lvl="CRITICAL">严重</button>
         </div>
       </div>
       <div class="notify-drawer-body" id="notifyDrawerBody"></div>
@@ -2200,6 +2583,23 @@
         loaded: false,
         error: "",
         data: null
+      },
+      accounts: {
+        status: "ALL",
+        q: "",
+        page: 1,
+        pageSize: 10,
+        loading: false,
+        loaded: false,
+        error: "",
+        data: { items: [], total: 0, page: 1, pageSize: 10, pendingCount: 0, counts: { total: 0, pending: 0, active: 0, disabled: 0 } }
+      },
+      profile: {
+        loading: false,
+        saving: false,
+        loaded: false,
+        data: null,
+        logs: []
       },
       tablePager: {
         list: { page: 1, pageSize: 10 },
@@ -2718,24 +3118,149 @@
       const nameEl = document.getElementById("profileName");
       const avatarEl = document.getElementById("profileAvatar");
       if (state.admin && nameEl && avatarEl) {
-        const displayName = String(state.admin.name || state.admin.email || "管理员").trim();
+        const displayName = String(state.admin.name || state.admin.username || state.admin.email || "管理员").trim();
         nameEl.textContent = displayName;
         avatarEl.textContent = displayName.charAt(0).toUpperCase() || "管";
       }
+      updatePendingAccountsBadge(state.admin && state.admin.pendingCount);
     }
 
-    /** 跳转到统一登录中心发起管理员 Google SSO 登录。 */
+    /** 更新侧边栏「账号与审批」待审红点角标。 */
+    function updatePendingAccountsBadge(count) {
+      const badge = document.getElementById("navPendingAccountsBadge");
+      if (!badge) return;
+      const n = Number(count) || 0;
+      badge.textContent = n > 99 ? "99+" : String(n);
+      badge.classList.toggle("hide", n <= 0);
+    }
+
+    /** 切换未登录卡片的「账号登录 / 申请注册」模式。 */
+    function switchAuthMode(mode) {
+      const isReg = mode === "register";
+      const loginForm = document.getElementById("pwdLoginForm");
+      const regForm = document.getElementById("registerApplyForm");
+      const tabLogin = document.getElementById("authTabLogin");
+      const tabReg = document.getElementById("authTabRegister");
+      const errEl = document.getElementById("authErr");
+      const okEl = document.getElementById("authOk");
+      if (loginForm) loginForm.classList.toggle("hide", isReg);
+      if (regForm) regForm.classList.toggle("hide", !isReg);
+      if (tabLogin) {
+        tabLogin.classList.toggle("on", !isReg);
+        tabLogin.setAttribute("aria-selected", !isReg ? "true" : "false");
+      }
+      if (tabReg) {
+        tabReg.classList.toggle("on", isReg);
+        tabReg.setAttribute("aria-selected", isReg ? "true" : "false");
+      }
+      if (errEl) errEl.textContent = "";
+      if (okEl) { okEl.textContent = ""; okEl.classList.add("hide"); }
+    }
+
+    /** 提交账号或邮箱密码登录请求，授权通过后进入工作台。 */
+    async function submitPasswordLogin(e) {
+      if (e) e.preventDefault();
+      const errEl = document.getElementById("authErr");
+      const okEl = document.getElementById("authOk");
+      const btn = document.getElementById("pwdLoginBtn");
+      const account = (document.getElementById("loginAccountInput")?.value || "").trim();
+      const password = document.getElementById("loginPasswordInput")?.value || "";
+      if (errEl) errEl.textContent = "";
+      if (okEl) { okEl.textContent = ""; okEl.classList.add("hide"); }
+      if (!account || !password) {
+        if (errEl) errEl.textContent = "请输入登录账号与密码";
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "正在登录…"; }
+      try {
+        const res = await fetch("/api/h5/admin/auth/login", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ account, password })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || (data.code && Number(data.code) !== 200)) {
+          if (errEl) errEl.textContent = data.msg || "登录失败，请核对账号与密码";
+          return;
+        }
+        state.authed = true;
+        state.admin = data.admin || { username: account, name: account };
+        const pwdEl = document.getElementById("loginPasswordInput");
+        if (pwdEl) pwdEl.value = "";
+        if (window.history && window.history.replaceState && window.location.search.includes("logged_out")) {
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+        syncAuthView();
+        syncViewMode();
+        startNotifyPolling();
+        await loadOverview();
+      } catch (err) {
+        if (errEl) errEl.textContent = (err && err.message) || "网络异常，请稍后重试";
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "登录管理后台"; }
+      }
+    }
+
+    /** 提交公开后台账号注册申请，成功后展示待审批提示并切回登录页。 */
+    async function submitRegisterApply(e) {
+      if (e) e.preventDefault();
+      const errEl = document.getElementById("authErr");
+      const okEl = document.getElementById("authOk");
+      const btn = document.getElementById("regSubmitBtn");
+      const username = (document.getElementById("regUsernameInput")?.value || "").trim();
+      const displayName = (document.getElementById("regDisplayNameInput")?.value || "").trim();
+      const email = (document.getElementById("regEmailInput")?.value || "").trim();
+      const password = document.getElementById("regPasswordInput")?.value || "";
+      const applyNote = (document.getElementById("regNoteInput")?.value || "").trim();
+      if (errEl) errEl.textContent = "";
+      if (okEl) { okEl.textContent = ""; okEl.classList.add("hide"); }
+      if (!username || password.length < 8) {
+        if (errEl) errEl.textContent = "请填写登录账号并设置不少于 8 位的密码";
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "正在提交申请…"; }
+      try {
+        const res = await fetch("/api/h5/admin/auth/register-apply", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ username, displayName, email, password, applyNote })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || (data.code && Number(data.code) !== 200)) {
+          if (errEl) errEl.textContent = data.msg || "提交申请失败，请稍后重试";
+          return;
+        }
+        const regForm = document.getElementById("registerApplyForm");
+        if (regForm) regForm.reset();
+        switchAuthMode("login");
+        const accInput = document.getElementById("loginAccountInput");
+        if (accInput) accInput.value = username;
+        if (okEl) {
+          okEl.textContent = data.msg || "注册申请已提交，请等待管理员审批通过后登录";
+          okEl.classList.remove("hide");
+        }
+      } catch (err) {
+        if (errEl) errEl.textContent = (err && err.message) || "网络异常，请稍后重试";
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "提交注册申请"; }
+      }
+    }
+
+    /** 跳转到统一登录中心发起管理员 Google SSO 登录（强制弹出账号选择器）。 */
     function startGoogleSso() {
       const btn = document.getElementById("googleLoginBtn");
       if (btn) btn.disabled = true;
       window.location.href = "/api/h5/admin/auth/google?prompt=select_account";
     }
 
-    /** 探测当前 Google SSO 管理员会话状态，授权通过后自动拉取初始赛事列表。 */
+    /** 探测当前管理员会话状态，若带有 logged_out=1 标记则留在登录门禁卡。 */
     async function bootstrapSession() {
       const errEl = document.getElementById("authErr");
       const params = new URLSearchParams(window.location.search || "");
       const urlErr = params.get("error");
+      const loggedOut = params.get("logged_out") === "1";
       if (urlErr === "forbidden") {
         errEl.textContent = "当前账号暂无访问权限";
       } else if (urlErr === "invalid") {
@@ -2743,6 +3268,12 @@
       }
       if (urlErr && window.history && window.history.replaceState) {
         window.history.replaceState(null, "", window.location.pathname);
+      }
+      if (loggedOut) {
+        state.authed = false;
+        state.admin = null;
+        syncAuthView();
+        return;
       }
       try {
         const data = await api("/api/h5/admin/auth/me");
@@ -2766,7 +3297,7 @@
       syncAuthView();
     }
 
-    /** 退出当前管理员会话并返回极简 Google 登录卡。 */
+    /** 退出当前管理员会话，写入 logged_out=1 防自动重登并返回极简登录卡。 */
     async function logout(message) {
       closeSheet();
       closeCmModal();
@@ -2793,6 +3324,14 @@
       state.community.loaded = false;
       state.community.error = "";
       state.logs.loaded = false;
+      state.accounts.loaded = false;
+      state.profile.loaded = false;
+      state.profile.data = null;
+      state.profile.logs = [];
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", window.location.pathname + "?logged_out=1");
+      }
+      switchAuthMode("login");
       syncViewMode();
       document.getElementById("authErr").textContent = message || "";
       syncAuthView();
@@ -3043,44 +3582,558 @@
       if (state.selectedId) renderDrawer();
     }
 
-    /** 打开顶栏右上角统一的管理员个人中心抽屉，展示当前 Google 管理员信息与安全退出入口。 */
-    function openProfileDrawer() {
-      const s = summarize(filtered());
-      const adminName = (state.admin && (state.admin.name || state.admin.email)) || "天问管理员";
-      const adminEmail = (state.admin && state.admin.email) || "-";
-      const initial = String(adminName).trim().charAt(0).toUpperCase() || "管";
-      state.selectedId = "";
-      openSheet(`
-        <div class="sheet-top">
-          <div>
-            <h2 style="font-size:17px;font-weight:800;">个人中心</h2>
-            <div class="muted" style="font-size:12px;">天问 AI 分析后台 · Google SSO 会话</div>
-          </div>
-          <button class="btn-ghost" id="closeSheet" type="button">关闭</button>
-        </div>
-        <div class="block">
-          <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
-            <span class="account-avatar" style="width:44px;height:44px;font-size:16px;border-radius:13px;">${esc(initial)}</span>
-            <div>
-              <div style="display:flex;align-items:center;gap:7px;">
-                <strong style="font-size:15px;">${esc(adminName)}</strong>
-                <span class="account-role">ADMIN</span>
+    /**
+     * 打开独立的「个人中心」正式双栏页面，替代原有抽屉弹窗。
+     */
+    function openProfilePage() {
+      switchView("profile", { forceReload: true });
+    }
+
+    /**
+     * 加载个人中心档案与本人近期 10 条中文操作记录。
+     */
+    async function loadProfileView() {
+      if (!state.authed) return;
+      state.profile.loading = true;
+      setTopRefreshLoading(true);
+      renderProfileView();
+      try {
+        const [profRes, logRes] = await Promise.all([
+          api("/api/h5/admin/auth/profile"),
+          api("/api/h5/admin/auth/my-logs?limit=10").catch(() => ({ items: [] }))
+        ]);
+        state.profile.data = (profRes && profRes.profile) || null;
+        state.profile.logs = Array.isArray(logRes && logRes.items) ? logRes.items : [];
+        state.profile.loaded = true;
+        if (state.profile.data && state.admin) {
+          state.admin.name = state.profile.data.displayName || state.admin.name;
+          state.admin.pendingCount = state.profile.data.pendingCount;
+          syncAuthView();
+        }
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) {
+          logout(e.message);
+          return;
+        }
+        showToast(e.message || "加载个人中心失败", "err");
+      } finally {
+        state.profile.loading = false;
+        setTopRefreshLoading(false);
+        renderProfileView();
+      }
+    }
+
+    /**
+     * 渲染独立的「个人中心」双栏页面（左 34% 账号档案与退出按钮，右 66% 资料密码设置与近 10 条中文操作日志）。
+     */
+    function renderProfileView() {
+      const wrap = document.getElementById("profileView");
+      if (!wrap) return;
+      if (state.profile.loading && !state.profile.data) {
+        wrap.innerHTML = renderLoadingState("正在加载个人中心…", "正在同步当前管理员档案与近期操作记录");
+        return;
+      }
+      const p = state.profile.data || {
+        username: (state.admin && (state.admin.username || state.admin.email)) || "管理员",
+        email: (state.admin && state.admin.email) || "",
+        displayName: (state.admin && (state.admin.name || state.admin.email)) || "天问管理员",
+        role: (state.admin && state.admin.role) || "ADMIN",
+        roleLabel: (state.admin && state.admin.role === "SUPER_ADMIN") ? "超级管理员" : "普通管理员",
+        sourceLabel: "管理员会话",
+        hasPassword: false,
+        lastLoginAt: "—",
+        lastLoginIp: "",
+        createdAt: "—"
+      };
+      const initial = String(p.displayName || p.username || "管").trim().charAt(0).toUpperCase() || "管";
+      const isSuper = String(p.role || "").toUpperCase() === "SUPER_ADMIN";
+      const logs = Array.isArray(state.profile.logs) ? state.profile.logs : [];
+
+      wrap.innerHTML = `
+        <div class="profile-layout">
+          <div class="profile-card">
+            <div class="profile-hero">
+              <span class="profile-avatar-lg">${esc(initial)}</span>
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:16px;color:var(--ink);">${esc(p.displayName || p.username)}</strong>
+                  <span class="profile-role-pill ${isSuper ? "super" : ""}">${esc(p.roleLabel || (isSuper ? "超级管理员" : "普通管理员"))}</span>
+                </div>
+                <div class="muted" style="font-size:12.5px;margin-top:4px;word-break:break-all;">${esc(p.email || p.username || "—")}</div>
               </div>
-              <div class="muted" style="font-size:12px;margin-top:3px;">${esc(adminEmail)}</div>
+            </div>
+            <div class="profile-row"><span>登录账号</span><span class="mono">${esc(p.username || "—")}</span></div>
+            <div class="profile-row"><span>联系邮箱</span><span class="mono">${esc(p.email || "未绑定")}</span></div>
+            <div class="profile-row"><span>账号来源</span><span>${esc(p.sourceLabel || "—")}</span></div>
+            <div class="profile-row"><span>独立密码</span><span>${p.hasPassword ? "已设置" : "尚未设置（建议补充）"}</span></div>
+            <div class="profile-row"><span>最近登录</span><span class="mono">${esc(p.lastLoginAt || "—")}</span></div>
+            <div class="profile-row"><span>最近来源 IP</span><span class="mono">${esc(p.lastLoginIp || "—")}</span></div>
+            <div class="profile-row"><span>建档时间</span><span class="mono">${esc(p.createdAt || "—")}</span></div>
+            <div style="margin-top:16px;display:flex;gap:10px;">
+              <button type="button" class="btn-ghost danger" id="profileLogoutBtn" style="flex:1;justify-content:center;height:38px;">退出当前登录</button>
             </div>
           </div>
-          <div class="profile-row"><span>当前数据源</span><span>${state.model === "nami" ? "纳米模型" : "捷报模型"}</span></div>
-          <div class="profile-row"><span>当前分析日期</span><span class="mono">${esc(state.date || "最新")}</span></div>
-          <div class="profile-row"><span>当前视图赛事 / 已结算</span><span class="mono">${state.items.length} 场 / ${s.settled} 项</span></div>
-          <div style="margin-top:14px;display:flex;gap:10px;">
-            <button type="button" class="btn-ghost danger" id="drawerLogoutBtn" style="flex:1;justify-content:center;">退出登录</button>
+
+          <div style="display:flex;flex-direction:column;gap:16px;">
+            <div class="profile-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+                <div>
+                  <h3 style="font-size:15px;font-weight:800;color:var(--ink);">资料与独立登录密码</h3>
+                  <div class="muted" style="font-size:12px;margin-top:2px;">${p.hasPassword ? "支持修改显示姓名或重置登录密码（修改密码需核验原密码）" : "当前账号尚未设置独立密码，设置后可直接通过账号密码登录后台"}</div>
+                </div>
+              </div>
+              <form id="profilePwdForm" style="display:flex;flex-direction:column;gap:12px;">
+                <div class="profile-form-grid">
+                  <div class="auth-field">
+                    <label for="profDisplayName">显示姓名</label>
+                    <input id="profDisplayName" class="auth-input" type="text" value="${esc(p.displayName || "")}" placeholder="请输入显示姓名" maxlength="80" />
+                  </div>
+                  ${p.hasPassword ? `
+                  <div class="auth-field">
+                    <label for="profOldPwd">当前原密码（修改密码时必填）</label>
+                    <input id="profOldPwd" class="auth-input" type="password" placeholder="仅修改密码时填写" autocomplete="current-password" />
+                  </div>` : `<div></div>`}
+                </div>
+                <div class="profile-form-grid">
+                  <div class="auth-field">
+                    <label for="profNewPwd">${p.hasPassword ? "新密码（留空则不修改）" : "设置独立登录密码（至少 8 位）"}</label>
+                    <input id="profNewPwd" class="auth-input" type="password" placeholder="请输入 8~72 位新密码" autocomplete="new-password" />
+                  </div>
+                  <div class="auth-field">
+                    <label for="profConfirmPwd">确认新密码</label>
+                    <input id="profConfirmPwd" class="auth-input" type="password" placeholder="请再次输入新密码" autocomplete="new-password" />
+                  </div>
+                </div>
+                <div style="display:flex;justify-content:flex-end;margin-top:4px;">
+                  <button type="submit" class="btn-primary" id="profSaveBtn" style="height:38px;padding:0 20px;" ${state.profile.saving ? "disabled" : ""}>${state.profile.saving ? "正在保存…" : "保存资料与密码"}</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="profile-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                <div>
+                  <h3 style="font-size:15px;font-weight:800;color:var(--ink);">本人近期操作记录</h3>
+                  <div class="muted" style="font-size:12px;margin-top:2px;">展示当前管理员最近 10 条安全与管理审计流水</div>
+                </div>
+              </div>
+              ${logs.length ? `
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th style="width:152px;">操作时间</th>
+                        <th style="width:160px;">操作事项</th>
+                        <th>目标与详情</th>
+                        <th style="width:128px;">来源 IP</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${logs.map(l => `
+                        <tr>
+                          <td class="mono" style="font-size:12px;color:var(--ink-muted);">${esc(l.createdAt || "—")}</td>
+                          <td><span style="font-weight:700;color:var(--ink);">${esc(l.actionLabel || l.action || "管理操作")}</span></td>
+                          <td style="font-size:12.5px;color:var(--ink-secondary);">${esc(l.detail && l.detail !== "—" ? l.detail : (l.targetId || "—"))}</td>
+                          <td class="mono" style="font-size:12px;color:var(--ink-muted);">${esc(l.clientIp || "—")}</td>
+                        </tr>
+                      `).join("")}
+                    </tbody>
+                  </table>
+                </div>
+              ` : renderEmptyState("暂无操作记录", "当前账号近期尚未产生审计记录")}
+            </div>
           </div>
         </div>
-      `);
-      const close = document.getElementById("closeSheet");
-      if (close) close.onclick = closeSheet;
-      const out = document.getElementById("drawerLogoutBtn");
-      if (out) out.onclick = () => { closeSheet(); logout(""); };
+      `;
+
+      const outBtn = document.getElementById("profileLogoutBtn");
+      if (outBtn) outBtn.onclick = () => logout("");
+      const form = document.getElementById("profilePwdForm");
+      if (form) {
+        form.onsubmit = async ev => {
+          ev.preventDefault();
+          const displayName = (document.getElementById("profDisplayName")?.value || "").trim();
+          const oldPassword = document.getElementById("profOldPwd")?.value || "";
+          const newPassword = document.getElementById("profNewPwd")?.value || "";
+          const confirmPwd = document.getElementById("profConfirmPwd")?.value || "";
+          if (newPassword && newPassword.length < 8) {
+            showToast("新密码长度不能少于 8 位", "err");
+            return;
+          }
+          if (newPassword && newPassword !== confirmPwd) {
+            showToast("两次输入的新密码不一致", "err");
+            return;
+          }
+          state.profile.saving = true;
+          renderProfileView();
+          try {
+            const res = await apiPostJson("/api/h5/admin/auth/password", { displayName, oldPassword, newPassword });
+            showToast((res && res.msg) || "个人资料已更新");
+            await loadProfileView();
+          } catch (err) {
+            showToast(err.message || "保存失败", "err");
+          } finally {
+            state.profile.saving = false;
+            renderProfileView();
+          }
+        };
+      }
+    }
+
+    /**
+     * 加载「账号与审批」分页列表与各状态统计数据。
+     */
+    async function loadAccounts() {
+      if (!state.authed) return;
+      const a = state.accounts;
+      a.loading = true;
+      a.error = "";
+      setTopRefreshLoading(true);
+      renderAccountsView();
+      try {
+        const params = new URLSearchParams();
+        if (a.status && a.status !== "ALL") params.set("status", a.status);
+        if (a.q) params.set("q", a.q);
+        params.set("page", String(a.page || 1));
+        params.set("pageSize", String(a.pageSize || 10));
+        const res = await api("/api/h5/admin/accounts?" + params.toString());
+        a.data = {
+          items: Array.isArray(res && res.items) ? res.items : [],
+          total: Number(res && res.total) || 0,
+          page: Number(res && res.page) || a.page || 1,
+          pageSize: Number(res && res.pageSize) || a.pageSize || 10,
+          pendingCount: Number(res && res.pendingCount) || 0,
+          counts: (res && res.counts) || { total: 0, pending: 0, active: 0, disabled: 0 }
+        };
+        a.loaded = true;
+        updatePendingAccountsBadge(a.data.pendingCount);
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) {
+          logout(e.message);
+          return;
+        }
+        a.error = e.message || "加载管理员账号列表失败";
+      } finally {
+        a.loading = false;
+        setTopRefreshLoading(false);
+        renderAccountsView();
+      }
+    }
+
+    /**
+     * 渲染第 9 模块「账号与审批」工作区，含统计卡、筛选栏、10 条/页分页表格与审批/新建/启停/重置密码操作。
+     */
+    function renderAccountsView() {
+      const wrap = document.getElementById("accountsView");
+      if (!wrap) return;
+      const a = state.accounts;
+      const d = a.data || { items: [], total: 0, page: 1, pageSize: 10, counts: {} };
+      const c = d.counts || { total: 0, pending: 0, active: 0, disabled: 0 };
+      const rows = Array.isArray(d.items) ? d.items : [];
+      const curUser = String((state.admin && state.admin.username) || "").toLowerCase();
+      const curEmail = String((state.admin && state.admin.email) || "").toLowerCase();
+
+      const statusBadge = st => {
+        const s = String(st || "").toUpperCase();
+        if (s === "PENDING") return `<span class="badge warn">待审批</span>`;
+        if (s === "ACTIVE") return `<span class="badge ok">正常启用</span>`;
+        return `<span class="badge err">已停用</span>`;
+      };
+
+      wrap.innerHTML = `
+        <section class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">管理员总账号</div>
+            <div class="kpi-val mono">${Number(c.total || 0)}</div>
+            <div class="kpi-sub">含 Google 主超管与自建账号</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">待审批申请</div>
+            <div class="kpi-val mono" style="color:${Number(c.pending || 0) > 0 ? "var(--rose)" : "var(--ink)"};">${Number(c.pending || 0)}</div>
+            <div class="kpi-sub">需管理员核验同意后方可登录</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">正常启用</div>
+            <div class="kpi-val mono" style="color:var(--emerald);">${Number(c.active || 0)}</div>
+            <div class="kpi-sub">当前可登录工作台的账号数</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">已停用 / 驳回</div>
+            <div class="kpi-val mono" style="color:var(--ink-muted);">${Number(c.disabled || 0)}</div>
+            <div class="kpi-sub">已实时拦截会话访问权限</div>
+          </div>
+        </section>
+
+        <section class="table-card" style="position:relative;">
+          <div class="cm-filter-bar" style="padding:14px 16px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;">
+              <input type="search" class="cm-input" id="twAccQ" value="${esc(a.q)}" placeholder="搜索账号 / 邮箱 / 姓名 / 申请说明..." style="min-width:220px;" />
+              <select class="cm-select" id="twAccStatus" aria-label="账号状态筛选">
+                <option value="ALL" ${a.status === "ALL" ? "selected" : ""}>全部状态</option>
+                <option value="PENDING" ${a.status === "PENDING" ? "selected" : ""}>待审批</option>
+                <option value="ACTIVE" ${a.status === "ACTIVE" ? "selected" : ""}>正常启用</option>
+                <option value="DISABLED" ${a.status === "DISABLED" ? "selected" : ""}>已停用</option>
+              </select>
+              <button type="button" class="btn-ghost" id="twAccSearchBtn" style="height:34px;">查询</button>
+            </div>
+            <button type="button" class="btn-primary" id="twAccCreateBtn" style="height:36px;padding:0 16px;font-size:13px;">+ 新建管理员</button>
+          </div>
+          ${a.error ? `<div class="flash-err" style="margin:12px 16px;">${esc(a.error)}</div>` : ""}
+          ${wrapTableLoading(rows.length ? `
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>账号与姓名</th>
+                    <th>角色与来源</th>
+                    <th>状态</th>
+                    <th>申请说明 / 审批记录</th>
+                    <th>最近登录</th>
+                    <th style="text-align:right;">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rows.map(r => {
+                    const isSelf = (curUser && String(r.username || "").toLowerCase() === curUser)
+                      || (curEmail && (String(r.email || "").toLowerCase() === curEmail || String(r.username || "").toLowerCase() === curEmail));
+                    const protectedSuper = Boolean(r.isWhitelistSuperAdmin);
+                    const canDisable = !isSelf && !protectedSuper;
+                    return `
+                      <tr>
+                        <td>
+                          <div style="font-weight:700;color:var(--ink);">${esc(r.displayName || r.username)}</div>
+                          <div class="mono muted" style="font-size:12px;">${esc(r.username)}${r.email && r.email !== r.username ? " · " + esc(r.email) : ""}</div>
+                        </td>
+                        <td>
+                          <span class="profile-role-pill ${r.role === "SUPER_ADMIN" ? "super" : ""}">${esc(r.roleLabel || "普通管理员")}</span>
+                          <div class="muted" style="font-size:11.5px;margin-top:4px;">${esc(r.sourceLabel || "管理员新建")}</div>
+                        </td>
+                        <td>${statusBadge(r.status)}</td>
+                        <td style="max-width:260px;">
+                          ${r.applyNote ? `<div style="font-size:12.5px;color:var(--ink);">${esc(r.applyNote)}</div>` : ""}
+                          <div class="muted" style="font-size:11.5px;margin-top:2px;">${r.approvedBy ? `审批人：${esc(r.approvedBy)} · ${esc(r.approvedAt || "")}` : `提交于 ${esc(r.createdAt || "—")}`}</div>
+                        </td>
+                        <td>
+                          <div class="mono" style="font-size:12px;">${esc(r.lastLoginAt || "—")}</div>
+                          <div class="mono muted" style="font-size:11.5px;">${esc(r.lastLoginIp || "")}</div>
+                        </td>
+                        <td style="text-align:right;white-space:nowrap;">
+                          ${r.status === "PENDING" ? `
+                            <button type="button" class="btn-sm primary" data-acc-approve="${r.id}">同意开通</button>
+                            <button type="button" class="btn-sm danger" data-acc-reject="${r.id}">驳回</button>
+                          ` : `
+                            ${r.status === "ACTIVE"
+                              ? `<button type="button" class="btn-sm danger" data-acc-toggle="${r.id}" data-next-status="DISABLED" ${canDisable ? "" : "disabled title=\"本人账号与白名单主超管受系统保护\""}>停用</button>`
+                              : `<button type="button" class="btn-sm primary" data-acc-toggle="${r.id}" data-next-status="ACTIVE">启用</button>`}
+                            <button type="button" class="btn-sm" data-acc-reset="${r.id}">重置密码</button>
+                          `}
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+            ${renderServerPager("accounts", d.page, d.pageSize, d.total, a.loading)}
+          ` : renderEmptyState("暂无匹配的管理员账号", "可点击右上角「新建管理员」直接创建账号，或调整筛选条件"), a.loading, "正在同步账号与审批列表…")}
+        </section>
+      `;
+
+      const qEl = document.getElementById("twAccQ");
+      const stEl = document.getElementById("twAccStatus");
+      const searchBtn = document.getElementById("twAccSearchBtn");
+      const createBtn = document.getElementById("twAccCreateBtn");
+      const doSearch = () => {
+        state.accounts.q = (qEl && qEl.value || "").trim();
+        state.accounts.status = (stEl && stEl.value) || "ALL";
+        state.accounts.page = 1;
+        loadAccounts();
+      };
+      if (searchBtn) searchBtn.onclick = doSearch;
+      if (stEl) stEl.onchange = doSearch;
+      if (qEl) {
+        qEl.onkeydown = ev => { if (ev.key === "Enter") doSearch(); };
+        qEl.onsearch = doSearch;
+      }
+      if (createBtn) createBtn.onclick = openCreateAccountModal;
+
+      wrap.querySelectorAll("[data-acc-approve]").forEach(btn => {
+        btn.onclick = () => {
+          const item = rows.find(x => String(x.id) === String(btn.dataset.accApprove));
+          if (item) openReviewAccountModal(item, "APPROVE");
+        };
+      });
+      wrap.querySelectorAll("[data-acc-reject]").forEach(btn => {
+        btn.onclick = () => {
+          const item = rows.find(x => String(x.id) === String(btn.dataset.accReject));
+          if (item) openReviewAccountModal(item, "REJECT");
+        };
+      });
+      wrap.querySelectorAll("[data-acc-toggle]").forEach(btn => {
+        btn.onclick = async () => {
+          const id = Number(btn.dataset.accToggle);
+          const nextStatus = btn.dataset.nextStatus;
+          btn.disabled = true;
+          try {
+            const res = await apiPostJson("/api/h5/admin/accounts/status", { id, status: nextStatus });
+            showToast((res && res.msg) || "状态已更新");
+            await loadAccounts();
+          } catch (err) {
+            showToast(err.message || "操作失败", "err");
+          } finally {
+            btn.disabled = false;
+          }
+        };
+      });
+      wrap.querySelectorAll("[data-acc-reset]").forEach(btn => {
+        btn.onclick = () => {
+          const item = rows.find(x => String(x.id) === String(btn.dataset.accReset));
+          if (item) openResetAccountPwdModal(item);
+        };
+      });
+      bindServerPager(wrap, "accounts", (nextPage, nextSize) => {
+        state.accounts.page = nextPage;
+        if (nextSize) state.accounts.pageSize = nextSize;
+        loadAccounts();
+      });
+    }
+
+    /** 打开管理员新建账号弹窗。 */
+    function openCreateAccountModal() {
+      const bodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="auth-field">
+            <label for="newAccUser">登录账号（必填）</label>
+            <input id="newAccUser" class="auth-input" type="text" placeholder="3~60 位字母、数字或下划线" />
+          </div>
+          <div class="auth-field">
+            <label for="newAccName">显示姓名</label>
+            <input id="newAccName" class="auth-input" type="text" placeholder="例如：值班运营" />
+          </div>
+          <div class="auth-field">
+            <label for="newAccEmail">联系邮箱（选填）</label>
+            <input id="newAccEmail" class="auth-input" type="email" placeholder="name@domain.com" />
+          </div>
+          <div class="auth-field">
+            <label for="newAccRole">账号角色</label>
+            <select id="newAccRole" class="auth-input">
+              <option value="ADMIN">普通管理员</option>
+              <option value="SUPER_ADMIN">超级管理员</option>
+            </select>
+          </div>
+          <div class="auth-field">
+            <label for="newAccPwd">初始密码（至少 8 位）</label>
+            <input id="newAccPwd" class="auth-input" type="password" placeholder="请输入 8~72 位初始密码" />
+          </div>
+        </div>
+      `;
+      openCmModal("新建后台管理员", bodyHtml, [
+        { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: "创建并启用",
+          className: "btn-primary",
+          onClick: async btn => {
+            const username = (document.getElementById("newAccUser")?.value || "").trim();
+            const displayName = (document.getElementById("newAccName")?.value || "").trim();
+            const email = (document.getElementById("newAccEmail")?.value || "").trim();
+            const role = document.getElementById("newAccRole")?.value || "ADMIN";
+            const password = document.getElementById("newAccPwd")?.value || "";
+            if (!username || password.length < 8) {
+              showToast("请填写登录账号并设置不少于 8 位的初始密码", "err");
+              return;
+            }
+            btn.disabled = true;
+            try {
+              const res = await apiPostJson("/api/h5/admin/accounts/create", { username, displayName, email, role, password });
+              closeCmModal();
+              showToast((res && res.msg) || "账号已创建");
+              await loadAccounts();
+            } catch (err) {
+              showToast(err.message || "创建失败", "err");
+            } finally {
+              btn.disabled = false;
+            }
+          }
+        }
+      ]);
+    }
+
+    /** 打开待审账号审批确认弹窗。 */
+    function openReviewAccountModal(item, action) {
+      const isApprove = action === "APPROVE";
+      const bodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="padding:10px 12px;border-radius:10px;background:#FAF8FF;border:1px solid var(--border);font-size:12.5px;">
+            <div><strong>申请账号：</strong><span class="mono">${esc(item.username)}</span>（${esc(item.displayName || item.username)}）</div>
+            ${item.email ? `<div style="margin-top:4px;"><strong>联系邮箱：</strong><span class="mono">${esc(item.email)}</span></div>` : ""}
+            ${item.applyNote ? `<div style="margin-top:4px;"><strong>申请说明：</strong>${esc(item.applyNote)}</div>` : ""}
+          </div>
+          <div class="auth-field">
+            <label for="accReviewRemark">审批备注（选填）</label>
+            <input id="accReviewRemark" class="auth-input" type="text" placeholder="${isApprove ? "例如：核验通过，开通运营权限" : "例如：信息不符，暂不予开通"}" maxlength="200" />
+          </div>
+        </div>
+      `;
+      openCmModal(isApprove ? "同意开通管理员账号" : "驳回注册申请", bodyHtml, [
+        { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: isApprove ? "确认同意开通" : "确认驳回",
+          className: isApprove ? "btn-primary" : "btn-sm danger",
+          onClick: async btn => {
+            btn.disabled = true;
+            try {
+              const remark = (document.getElementById("accReviewRemark")?.value || "").trim();
+              const res = await apiPostJson("/api/h5/admin/accounts/review", { id: item.id, action, remark });
+              closeCmModal();
+              showToast((res && res.msg) || "审批已处理");
+              await loadAccounts();
+            } catch (err) {
+              showToast(err.message || "审批失败", "err");
+            } finally {
+              btn.disabled = false;
+            }
+          }
+        }
+      ]);
+    }
+
+    /** 打开管理员重置密码弹窗。 */
+    function openResetAccountPwdModal(item) {
+      const bodyHtml = `
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div style="padding:10px 12px;border-radius:10px;background:#FAF8FF;border:1px solid var(--border);font-size:12.5px;">
+            正在为账号 <strong class="mono">${esc(item.username)}</strong>（${esc(item.displayName || item.username)}）重置登录密码
+          </div>
+          <div class="auth-field">
+            <label for="resetAccPwdInput">新登录密码（至少 8 位）</label>
+            <input id="resetAccPwdInput" class="auth-input" type="password" placeholder="请输入 8~72 位新密码" />
+          </div>
+        </div>
+      `;
+      openCmModal("重置管理员密码", bodyHtml, [
+        { label: "取消", className: "btn-ghost", onClick: closeCmModal },
+        {
+          label: "确认重置",
+          className: "btn-primary",
+          onClick: async btn => {
+            const newPassword = document.getElementById("resetAccPwdInput")?.value || "";
+            if (newPassword.length < 8) {
+              showToast("新密码长度不能少于 8 位", "err");
+              return;
+            }
+            btn.disabled = true;
+            try {
+              const res = await apiPostJson("/api/h5/admin/accounts/reset-password", { id: item.id, newPassword });
+              closeCmModal();
+              showToast((res && res.msg) || "密码已重置");
+            } catch (err) {
+              showToast(err.message || "重置失败", "err");
+            } finally {
+              btn.disabled = false;
+            }
+          }
+        }
+      ]);
     }
 
     /** 弹出右下/右上角轻量 Toast 操作反馈。 */
@@ -3162,11 +4215,13 @@
       analysis: { title: "赛事分析", desc: "捷报与纳米双模型赛前快照、命中率核验与联赛分档统计" },
       community: { title: "观赛圈管理", desc: "观赛圈功能开关、官方战报调度、动态与评论审核" },
       announcements: { title: "系统公告", desc: "天问 H5 首页活动弹窗与顶部通知条实时发布与启停" },
-      logs: { title: "日志分析", desc: "安全审计、风控拦截、认证事件与异常来源聚合排查" }
+      logs: { title: "日志分析", desc: "安全审计、风控拦截、认证事件与异常来源聚合排查" },
+      accounts: { title: "账号与审批", desc: "管理员账号新建、注册申请审批、启停管控与密码重置" },
+      profile: { title: "个人中心", desc: "当前管理员账号档案、独立登录密码维护与近期操作记录" }
     };
 
     function syncViewMode() {
-      const views = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs"];
+      const views = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs", "accounts", "profile"];
       views.forEach(v => {
         const el = document.getElementById(v + "View");
         if (el) el.classList.toggle("hide", state.view !== v);
@@ -3187,7 +4242,7 @@
 
     /** 切换当前工作区视图；首次进入各模块时自动拉取真实服务端数据。 */
     async function switchView(nextView, opts = {}) {
-      const allowed = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs"];
+      const allowed = ["overview", "users", "orders", "withdraws", "analysis", "community", "announcements", "logs", "accounts", "profile"];
       const normalized = allowed.includes(nextView) ? nextView : "overview";
       const forceReload = Boolean(opts && opts.forceReload);
       if (state.view === normalized && !forceReload) return;
@@ -3220,6 +4275,10 @@
         await loadAnnouncementsView();
       } else if (state.view === "logs" && (!state.logs.loaded || forceReload)) {
         await loadLogsAnalytics();
+      } else if (state.view === "accounts" && (!state.accounts.loaded || forceReload)) {
+        await loadAccounts();
+      } else if (state.view === "profile") {
+        await loadProfileView();
       }
     }
 
@@ -3495,9 +4554,9 @@
           <div>
             <label style="display:block;font-size:12.5px;font-weight:700;margin-bottom:6px;" for="badgeSelectInput">身份徽章</label>
             <select id="badgeSelectInput" class="cm-select" style="width:100%;">
-              <option value="USER" ${curBadge === "USER" ? "selected" : ""}>USER · 普通球友（真实用户）</option>
-              <option value="VERIFIED_USER" ${curBadge === "VERIFIED_USER" ? "selected" : ""}>VERIFIED_USER · 认证球友</option>
-              <option value="OFFICIAL_AI" ${curBadge === "OFFICIAL_AI" ? "selected" : ""}>OFFICIAL_AI · 官方战报 / AI观察员</option>
+              <option value="USER" ${curBadge === "USER" ? "selected" : ""}>普通球友（真实用户）</option>
+              <option value="VERIFIED_USER" ${curBadge === "VERIFIED_USER" ? "selected" : ""}>认证球友</option>
+              <option value="OFFICIAL_AI" ${curBadge === "OFFICIAL_AI" ? "selected" : ""}>官方战报 / AI 观察员</option>
             </select>
           </div>
           <div class="ks-switch-row">
@@ -3699,7 +4758,7 @@
           </div>
 
           <div class="cm-filter-bar">
-            <input type="search" class="cm-input" id="cmPostKeyword" value="${esc(pq.q)}" placeholder="搜索作者、正文或赛事ID..." style="min-width:220px;" />
+            <input type="search" class="cm-input" id="cmPostKeyword" value="${esc(pq.q)}" placeholder="搜索作者、正文或赛事ID..." />
             <select class="cm-select" id="cmPostStatusSelect" aria-label="动态审核状态">
               <option value="" ${pq.status === "" ? "selected" : ""}>全部状态</option>
               <option value="APPROVED" ${pq.status === "APPROVED" ? "selected" : ""}>已通过</option>
@@ -3795,7 +4854,7 @@
           </div>
 
           <div class="cm-filter-bar">
-            <input type="search" class="cm-input" id="cmCmtKeyword" value="${esc(cq.q)}" placeholder="搜索评论正文、昵称或赛事ID..." style="min-width:220px;" />
+            <input type="search" class="cm-input" id="cmCmtKeyword" value="${esc(cq.q)}" placeholder="搜索评论正文、昵称或赛事ID..." />
             <select class="cm-select" id="cmCmtStatusSelect" aria-label="评论状态">
               <option value="" ${cq.status === "" ? "selected" : ""}>全部状态</option>
               <option value="APPROVED" ${cq.status === "APPROVED" ? "selected" : ""}>已通过</option>
@@ -4193,10 +5252,18 @@
       }
     }
 
-    /** 初始化 Google 登录按钮、顶栏控件、搜索框与抽屉事件绑定，并探测现有管理员会话。 */
+    /** 初始化登录门禁表单、顶栏控件、搜索框、Luminous 下拉接管与抽屉事件绑定，并探测现有管理员会话。 */
     function init() {
       const loginBtn = document.getElementById("googleLoginBtn");
       if (loginBtn) loginBtn.onclick = startGoogleSso;
+      const tabLogin = document.getElementById("authTabLogin");
+      const tabReg = document.getElementById("authTabRegister");
+      if (tabLogin) tabLogin.onclick = () => switchAuthMode("login");
+      if (tabReg) tabReg.onclick = () => switchAuthMode("register");
+      const pwdForm = document.getElementById("pwdLoginForm");
+      if (pwdForm) pwdForm.onsubmit = submitPasswordLogin;
+      const regForm = document.getElementById("registerApplyForm");
+      if (regForm) regForm.onsubmit = submitRegisterApply;
       document.getElementById("q").oninput = e => {
         state.q = e.target.value;
         state.tablePager.list.page = 1;
@@ -4256,11 +5323,15 @@
           loadAnnouncementsView();
         } else if (state.view === "logs") {
           loadLogsAnalytics();
+        } else if (state.view === "accounts") {
+          loadAccounts();
+        } else if (state.view === "profile") {
+          loadProfileView();
         } else {
           loadList(state.date || "");
         }
       };
-      document.getElementById("btnProfile").onclick = openProfileDrawer;
+      document.getElementById("btnProfile").onclick = openProfilePage;
       document.getElementById("btnNotifyBell").onclick = openNotifyDrawer;
       document.getElementById("btnNotifyClose").onclick = closeNotifyDrawer;
       document.getElementById("notifyDrawerMask").onclick = e => {
@@ -4301,9 +5372,197 @@
         }
       };
 
+      initLuminousSelectObserver();
       syncViewMode();
       syncAuthView();
       bootstrapSession();
+    }
+
+    /**
+     * 将通知级别编码映射为中文标签。
+     * @param {string} lvl 英文级别编码（INFO/WARN/ERROR/CRITICAL）
+     * @returns {string} 中文级别名称
+     */
+    function notifyLevelLabel(lvl) {
+      const k = String(lvl || "INFO").toUpperCase();
+      if (k === "WARN") return "预警";
+      if (k === "ERROR") return "异常";
+      if (k === "CRITICAL") return "严重";
+      return "提示";
+    }
+
+    /**
+     * 将通知分类编码映射为中文标签。
+     * @param {string} cat 英文分类编码（ORDER/FINANCE/USER/COMMUNITY/LOG）
+     * @returns {string} 中文分类名称
+     */
+    function notifyCatLabel(cat) {
+      const k = String(cat || "LOG").toUpperCase();
+      if (k === "ORDER") return "充值订单";
+      if (k === "FINANCE") return "提现财务";
+      if (k === "USER") return "会员注册";
+      if (k === "COMMUNITY") return "观赛圈";
+      return "安全日志";
+    }
+
+    /**
+     * 将通知及流水中的英文状态码映射为中文标签。
+     * @param {string} st 英文状态码
+     * @returns {string} 中文状态文案
+     */
+    function notifyStatusLabel(st) {
+      const k = String(st || "").toUpperCase();
+      const map = {
+        PAID: "已支付",
+        SUCCESS: "已完成",
+        COMPLETED: "已完成",
+        PENDING: "待处理",
+        PENDING_AUDIT: "待人工审核",
+        APPROVED: "已通过",
+        REJECTED: "已驳回",
+        FAILED: "失败",
+        EXPIRED: "已过期",
+        UNDERPAID: "少付待补",
+        ACTIVE: "正常启用",
+        DISABLED: "已停用",
+        RISK_BLOCK: "风控拦截",
+        AUTH: "认证事件",
+        ANOMALY: "异常告警",
+        ADMIN: "后台管理"
+      };
+      return map[k] || st || "—";
+    }
+
+    /**
+     * 启动 MutationObserver 驱动的 Luminous 紫靛圆角自定义下拉组件，自动覆盖全站所有原生 select。
+     */
+    function initLuminousSelectObserver() {
+      if (window.__twLumSelectInited) return;
+      window.__twLumSelectInited = true;
+
+      let activeMenu = null;
+      let activeWrap = null;
+
+      function closeActiveMenu() {
+        if (activeMenu) {
+          activeMenu.classList.remove("open");
+          activeMenu.remove();
+          activeMenu = null;
+        }
+        if (activeWrap) {
+          activeWrap.classList.remove("open");
+          activeWrap = null;
+        }
+      }
+
+      function syncTriggerText(sel, wrap) {
+        const labelEl = wrap.querySelector(".lum-select-label");
+        const trigger = wrap.querySelector(".lum-select-trigger");
+        if (!labelEl || !trigger) return;
+        const opt = sel.options[sel.selectedIndex] || sel.options[0];
+        labelEl.textContent = opt ? opt.textContent : "";
+        trigger.disabled = Boolean(sel.disabled);
+      }
+
+      function openMenu(sel, wrap) {
+        if (activeWrap === wrap) {
+          closeActiveMenu();
+          return;
+        }
+        closeActiveMenu();
+        if (sel.disabled) return;
+        const rect = wrap.getBoundingClientRect();
+        const menu = document.createElement("div");
+        menu.className = "lum-select-menu open";
+        menu.style.minWidth = Math.max(rect.width, 128) + "px";
+        Array.from(sel.options).forEach((opt, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "lum-select-opt" + (idx === sel.selectedIndex ? " on" : "");
+          btn.textContent = opt.textContent;
+          btn.disabled = Boolean(opt.disabled);
+          btn.onclick = ev => {
+            ev.stopPropagation();
+            if (sel.selectedIndex !== idx) {
+              sel.selectedIndex = idx;
+              sel.value = opt.value;
+              syncTriggerText(sel, wrap);
+              sel.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            closeActiveMenu();
+          };
+          menu.appendChild(btn);
+        });
+        document.body.appendChild(menu);
+        const mRect = menu.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom - 12;
+        const top = spaceBelow >= Math.min(mRect.height, 180)
+          ? (rect.bottom + 5)
+          : Math.max(10, rect.top - mRect.height - 5);
+        const left = Math.min(rect.left, Math.max(8, window.innerWidth - mRect.width - 10));
+        menu.style.top = top + "px";
+        menu.style.left = left + "px";
+        wrap.classList.add("open");
+        activeMenu = menu;
+        activeWrap = wrap;
+      }
+
+      function enhanceSelect(sel) {
+        if (!sel || sel.tagName !== "SELECT" || sel.dataset.lumEnhanced === "1") return;
+        sel.dataset.lumEnhanced = "1";
+        sel.classList.add("lum-native-hidden");
+        const wrap = document.createElement("div");
+        wrap.className = "lum-select";
+        if (sel.classList.contains("btn-sm")) wrap.classList.add("lum-compact");
+        if (sel.classList.contains("auth-input") || sel.classList.contains("tw-ann-select")) wrap.classList.add("lum-tall");
+        if (sel.style.width === "100%" || sel.classList.contains("auth-input") || sel.classList.contains("tw-ann-select")) {
+          wrap.classList.add("lum-full");
+        }
+        const trigger = document.createElement("button");
+        trigger.type = "button";
+        trigger.className = "lum-select-trigger";
+        trigger.setAttribute("aria-haspopup", "listbox");
+        const label = document.createElement("span");
+        label.className = "lum-select-label";
+        trigger.appendChild(label);
+        const arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        arrow.setAttribute("class", "lum-select-arrow");
+        arrow.setAttribute("viewBox", "0 0 24 24");
+        arrow.setAttribute("fill", "none");
+        arrow.setAttribute("stroke", "currentColor");
+        arrow.setAttribute("stroke-width", "2.4");
+        arrow.setAttribute("stroke-linecap", "round");
+        arrow.setAttribute("stroke-linejoin", "round");
+        arrow.innerHTML = `<polyline points="6 9 12 15 18 9"/>`;
+        wrap.appendChild(trigger);
+        wrap.appendChild(arrow);
+        sel.parentNode.insertBefore(wrap, sel.nextSibling);
+        syncTriggerText(sel, wrap);
+        trigger.onclick = ev => {
+          ev.stopPropagation();
+          openMenu(sel, wrap);
+        };
+        sel.addEventListener("change", () => syncTriggerText(sel, wrap));
+      }
+
+      function scanRoot(root) {
+        if (!root || !root.querySelectorAll) return;
+        if (root.tagName === "SELECT") enhanceSelect(root);
+        root.querySelectorAll("select:not([data-lum-enhanced='1'])").forEach(enhanceSelect);
+      }
+
+      scanRoot(document.body);
+      const observer = new MutationObserver(mutations => {
+        for (const m of mutations) {
+          m.addedNodes.forEach(node => {
+            if (node && node.nodeType === 1) scanRoot(node);
+          });
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      document.addEventListener("click", closeActiveMenu);
+      window.addEventListener("resize", closeActiveMenu);
+      window.addEventListener("scroll", closeActiveMenu, true);
     }
 
     /** 通知中心运行时状态与已读集合。 */
@@ -4403,7 +5662,7 @@
       el.className = "toast-item notify-toast";
       el.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;">
-          <span class="notify-lvl ${esc(item.level || "INFO")}">${esc(item.level || "INFO")}</span>
+          <span class="notify-lvl ${esc(item.level || "INFO")}">${esc(notifyLevelLabel(item.level))}</span>
           <span style="font-size:11px;color:#64748B;">${esc(item.createdAt || "")}</span>
         </div>
         <div style="font-size:13px;font-weight:700;color:#131B2E;">${esc(item.title || "新事件通知")}</div>
@@ -4445,8 +5704,8 @@
           <div class="notify-card ${unread ? "unread" : ""}" data-notify-id="${esc(it.id)}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
               <div style="display:flex;align-items:center;gap:6px;">
-                <span class="notify-lvl ${esc(it.level || "INFO")}">${esc(it.level || "INFO")}</span>
-                <span style="font-size:11.5px;font-weight:700;color:#635BFF;">${esc(it.category || "LOG")}</span>
+                <span class="notify-lvl ${esc(it.level || "INFO")}">${esc(notifyLevelLabel(it.level))}</span>
+                <span style="font-size:11.5px;font-weight:700;color:#635BFF;">${esc(notifyCatLabel(it.category))}</span>
               </div>
               <span style="font-size:11px;color:#94A3B8;">${esc(it.createdAt || "")}</span>
             </div>
@@ -4492,11 +5751,11 @@
       const dest = resolveNotifyDestination(item);
       const rows = [
         ["通知标题", item.title || "—"],
-        ["分类 / 级别", `${item.category || "LOG"} · ${item.level || "INFO"}`],
+        ["分类 / 级别", `${notifyCatLabel(item.category)} · ${notifyLevelLabel(item.level)}`],
         ["目标单号 / ID", item.targetId || "—"],
         ["操作人 / 主体", item.actor || "—"],
         ...(item.amount ? [["涉及金额", `${item.amount} ${item.coin || "USDT"}${item.chainKey ? " (" + item.chainKey + ")" : ""}`]] : []),
-        ...(item.status ? [["当前状态", item.status]] : []),
+        ...(item.status ? [["当前状态", notifyStatusLabel(item.status)]] : []),
         ...(item.clientIp ? [["来源 IP", item.clientIp]] : []),
         ["发生时间", `${item.createdAt || "—"}（北京时间）`]
       ];
@@ -5052,7 +6311,7 @@
           </div>
 
           <div class="cm-filter-bar">
-            <input type="search" class="cm-input" id="twUserQ" value="${esc(u.q)}" placeholder="搜索用户 ID / 手机号 / 邮箱 / 昵称..." style="min-width:240px;" />
+            <input type="search" class="cm-input" id="twUserQ" value="${esc(u.q)}" placeholder="搜索用户 ID / 手机号 / 邮箱 / 昵称..." />
             <select class="cm-select" id="twUserVipSel" aria-label="VIP状态">
               <option value="all" ${u.vipStatus === "all" ? "selected" : ""}>全部会员状态</option>
               <option value="paid_vip" ${u.vipStatus === "paid_vip" ? "selected" : ""}>有效付费 VIP</option>
@@ -5362,8 +6621,8 @@
               </div>
             </div>
             <div class="cm-filter-bar">
-              <input type="search" class="cm-input" id="twAccLogUid" value="${esc(al.userId)}" placeholder="按用户 ID 筛选..." style="width:150px;" />
-              <input type="search" class="cm-input" id="twAccLogQ" value="${esc(al.q)}" placeholder="搜索账号 / 操作人 / 备注..." style="min-width:220px;" />
+              <input type="search" class="cm-input" id="twAccLogUid" value="${esc(al.userId)}" placeholder="按用户 ID 筛选..." style="flex:0 0 165px;min-width:165px;width:165px;" />
+              <input type="search" class="cm-input" id="twAccLogQ" value="${esc(al.q)}" placeholder="搜索账号 / 操作人 / 备注..." />
               <select class="cm-select" id="twAccLogDays">
                 <option value="0" ${al.days === 0 ? "selected" : ""}>全部时间</option>
                 <option value="7" ${al.days === 7 ? "selected" : ""}>近 7 天</option>
@@ -5459,13 +6718,13 @@
           </div>
 
           <div class="cm-filter-bar">
-            <input type="search" class="cm-input" id="twOrdQ" value="${esc(o.q)}" placeholder="搜索订单号 / TxHash / 用户 ID / 账号..." style="min-width:220px;" />
+            <input type="search" class="cm-input" id="twOrdQ" value="${esc(o.q)}" placeholder="搜索订单号 / TxHash / 用户 ID / 账号..." />
             <select class="cm-select" id="twOrdStatus">
               <option value="ALL" ${o.status === "ALL" ? "selected" : ""}>全部状态</option>
-              <option value="PAID" ${o.status === "PAID" ? "selected" : ""}>已支付 (PAID)</option>
-              <option value="PENDING" ${o.status === "PENDING" ? "selected" : ""}>待支付 (PENDING)</option>
+              <option value="PAID" ${o.status === "PAID" ? "selected" : ""}>已支付</option>
+              <option value="PENDING" ${o.status === "PENDING" ? "selected" : ""}>待支付</option>
               <option value="UNDERPAID" ${o.status === "UNDERPAID" ? "selected" : ""}>少付待补</option>
-              <option value="EXPIRED" ${o.status === "EXPIRED" ? "selected" : ""}>已过期 (EXPIRED)</option>
+              <option value="EXPIRED" ${o.status === "EXPIRED" ? "selected" : ""}>已过期</option>
             </select>
             <select class="cm-select" id="twOrdPlan">
               <option value="all" ${o.planType === "all" ? "selected" : ""}>全部套餐</option>
@@ -5670,7 +6929,7 @@
           </div>
 
           <div class="cm-filter-bar">
-            <input type="search" class="cm-input" id="twWdQ" value="${esc(w.q)}" placeholder="搜索提现单号 / 收款地址 / TxHash / 用户..." style="min-width:240px;" />
+            <input type="search" class="cm-input" id="twWdQ" value="${esc(w.q)}" placeholder="搜索提现单号 / 收款地址 / TxHash / 用户..." />
             <select class="cm-select" id="twWdStatus">
               <option value="ALL" ${w.status === "ALL" ? "selected" : ""}>全部状态</option>
               <option value="PENDING_AUDIT" ${w.status === "PENDING_AUDIT" ? "selected" : ""}>待人工审核</option>
@@ -5790,8 +7049,8 @@
           <div class="form-field">
             <label for="wdReviewAction">审核状态</label>
             <select id="wdReviewAction" class="auth-input">
-              <option value="PAID">确认已链上放款 (PAID)</option>
-              <option value="APPROVE">仅审核通过待打款 (APPROVED)</option>
+              <option value="PAID">确认已链上放款</option>
+              <option value="APPROVE">仅审核通过待打款</option>
             </select>
           </div>
           <div class="form-field">
