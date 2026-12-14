@@ -19,6 +19,8 @@ import com.ruoyi.tianwen.service.impl.TianwenAuditLogService;
 import com.ruoyi.tianwen.service.impl.TianwenHeroPosterService;
 import com.ruoyi.tianwen.service.impl.TianwenOpsAlertService;
 import com.ruoyi.tianwen.service.impl.TianwenOrderService;
+import com.ruoyi.tianwen.service.impl.TianwenPassCodeService;
+import com.ruoyi.tianwen.service.impl.TianwenPassContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -60,6 +62,8 @@ public class TianwenH5Controller {
   private TianwenAdminCommercialService adminCommercialService;
   @Autowired(required = false)
   private TianwenAdminAccountService adminAccountService;
+  @Autowired(required = false)
+  private TianwenPassCodeService passCodeService;
   @Autowired(required = false)
   private ISysNoticeService sysNoticeService;
   private static final long REGISTER_WINDOW_MS = 3600_000L;
@@ -1638,6 +1642,53 @@ public class TianwenH5Controller {
     return recommendationService.detail(id, query, user);
   }
 
+  /**
+   * 校验用户输入的免注册看球通行口令（TW-XXXX-XXXX）。
+   *
+   * @param body 请求体，包含 {@code code} 字段
+   * @return 口令有效性与到期时间详情
+   */
+  @PostMapping("/pass/verify")
+  public Map<String, Object> verifyPassCode(@RequestBody(required = false) Map<String, Object> body) {
+    if (passCodeService == null) {
+      throw new ServiceException("通行口令服务暂未就绪", 503);
+    }
+    String code = body == null || body.get("code") == null ? "" : String.valueOf(body.get("code"));
+    Map<String, Object> res = passCodeService.verifyPassCode(code);
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.putAll(res);
+    return out;
+  }
+
+  /**
+   * 查询当前请求携带的看球通行口令状态（支持请求头 {@code X-Tianwen-Pass} 或查询参数 {@code code}）。
+   *
+   * @param code 可选口令查询参数
+   * @param request HTTP 请求对象
+   * @return 口令有效性与剩余时长详情
+   */
+  @GetMapping("/pass/status")
+  public Map<String, Object> passCodeStatus(
+      @RequestParam(value = "code", required = false) String code, HttpServletRequest request) {
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    if (passCodeService == null) {
+      out.put("valid", false);
+      out.put("msg", "通行口令服务暂未就绪");
+      return out;
+    }
+    String raw = (code != null && !code.isBlank()) ? code : request.getHeader("X-Tianwen-Pass");
+    if (raw == null || raw.isBlank()) {
+      out.put("valid", false);
+      out.put("status", "NONE");
+      out.put("msg", "未绑定看球口令");
+      return out;
+    }
+    out.putAll(passCodeService.verifyPassCode(raw));
+    return out;
+  }
+
   @PostMapping("/checkin")
   public Map<String, Object> checkin(HttpServletRequest request) {
     return userService.checkin(readToken(request));
@@ -1819,8 +1870,8 @@ public class TianwenH5Controller {
         return;
       }
       SysNotice def = new SysNotice();
-      def.setNoticeTitle("年末限时礼遇 · 至 12 月 31 日");
-      def.setNoticeContent("新老用户注册登录即享 7 天全站免解锁直看！活动期间点开任意赛事直看 AI 预测方向与参考比分；续费月卡 9.9U · 季卡 19.9U · 年卡 39.9U（立省 20U）。");
+      def.setNoticeTitle("每日 2 场公开免费场 · 免注册看球口令上线");
+      def.setNoticeContent("每日精选 2 场高信心赛事免费公开展示实力；其余焦点场支持 $1.99 购 72 小时周末看球口令（免注册），或开通月卡 9.9U · 季卡 19.9U · 年卡 39.9U。");
       def.setNoticeType("2");
       def.setStatus("0");
       def.setCreateBy("system");
@@ -2252,6 +2303,119 @@ public class TianwenH5Controller {
     return ResponseEntity.ok()
         .header("Cache-Control", "no-store")
         .body(adminCommercialService.listPayOrders(status, planType, chainKey, coin, q, days, page, pageSize));
+  }
+
+  /**
+   * 管理后台分页查询已签发的看球通行口令列表（含自动支付签发与客服人工发码）。
+   *
+   * @param q 搜索关键词
+   * @param status 状态筛选（all / active / expired / revoked）
+   * @param page 页码
+   * @param pageSize 每页条数
+   * @param request HTTP 请求对象
+   * @return 分页口令列表
+   */
+  @GetMapping("/admin/pass-codes")
+  public ResponseEntity<Map<String, Object>> adminListPassCodes(
+      @RequestParam(value = "q", required = false) String q,
+      @RequestParam(value = "status", defaultValue = "all") String status,
+      @RequestParam(value = "page", defaultValue = "1") int page,
+      @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (passCodeService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "通行口令服务未装配"));
+    }
+    return ResponseEntity.ok()
+        .header("Cache-Control", "no-store")
+        .body(passCodeService.listPassCodes(q, status, page, pageSize));
+  }
+
+  /**
+   * 管理后台一键生成看球通行口令（TW-XXXX-XXXX），供客服人工收单发码。
+   *
+   * @param body 请求体（durationHours 默认 72、planCode 默认 pass_72h、note 备注）
+   * @param request HTTP 请求对象
+   * @return 新生成的口令详情
+   */
+  @PostMapping("/admin/pass-codes/generate")
+  public ResponseEntity<Map<String, Object>> adminGeneratePassCode(
+      @RequestBody(required = false) Map<String, Object> body,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (passCodeService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "通行口令服务未装配"));
+    }
+    int hours = 72;
+    String planCode = "pass_72h";
+    String note = "客服人工发码";
+    if (body != null) {
+      Object hObj = body.get("durationHours");
+      if (hObj != null && !String.valueOf(hObj).isBlank()) {
+        try {
+          hours = Integer.parseInt(String.valueOf(hObj).trim());
+        } catch (NumberFormatException ignored) {
+          hours = 72;
+        }
+      }
+      if (body.get("planCode") != null && !String.valueOf(body.get("planCode")).isBlank()) {
+        planCode = String.valueOf(body.get("planCode")).trim();
+      }
+      if (body.get("note") != null && !String.valueOf(body.get("note")).isBlank()) {
+        note = String.valueOf(body.get("note")).trim();
+      }
+    }
+    String actor = resolveAdminActor(request);
+    Map<String, Object> issued = passCodeService.issuePassCode(planCode, hours, null, "admin_manual", note, actor);
+    if (auditLogService != null) {
+      auditLogService.recordEvent(
+          "admin",
+          "PASS_CODE_GENERATE",
+          actor,
+          String.valueOf(issued.get("passCode")),
+          resolveClientIp(request),
+          Map.of("planCode", planCode, "durationHours", hours, "note", note));
+    }
+    Map<String, Object> out = new LinkedHashMap<>();
+    out.put("code", 200);
+    out.put("msg", "看球口令已生成");
+    out.put("pass", issued);
+    return ResponseEntity.ok().header("Cache-Control", "no-store").body(out);
+  }
+
+  /**
+   * 管理后台作废指定看球通行口令。
+   *
+   * @param code 口令码
+   * @param request HTTP 请求对象
+   * @return 操作结果
+   */
+  @PostMapping("/admin/pass-codes/{code}/revoke")
+  public ResponseEntity<Map<String, Object>> adminRevokePassCode(
+      @PathVariable("code") String code,
+      HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
+    if (passCodeService == null) {
+      return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+          .body(Map.of("code", 503, "msg", "通行口令服务未装配"));
+    }
+    String actor = resolveAdminActor(request);
+    Map<String, Object> res = passCodeService.revokePassCode(code, actor);
+    if (auditLogService != null) {
+      auditLogService.recordEvent("admin", "PASS_CODE_REVOKE", actor, code, resolveClientIp(request), Map.of());
+    }
+    return ResponseEntity.ok().header("Cache-Control", "no-store").body(res);
   }
 
   /**

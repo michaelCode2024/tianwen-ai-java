@@ -151,13 +151,7 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
                 if (statusCnt != null && statusCnt == 0) {
                     jdbcTemplate.execute("ALTER TABLE tw_h5_user ADD COLUMN status TINYINT(1) NOT NULL DEFAULT 0 AFTER vip_expire_at");
                 }
-                // 2026-12 年末活动：存量用户幂等补足 7 天全站免解锁直看体验 VIP（新老用户同享）
-                jdbcTemplate.execute(
-                        "UPDATE tw_h5_user SET vip_level = 3, "
-                                + "vip_start_at = COALESCE(vip_start_at, NOW()), "
-                                + "vip_expire_at = GREATEST(COALESCE(vip_expire_at, NOW()), DATE_ADD(NOW(), INTERVAL 7 DAY)), "
-                                + "promo_202612_7d = 1 "
-                                + "WHERE promo_202612_7d = 0");
+                // 已关闭普通访客/存量用户自动赠送 7 天体验 VIP，保留字段以兼容既有库结构与管理员白名单特权
                 Integer orderTableCnt = jdbcTemplate.queryForObject(
                         "SELECT COUNT(1) FROM information_schema.TABLES "
                                 + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tw_h5_pay_order'",
@@ -262,11 +256,10 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         user.setFreeViewsRemaining(properties.getFreeViewCount());
         user.setDeductPoints(0);
-        // 年末活动（至 2026-12-31）：新注册用户赠送 7 天全站免解锁直看体验 VIP
-        LocalDateTime trialStart = LocalDateTime.now();
-        user.setVipLevel(3);
-        user.setVipStartAt(trialStart);
-        user.setVipExpireAt(trialStart.plusDays(7));
+        // 新注册用户默认普通等级（每日可免费查看 2 场公开免费场，完整预测需开通会员或看球口令）
+        user.setVipLevel(0);
+        user.setVipStartAt(null);
+        user.setVipExpireAt(null);
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException e) {
@@ -312,11 +305,10 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
         user.setBalance(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP));
         user.setFreeViewsRemaining(properties.getFreeViewCount());
         user.setDeductPoints(0);
-        // 年末活动（至 2026-12-31）：新注册用户赠送 7 天全站免解锁直看体验 VIP
-        LocalDateTime trialStart = LocalDateTime.now();
-        user.setVipLevel(3);
-        user.setVipStartAt(trialStart);
-        user.setVipExpireAt(trialStart.plusDays(7));
+        // 新注册用户默认普通等级（每日可免费查看 2 场公开免费场，完整预测需开通会员或看球口令）
+        user.setVipLevel(0);
+        user.setVipStartAt(null);
+        user.setVipExpireAt(null);
 
         try {
             userMapper.insert(user);

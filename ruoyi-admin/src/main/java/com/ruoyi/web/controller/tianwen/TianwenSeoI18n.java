@@ -534,19 +534,19 @@ public final class TianwenSeoI18n {
         "모든 분석 기록은 킥오프 전 타임스탬프로 고정되며 경기 종료 후 공식 스코어로 자동 정산되어 최근 30일 적중률을 누구나 검증할 수 있습니다.",
         "Todas as análises são travadas antes do início da partida e liquidadas com o placar oficial, permitindo auditoria pública do histórico de 30 dias.");
     put("hub.guide.c3.title",
-        "7-Day Free Unlock & Simple Membership",
-        "新老用户 7 天免解锁直看与透明会员制",
-        "7 Días Gratis y Membresía Simple",
-        "新旧ユーザー7日間無料開放＆シンプル会員制",
-        "신규·기존 회원 7일 무료 열람 및 간편 멤버십",
-        "7 Dias Grátis e Assinatura Simples");
+        "2 Daily Free Picks & $1.99 72H Pass",
+        "每日 2 场公开免费场 & $1.99 免注册看球口令",
+        "2 Partidos Gratis al Día y Pase 72H de $1.99",
+        "毎日2試合無料公開＆登録不要72時間パス($1.99)",
+        "매일 2경기 무료 공개 & 비회원 72시간 패스($1.99)",
+        "2 Jogos Grátis/Dia e Passe 72H por $1.99");
     put("hub.guide.c3.body",
-        "New and returning users enjoy 7 days of free direct access inside the web app. Ongoing unlimited access is a flat membership—9.9 USDT/month, 19.9 USDT/quarter, or 39.9 USDT/year—with zero per-match paywalls.",
-        "新老用户登录 H5 应用即可享 7 天免解锁直看全部高分赛事；后续纯会员制无限畅看（月卡 9.9U / 季卡 19.9U / 年卡 39.9U），无单场加价套路。",
-        "Usuarios nuevos y existentes disfrutan de 7 días de acceso gratuito directo en la app web. Membresía plana sin cobros por partido: 9.9 USDT/mes, 19.9 USDT/trimestre o 39.9 USDT/año.",
-        "Webアプリでは新規・既存ユーザーともに7日間無料で全試合の分析を直接閲覧可能。継続利用も1試合ごとの課金なしの定額会員制（月額9.9U / 四半期19.9U / 年額39.9U）です。",
-        "웹 앱에서는 신규 및 기존 회원 모두 7일간 모든 경기 분석을 무료로 바로 열람할 수 있으며, 이후에도 경기별 추가 과금 없는 정액제(월 9.9U / 분기 19.9U / 연 39.9U)로 이용 가능합니다.",
-        "Usuários novos e antigos têm 7 dias de acesso gratuito direto no app web. Assinatura fixa sem cobrança por jogo: 9.9 USDT/mês, 19.9 USDT/trimestre ou 39.9 USDT/ano.");
+        "Every day 2 high-confidence fixtures are unlocked openly for everyone to verify model quality. Unlock all remaining matches with a no-signup $1.99 72-Hour Pass or flat membership (9.9U/mo, 19.9U/qtr, 39.9U/yr).",
+        "每天自动精选 2 场高信心焦点赛事向全网免费开放展示实力；其余焦点场支持免注册 $1.99 购买 72 小时看球口令，或开通月卡 9.9U / 季卡 19.9U / 年卡 39.9U。",
+        "Cada día se desbloquean 2 partidos destacados gratis. Desbloquea el resto sin registro con el Pase de 72H ($1.99) o membresía fija (9.9U/mes, 19.9U/trim, 39.9U/año).",
+        "毎日2試合の高信頼ピックを無料公開。全試合の閲覧は登録不要の72時間パス（1.99U）または定額会員（月額9.9U / 四半期19.9U / 年額39.9U）で即開放できます。",
+        "매일 고신뢰 2경기를 무료로 공개합니다. 나머지 모든 경기는 회원가입 없는 72시간 패스($1.99) 또는 정액 멤버십(월 9.9U / 분기 19.9U / 연 39.9U)으로 열람할 수 있습니다.",
+        "Todos os dias 2 jogos de alta confiança são abertos gratuitamente. Desbloqueie o restante sem cadastro com o Passe 72H ($1.99) ou planos (9.9U/mês, 19.9U/trim, 39.9U/ano).");
     put("hub.faq.title",
         "Frequently Asked Questions",
         "常见问题解答",
@@ -583,19 +583,19 @@ public final class TianwenSeoI18n {
         "종료 경기 아카이브의 모든 기록은 킥오프 전에 잠금 처리되며 공식 경기 결과로 자동 정산됩니다. 위 목록에서 종료 경기를 클릭해 사전 점수와 최종 결과를 직접 확인할 수 있습니다.",
         "Cada registro no arquivo encerrado é travado antes do início e liquidado pelo placar oficial. Abra qualquer jogo encerrado acima para conferir a nota pré-jogo e o resultado.");
     put("hub.faq.q3",
-        "How do I start the 7-day free preview and what does membership cost?",
-        "如何体验 7 天免解锁直看？会员费用是多少？",
-        "¿Cómo activo la prueba gratuita de 7 días y cuánto cuesta la membresía?",
-        "7日間無料プレビューの始め方と会員料金を教えてください。",
-        "7일 무료 열람은 어떻게 시작하며 멤버십 요금은 얼마인가요?",
-        "Como iniciar os 7 dias grátis e quanto custa a assinatura?");
+        "How do daily free picks and the $1.99 72-Hour Pass work?",
+        "每日免费场与 $1.99 看球口令卡如何体验？会员费用是多少？",
+        "¿Cómo funcionan los 2 partidos gratis y el Pase de 72H de $1.99?",
+        "毎日の無料試合と登録不要72時間パス($1.99)の使い方は？",
+        "매일 무료 경기와 $1.99 72시간 패스는 어떻게 이용하나요?",
+        "Como funcionam os 2 jogos grátis e o Passe 72H de $1.99?");
     put("hub.faq.a3",
-        "Tap 'Interactive App' on this page to browse upcoming dual-model analysis free for 7 days. Afterwards, flat membership plans cost 9.9 USDT/month, 19.9 USDT/quarter, or 39.9 USDT/year via multi-chain USDT/USDC checkout.",
-        "点击本页「进入 H5 应用」即可享 7 天免解锁直看；到期后可按需开通纯会员套餐：月卡 9.9U、季卡 19.9U 或年卡 39.9U，支持多链 USDT/USDC 自助结算。",
-        "Pulse 'App Interactiva' en esta página para ver análisis gratis durante 7 días. Luego puede elegir 9.9 USDT/mes, 19.9 USDT/trimestre o 39.9 USDT/año con pago USDT/USDC.",
-        "本ページの「Webアプリを開く」からログインするだけで7日間無料で閲覧できます。継続プランは月額9.9 USDT、四半期19.9 USDT、年額39.9 USDTの定額制で、マルチチェーンUSDT/USDC決済に対応しています。",
-        "이 페이지의 '웹 앱 열기'를 누르면 7일간 무료로 분석을 볼 수 있습니다. 이후에는 월 9.9 USDT, 분기 19.9 USDT, 연 39.9 USDT 정액제로 멀티체인 USDT/USDC 결제를 지원합니다.",
-        "Clique em 'App Interativo' nesta página para acessar gratuitamente por 7 dias. Depois, os planos custam 9.9 USDT/mês, 19.9 USDT/trimestre ou 39.9 USDT/ano via USDT/USDC.");
+        "Tap 'Interactive App' to view 2 daily free high-confidence picks right away. For full access to all fixtures, grab a no-signup $1.99 72-Hour Pass code or upgrade to 9.9U/month, 19.9U/quarter, or 39.9U/year via USDT/USDC.",
+        "点击本页「进入 H5 应用」即可免费查看每日 2 场公开免费场；解锁全站全部赛事可免注册 $1.99 购 72 小时看球口令卡，或开通月卡 9.9U、季卡 19.9U、年卡 39.9U，无数字货币也可联系客服人工发码。",
+        "Pulse 'App Interactiva' para ver 2 partidos gratis al día. Para acceso total sin registro, adquiera el Pase 72H ($1.99) o membresía de 9.9U/mes, 19.9U/trimestre o 39.9U/año.",
+        "「Webアプリを開く」から毎日2試合の無料予想をすぐ確認できます。全試合の閲覧は登録不要の72時間パス（1.99U）または月額9.9U・四半期19.9U・年額39.9Uの会員プランをご利用ください。",
+        "'웹 앱 열기'를 누르면 매일 2경기의 무료 분석을 바로 볼 수 있습니다. 전체 경기 열람은 비회원 72시간 패스($1.99) 또는 월 9.9U / 분기 19.9U / 연 39.9U 플랜을 이용하세요.",
+        "Clique em 'App Interativo' para ver 2 jogos grátis por dia. Para liberar tudo sem cadastro, adquira o Passe 72H ($1.99) ou planos de 9.9U/mês, 19.9U/trimestre ou 39.9U/ano.");
 
     // Methodology page
     put("method.title",

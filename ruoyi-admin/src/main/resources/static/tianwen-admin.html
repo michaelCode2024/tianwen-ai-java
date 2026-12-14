@@ -2535,6 +2535,18 @@
         error: "",
         data: { items: [], total: 0, page: 1, pageSize: 10 }
       },
+      passCodes: {
+        q: "",
+        status: "all",
+        page: 1,
+        pageSize: 10,
+        loading: false,
+        loaded: false,
+        generating: false,
+        error: "",
+        lastIssued: null,
+        data: { items: [], total: 0, activeTotal: 0, page: 1, pageSize: 10 }
+      },
       withdraws: {
         status: "ALL",
         q: "",
@@ -6591,12 +6603,226 @@
       return `<span class="status-tag slate">${esc(s || "未知")}</span>`;
     }
 
-    /** 渲染充值与订单管理工作区（含充值订单与资金账变流水双子页签）。 */
+    /** 拉取看球通行口令服务端分页列表（含自动支付签发与客服人工发码）。 */
+    async function loadPassCodes() {
+      if (!state.authed) return;
+      state.passCodes.loading = true;
+      state.passCodes.error = "";
+      setTopRefreshLoading(true);
+      renderOrdersView();
+      try {
+        const p = state.passCodes;
+        const params = new URLSearchParams({
+          q: p.q || "",
+          status: p.status || "all",
+          page: String(p.page || 1),
+          pageSize: String(p.pageSize || 10)
+        });
+        const data = await api("/api/h5/admin/pass-codes?" + params.toString());
+        state.passCodes.data = data;
+        state.passCodes.loaded = true;
+      } catch (e) {
+        state.passCodes.error = e.message || "加载看球口令失败";
+      } finally {
+        state.passCodes.loading = false;
+        setTopRefreshLoading(false);
+        renderOrdersView();
+      }
+    }
+
+    /** 管理员一键生成看球通行口令（供客服人工收单发码）。 */
+    async function generatePassCodeQuick(durationHours, planCode, note) {
+      if (!state.authed || state.passCodes.generating) return;
+      state.passCodes.generating = true;
+      state.passCodes.error = "";
+      renderOrdersView();
+      try {
+        const res = await api("/api/h5/admin/pass-codes/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ durationHours, planCode, note: note || "客服人工发码" })
+        });
+        state.passCodes.lastIssued = res && res.pass ? res.pass : null;
+        if (state.passCodes.lastIssued && state.passCodes.lastIssued.passCode) {
+          try { await navigator.clipboard.writeText(state.passCodes.lastIssued.passCode); } catch (_) {}
+          showToast("已生成口令并复制：" + state.passCodes.lastIssued.passCode);
+        } else {
+          showToast("看球口令已生成");
+        }
+        state.passCodes.page = 1;
+        await loadPassCodes();
+      } catch (e) {
+        state.passCodes.error = e.message || "生成口令失败";
+        renderOrdersView();
+      } finally {
+        state.passCodes.generating = false;
+        renderOrdersView();
+      }
+    }
+
+    /** 渲染充值与订单管理工作区（含充值订单、看球口令码与资金账变流水三子页签）。 */
     function renderOrdersView() {
       const root = document.getElementById("ordersView");
       if (!root) return;
       const o = state.orders;
       const isLogsTab = o.tab === "account_logs";
+      const isPassTab = o.tab === "pass_codes";
+
+      if (isPassTab) {
+        const pc = state.passCodes;
+        const d = pc.data || { items: [], total: 0, activeTotal: 0 };
+        const items = Array.isArray(d.items) ? d.items : [];
+        const total = Number(d.total || 0);
+        const activeTotal = Number(d.activeTotal || 0);
+        const issued = pc.lastIssued;
+        root.innerHTML = `
+          <div class="toolbar-row">
+            <div class="seg-group" role="tablist">
+              <button type="button" class="seg-btn" data-ord-tab="pay">充值与会员订单</button>
+              <button type="button" class="seg-btn on" data-ord-tab="pass_codes">看球口令码</button>
+              <button type="button" class="seg-btn" data-ord-tab="account_logs">资金账变流水</button>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;">
+              <span class="status-tag green mono">有效口令 ${activeTotal} 个</span>
+              <span class="status-tag slate mono">累计签发 ${total} 个</span>
+            </div>
+          </div>
+          <section class="cm-panel">
+            <div class="cm-panel-head">
+              <div class="cm-panel-title-wrap">
+                ${cmTrayIcon("ico-purple", '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')}
+                <div>
+                  <div class="cm-panel-title">免注册看球口令码管理（人工发码 / 链上自动发码）</div>
+                  <div class="cm-panel-desc">供无数字货币用户联系客服人工收单后一键签发 TW-XXXX-XXXX 口令，输入前台即解锁全站预测</div>
+                </div>
+              </div>
+            </div>
+            <div class="cm-filter-bar" style="background:rgba(99,91,255,0.05);padding:12px;border-radius:12px;margin-bottom:14px;">
+              <select class="cm-select" id="twPassGenPreset" style="min-width:190px;">
+                <option value="72|pass_72h">72小时周末看球卡（$1.99）</option>
+                <option value="720|monthly">30天月卡口令（$9.9）</option>
+                <option value="2160|quarterly">90天季卡口令（$19.9）</option>
+                <option value="8760|yearly">365天年卡口令（$39.9）</option>
+              </select>
+              <input type="text" class="cm-input" id="twPassGenNote" placeholder="备注（如：Telegram人工收单-客户昵称）" style="flex:1;min-width:220px;" />
+              <button type="button" class="btn-primary" id="twPassGenBtn" ${pc.generating ? "disabled" : ""} style="height:36px;padding:0 16px;">${pc.generating ? "生成中..." : "一键生成口令码"}</button>
+            </div>
+            ${issued && issued.passCode ? `
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;margin-bottom:14px;border-radius:12px;background:#ECFDF5;border:1px solid #A7F3D0;">
+                <div>
+                  <div style="font-size:12px;color:#047857;font-weight:600;">最新生成口令（已自动复制到剪贴板，有效期至 ${esc(issued.expireAt || "—")}）</div>
+                  <div class="mono" style="font-size:20px;font-weight:800;color:#065F46;letter-spacing:1px;margin-top:2px;">${esc(issued.passCode)}</div>
+                </div>
+                <button type="button" class="btn-ghost" id="twPassCopyLatest" style="height:34px;">复制口令</button>
+              </div>
+            ` : ""}
+            <div class="cm-filter-bar">
+              <input type="search" class="cm-input" id="twPassQ" value="${esc(pc.q)}" placeholder="搜索口令码 / 关联订单号 / 备注..." />
+              <select class="cm-select" id="twPassStatus">
+                <option value="all" ${pc.status === "all" ? "selected" : ""}>全部状态</option>
+                <option value="active" ${pc.status === "active" ? "selected" : ""}>有效中</option>
+                <option value="expired" ${pc.status === "expired" ? "selected" : ""}>已过期</option>
+                <option value="revoked" ${pc.status === "revoked" ? "selected" : ""}>已作废</option>
+              </select>
+              <button type="button" class="btn-ghost" id="twPassSearchBtn" style="height:36px;">筛选</button>
+              <button type="button" class="btn-ghost" id="twPassResetBtn" style="height:36px;">重置</button>
+            </div>
+            ${pc.error ? `<div class="flash-err" style="margin-bottom:12px;">${esc(pc.error)}</div>` : ""}
+            ${wrapTableLoading(`<div class="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>口令码</th><th>套餐 / 时长</th><th>来源 / 订单号</th><th>状态</th><th>到期时间</th><th>备注</th><th>操作</th></tr>
+                </thead>
+                <tbody>
+                  ${pc.loading && !items.length
+                    ? `<tr><td colspan="7" style="height:148px;"></td></tr>`
+                    : (items.length ? items.map(r => {
+                        const stTag = r.status === "ACTIVE"
+                          ? `<span class="status-tag green">有效中</span>`
+                          : (r.status === "REVOKED" ? `<span class="status-tag rose">已作废</span>` : `<span class="status-tag slate">已过期</span>`);
+                        const srcLabel = r.source === "admin_manual" ? "客服人工发码" : (r.source === "guest_pay" ? "游客链上购卡" : "会员链上购卡");
+                        return `<tr>
+                          <td class="mono" style="font-weight:800;color:var(--brand-dark);">${esc(r.passCode)}</td>
+                          <td class="mono">${esc(r.planCode || "pass_72h")} · ${Number(r.durationHours || 72)}h</td>
+                          <td><div>${srcLabel}</div><div class="mono" style="font-size:11.5px;color:var(--ink-muted);">${esc(r.mchOrderNo || r.createdBy || "—")}</div></td>
+                          <td>${stTag}</td>
+                          <td class="mono" style="white-space:nowrap;font-size:12px;">${esc(r.expireAt || "—")}</td>
+                          <td style="max-width:220px;">${esc(r.note || "—")}</td>
+                          <td style="white-space:nowrap;">
+                            <button type="button" class="btn-ghost" data-pass-copy="${esc(r.passCode)}" style="height:28px;padding:0 10px;font-size:12px;">复制</button>
+                            ${r.status === "ACTIVE" ? `<button type="button" class="btn-ghost" data-pass-revoke="${esc(r.passCode)}" style="height:28px;padding:0 10px;font-size:12px;color:#E11D48;margin-left:4px;">作废</button>` : ""}
+                          </td>
+                        </tr>`;
+                      }).join("") : `<tr><td colspan="7">${renderEmptyState("暂无看球口令记录", "点击上方「一键生成口令码」即可为无币用户人工发码")}</td></tr>`)}
+                </tbody>
+              </table>
+            </div>
+            ${renderServerPager("pass_codes", pc.page, pc.pageSize, total, pc.loading)}`, Boolean(pc.loading), `正在加载看球口令第 ${pc.page} 页…`)}
+          </section>
+        `;
+        root.querySelectorAll("button[data-ord-tab]").forEach(btn => {
+          btn.onclick = () => {
+            state.orders.tab = btn.dataset.ordTab;
+            if (state.orders.tab === "account_logs") loadAccountLogs();
+            else if (state.orders.tab === "pass_codes") loadPassCodes();
+            else loadPayOrders();
+          };
+        });
+        const genBtn = document.getElementById("twPassGenBtn");
+        if (genBtn) {
+          genBtn.onclick = () => {
+            const preset = (document.getElementById("twPassGenPreset")?.value || "72|pass_72h").split("|");
+            const hours = Number(preset[0] || 72);
+            const plan = preset[1] || "pass_72h";
+            const note = (document.getElementById("twPassGenNote")?.value || "").trim() || "客服人工发码";
+            generatePassCodeQuick(hours, plan, note);
+          };
+        }
+        const copyLatest = document.getElementById("twPassCopyLatest");
+        if (copyLatest && issued && issued.passCode) {
+          copyLatest.onclick = async () => {
+            try { await navigator.clipboard.writeText(issued.passCode); showToast("已复制：" + issued.passCode); } catch (_) {}
+          };
+        }
+        root.querySelectorAll("button[data-pass-copy]").forEach(btn => {
+          btn.onclick = async () => {
+            const code = btn.dataset.passCopy;
+            try { await navigator.clipboard.writeText(code); showToast("已复制：" + code); } catch (_) {}
+          };
+        });
+        root.querySelectorAll("button[data-pass-revoke]").forEach(btn => {
+          btn.onclick = async () => {
+            const code = btn.dataset.passRevoke;
+            if (!confirm("确认作废看球口令 " + code + "？作废后立即失效。")) return;
+            try {
+              await api("/api/h5/admin/pass-codes/" + encodeURIComponent(code) + "/revoke", { method: "POST" });
+              showToast("已作废口令：" + code);
+              loadPassCodes();
+            } catch (e) {
+              showToast(e.message || "作废失败");
+            }
+          };
+        });
+        const runPass = () => {
+          state.passCodes.q = (document.getElementById("twPassQ")?.value || "").trim();
+          state.passCodes.status = document.getElementById("twPassStatus")?.value || "all";
+          state.passCodes.page = 1;
+          loadPassCodes();
+        };
+        document.getElementById("twPassSearchBtn").onclick = runPass;
+        document.getElementById("twPassStatus").onchange = runPass;
+        document.getElementById("twPassQ").onkeydown = e => { if (e.key === "Enter") runPass(); };
+        document.getElementById("twPassResetBtn").onclick = () => {
+          state.passCodes = { ...state.passCodes, q: "", status: "all", page: 1 };
+          loadPassCodes();
+        };
+        bindServerPager(root, "pass_codes", (nextPage, nextSize) => {
+          if (nextSize) state.passCodes.pageSize = nextSize;
+          state.passCodes.page = nextPage;
+          loadPassCodes();
+        });
+        return;
+      }
 
       if (isLogsTab) {
         const al = state.accountLogs;
@@ -6607,6 +6833,7 @@
           <div class="toolbar-row">
             <div class="seg-group" role="tablist">
               <button type="button" class="seg-btn" data-ord-tab="pay">充值与会员订单</button>
+              <button type="button" class="seg-btn" data-ord-tab="pass_codes">看球口令码</button>
               <button type="button" class="seg-btn on" data-ord-tab="account_logs">资金账变流水</button>
             </div>
           </div>
@@ -6662,7 +6889,9 @@
         root.querySelectorAll("button[data-ord-tab]").forEach(btn => {
           btn.onclick = () => {
             state.orders.tab = btn.dataset.ordTab;
-            state.orders.tab === "account_logs" ? loadAccountLogs() : loadPayOrders();
+            if (state.orders.tab === "account_logs") loadAccountLogs();
+            else if (state.orders.tab === "pass_codes") loadPassCodes();
+            else loadPayOrders();
           };
         });
         const runAcc = () => {
@@ -6697,6 +6926,7 @@
         <div class="toolbar-row">
           <div class="seg-group" role="tablist">
             <button type="button" class="seg-btn on" data-ord-tab="pay">充值与会员订单</button>
+            <button type="button" class="seg-btn" data-ord-tab="pass_codes">看球口令码</button>
             <button type="button" class="seg-btn" data-ord-tab="account_logs">资金账变流水</button>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px;">

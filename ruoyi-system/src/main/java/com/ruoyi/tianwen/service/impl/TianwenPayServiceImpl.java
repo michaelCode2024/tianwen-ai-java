@@ -83,6 +83,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     private final TianwenWithdrawMapper withdrawMapper;
     private final ITianwenUserService userService;
     private final TianwenOpsAlertService opsAlertService;
+    private final TianwenPassCodeService passCodeService;
 
     public TianwenPayServiceImpl(
             TianwenPayProperties payProperties,
@@ -91,11 +92,22 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             TianwenUnlockMapper unlockMapper,
             TianwenWithdrawMapper withdrawMapper,
             ITianwenUserService userService) {
-        this(payProperties, payOrderMapper, userMapper, unlockMapper, withdrawMapper, userService, null);
+        this(payProperties, payOrderMapper, userMapper, unlockMapper, withdrawMapper, userService, null, null);
+    }
+
+    public TianwenPayServiceImpl(
+            TianwenPayProperties payProperties,
+            TianwenPayOrderMapper payOrderMapper,
+            TianwenH5UserMapper userMapper,
+            TianwenUnlockMapper unlockMapper,
+            TianwenWithdrawMapper withdrawMapper,
+            ITianwenUserService userService,
+            TianwenOpsAlertService opsAlertService) {
+        this(payProperties, payOrderMapper, userMapper, unlockMapper, withdrawMapper, userService, opsAlertService, null);
     }
 
     /**
-     * Spring 注入构造函数，支持可选的 Telegram 运营通知服务。
+     * Spring 注入构造函数，支持可选的 Telegram 运营通知服务与免注册看球口令服务。
      */
     @Autowired
     public TianwenPayServiceImpl(
@@ -105,7 +117,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             TianwenUnlockMapper unlockMapper,
             TianwenWithdrawMapper withdrawMapper,
             ITianwenUserService userService,
-            TianwenOpsAlertService opsAlertService) {
+            @Autowired(required = false) TianwenOpsAlertService opsAlertService,
+            @Autowired(required = false) TianwenPassCodeService passCodeService) {
         this.payProperties = payProperties;
         this.payOrderMapper = payOrderMapper;
         this.userMapper = userMapper;
@@ -113,6 +126,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         this.withdrawMapper = withdrawMapper;
         this.userService = userService;
         this.opsAlertService = opsAlertService;
+        this.passCodeService = passCodeService;
     }
 
     @PostConstruct
@@ -154,6 +168,12 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         out.put("chains", chains);
 
         Map<String, Object> plans = new LinkedHashMap<>();
+        Map<String, Object> pass72h = planItem("pass_72h", "guest_pass", 3, 3,
+                payProperties.getPass72hUsdAmount(), payProperties.getPass72hCnyAmount(),
+                "72小时周末看球口令卡 · 免注册", "72-Hour Weekend Pass (No Sign-Up)");
+        pass72h.put("hours", Math.max(1, payProperties.getPass72hHours()));
+        pass72h.put("guestAllowed", Boolean.TRUE);
+        plans.put("pass_72h", pass72h);
         plans.put("monthly", planItem("monthly", "member", 3, payProperties.getMonthlyDays(),
                 payProperties.getMonthlyUsdAmount(), payProperties.getMonthlyCnyAmount(),
                 "全站畅看月卡 · 30天", "Monthly All-Access (30 Days)"));
@@ -167,7 +187,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         out.put("pointsPerUsd", 0);
         out.put("maxPointDiscountRatio", 0.0D);
         out.put("checkinRewardPoints", 0);
-        out.put("minPayUsdAfterDiscount", "9.90");
+        out.put("minPayUsdAfterDiscount", "1.99");
         return out;
     }
 
@@ -179,34 +199,37 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     @Override
     public Map<String, Object> createOrder(String bearerToken, CreatePayOrderRequest req, String requestOrigin) {
         TianwenH5User user = userService.currentUser(bearerToken);
-        if (user == null) {
-            throw new ServiceException("请先登录 / Please sign in first");
-        }
-        if (!isMerchantConfigured()) {
-            String msg = "en".equals(normalizeLang(req == null ? null : req.getLang()))
-                    ? "Crypto checkout is temporarily under maintenance, please try again later"
-                    : "U钱包收银通道维护升级中，请稍后再试或使用免费解锁次数";
-            throw new ServiceException(msg);
-        }
-        long nowMs = System.currentTimeMillis();
-        List<TianwenPayOrder> recentOrders = payOrderMapper.selectByUser(user.getId(), "PENDING", 20);
-        int activePendingCount = 0;
-        if (recentOrders != null) {
-            for (TianwenPayOrder o : recentOrders) {
-                if (o != null && "PENDING".equalsIgnoreCase(o.getStatus())
-                        && (o.getExpireAt() == null || o.getExpireAt() > nowMs)) {
-                    activePendingCount++;
-                }
-            }
-        }
-        if (activePendingCount >= 5) {
-            throw new ServiceException("您当前待支付订单过多，请先完成支付或等待旧订单过期后再试");
-        }
-
         String lang = normalizeLang(req == null ? null : req.getLang());
         String planCode = req == null || req.getPlanCode() == null
                 ? ""
                 : req.getPlanCode().trim().toLowerCase(Locale.ROOT);
+        boolean guestEligible = isGuestPassPlan(planCode);
+        if (user == null && !guestEligible) {
+            throw new ServiceException("请先登录 / Please sign in first");
+        }
+        if (!isMerchantConfigured()) {
+            String msg = "en".equals(lang)
+                    ? "Crypto checkout is temporarily under maintenance, please try again later"
+                    : "U钱包收银通道维护升级中，请稍后再试或联系客服人工发码";
+            throw new ServiceException(msg);
+        }
+        long nowMs = System.currentTimeMillis();
+        if (user != null) {
+            List<TianwenPayOrder> recentOrders = payOrderMapper.selectByUser(user.getId(), "PENDING", 20);
+            int activePendingCount = 0;
+            if (recentOrders != null) {
+                for (TianwenPayOrder o : recentOrders) {
+                    if (o != null && "PENDING".equalsIgnoreCase(o.getStatus())
+                            && (o.getExpireAt() == null || o.getExpireAt() > nowMs)) {
+                        activePendingCount++;
+                    }
+                }
+            }
+            if (activePendingCount >= 5) {
+                throw new ServiceException("您当前待支付订单过多，请先完成支付或等待旧订单过期后再试");
+            }
+        }
+
         String chainKey = normalizeChain(req == null ? null : req.getChainKey());
         String coin = normalizeCoin(req == null ? null : req.getCoin());
 
@@ -217,18 +240,24 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 lang,
                 req == null ? null : req.getAmountUsd()
         );
-        DiscountedSpec discounted = applyPointDiscount(
-                user,
-                spec,
-                req != null && Boolean.TRUE.equals(req.getUsePoints()),
-                lang
-        );
+        boolean isGuestOrder = (user == null);
+        String effectiveOrderType = isGuestOrder ? "guest_pass" : spec.orderType;
+        Long effectiveUserId = isGuestOrder ? 0L : user.getId();
+
+        DiscountedSpec discounted = isGuestOrder
+                ? new DiscountedSpec(spec.usdAmount, spec.cnyAmount, 0, BigDecimal.ZERO)
+                : applyPointDiscount(
+                        user,
+                        spec,
+                        req != null && Boolean.TRUE.equals(req.getUsePoints()),
+                        lang
+                );
         String mchOrderNo = generateMchOrderNo();
 
         TianwenPayOrder order = new TianwenPayOrder();
         order.setMchOrderNo(mchOrderNo);
-        order.setUserId(user.getId());
-        order.setOrderType(spec.orderType);
+        order.setUserId(effectiveUserId);
+        order.setOrderType(effectiveOrderType);
         order.setPlanCode(spec.planCode);
         order.setTitle(spec.title);
         order.setRecommendationId(spec.recommendationId);
@@ -246,7 +275,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         order.setExpireAt(System.currentTimeMillis() + Math.max(300, payProperties.getExpireSeconds()) * 1000L);
 
         payOrderMapper.insert(order);
-        if (discounted.deductPoints > 0) {
+        if (!isGuestOrder && discounted.deductPoints > 0) {
             userService.evictUserCacheById(user.getId());
         }
 
@@ -255,7 +284,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("mchOrderNo", mchOrderNo);
-        payload.put("userId", String.valueOf(user.getId()));
+        payload.put("userId", isGuestOrder ? ("guest_" + mchOrderNo) : String.valueOf(user.getId()));
         payload.put("chainKey", chainKey);
         payload.put("coin", coin);
         payload.put("amount", formatDecimal(discounted.usdAmount));
@@ -296,8 +325,10 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
         payOrderMapper.updateGatewayInfo(order);
 
-        // 后台隐形波场能量护航：单笔波场订单满 30 USDT 且用户存在有效波场提现地址时静默派发能量
-        dispatchSilentEnergyIfEligible(user.getId(), order.getChainKey(), spec.usdAmount, mchOrderNo);
+        if (!isGuestOrder) {
+            // 后台隐形波场能量护航：单笔波场订单满 30 USDT 且用户存在有效波场提现地址时静默派发能量
+            dispatchSilentEnergyIfEligible(user.getId(), order.getChainKey(), spec.usdAmount, mchOrderNo);
+        }
 
         if (opsAlertService != null) {
             opsAlertService.notifyOrderCreated(order, user);
@@ -312,18 +343,25 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
     @Override
     public Map<String, Object> getOrder(String bearerToken, String mchOrderNo, boolean sync, String lang) {
-        TianwenH5User user = userService.currentUser(bearerToken);
-        if (user == null) {
-            throw new ServiceException("请先登录 / Please sign in first");
-        }
         String cleanNo = trimToEmpty(mchOrderNo);
         if (cleanNo.isEmpty()) {
             throw new ServiceException("订单号不能为空 / Missing order number");
         }
 
         TianwenPayOrder order = payOrderMapper.selectByMchOrderNo(cleanNo);
-        if (order == null || !user.getId().equals(order.getUserId())) {
+        if (order == null) {
             throw new ServiceException("订单不存在 / Order not found");
+        }
+
+        boolean isGuestOrder = (order.getUserId() == null || order.getUserId() <= 0L);
+        TianwenH5User user = userService.currentUser(bearerToken);
+        if (!isGuestOrder) {
+            if (user == null) {
+                throw new ServiceException("请先登录 / Please sign in first");
+            }
+            if (!user.getId().equals(order.getUserId())) {
+                throw new ServiceException("订单不存在 / Order not found");
+            }
         }
 
         long nowMs = System.currentTimeMillis();
@@ -351,11 +389,11 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             order.setStatus("EXPIRED");
         }
 
-        TianwenH5User freshUser = userMapper.selectById(user.getId());
+        TianwenH5User freshUser = (!isGuestOrder && user != null) ? userMapper.selectById(user.getId()) : null;
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
         out.put("order", formatOrderDto(order, normalizeLang(lang)));
-        out.put("user", userService.buildPublicUser(freshUser != null ? freshUser : user));
+        out.put("user", isGuestOrder ? null : userService.buildPublicUser(freshUser != null ? freshUser : user));
         return out;
     }
 
@@ -875,8 +913,9 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 order.getMchOrderNo()
         );
 
-        // 非储值订单（单场解锁 / 会员开通）若用户多付 USDT，将多出差额自动存入 U 钱包余额
-        if (!"wallet_topup".equalsIgnoreCase(order.getOrderType())
+        // 非储值订单（单场解锁 / 会员开通）若已登录用户多付 USDT，将多出差额自动存入 U 钱包余额
+        if (userId != null && userId > 0L
+                && !"wallet_topup".equalsIgnoreCase(order.getOrderType())
                 && parsedActualAmt != null
                 && expectedAmt != null) {
             BigDecimal overpaidDelta = parsedActualAmt.subtract(expectedAmt);
@@ -895,12 +934,14 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             }
         }
 
-        userService.evictUserCacheById(userId);
+        if (userId != null && userId > 0L) {
+            userService.evictUserCacheById(userId);
+        }
         if (opsAlertService != null) {
             order.setChainKey(nonEmptyOrDefault(chainKey, order.getChainKey()));
             order.setCoin(nonEmptyOrDefault(coin, order.getCoin()));
             order.setActualAmount(nonEmptyOrDefault(actualAmount, order.getExpectedAmount()));
-            TianwenH5User paidUser = userMapper.selectById(userId);
+            TianwenH5User paidUser = (userId != null && userId > 0L) ? userMapper.selectById(userId) : null;
             opsAlertService.notifyOrderPaid(order, paidUser, "链上收银到账");
             BigDecimal conversionUsd = parsedActualAmt != null ? parsedActualAmt : effectiveUsd;
             registerPulseConversionAfterCommit(order, paidUser, conversionUsd);
@@ -959,6 +1000,33 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             BigDecimal usdAmount,
             BigDecimal cnyAmount,
             String mchOrderNo) {
+
+        if ("guest_pass".equalsIgnoreCase(orderType) || "pass_72h".equalsIgnoreCase(planCode)) {
+            int durationHours = resolvePassDurationHours(planCode, vipDays);
+            if (passCodeService != null) {
+                passCodeService.issuePassCode(
+                        planCode,
+                        durationHours,
+                        mchOrderNo,
+                        (userId == null || userId <= 0L) ? "guest_pay" : "user_pay",
+                        "链上支付自动签发:" + planCode,
+                        (userId == null || userId <= 0L) ? "guest" : ("uid:" + userId)
+                );
+            }
+            if (userId != null && userId > 0L) {
+                grantVipMembership(userId, Math.max(1, vipLevel), Math.max(1, (durationHours + 23) / 24));
+                TianwenH5User freshUser = userMapper.selectById(userId);
+                recordAccountLogQuietly(
+                        userId,
+                        BigDecimal.ZERO,
+                        0,
+                        freshUser,
+                        "NexaVault链上购买口令卡:" + planCode + "(" + mchOrderNo + ")",
+                        "system_pay"
+                );
+            }
+            return;
+        }
 
         if ("unlock".equalsIgnoreCase(orderType)) {
             String recId = trimToEmpty(recommendationId);
@@ -1135,15 +1203,25 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             String planCode, String recommendationId, TianwenH5User user, String lang, BigDecimal customAmountUsd) {
         boolean en = "en".equals(lang);
         switch (planCode) {
+            case "pass_72h":
+            case "weekend_72h":
+            case "72h":
+                return new PlanSpec(
+                        "guest_pass", "pass_72h",
+                        en ? "Tianwen 72-Hour Weekend Pass (No Sign-Up)" : "天问 72小时周末看球口令卡",
+                        null, 3, 3,
+                        parsePositiveDecimal(payProperties.getPass72hUsdAmount(), "1.99"),
+                        parsePositiveDecimal(payProperties.getPass72hCnyAmount(), "14.50")
+                );
             case "unlock":
                 throw new ServiceException(en
-                        ? "Single-match unlock has been retired. Sign in for 7-day free all-access or choose Monthly / Quarterly / Yearly Pass."
-                        : "单场付费解锁已下线，登录即享 7 天全站免解锁直看，或开通月卡 / 季卡 / 年卡");
+                        ? "Single-match unlock has been retired. Try our $1.99 72-Hour Pass or Monthly / Quarterly / Yearly Membership."
+                        : "单场付费解锁已下线，推荐购买 $1.99 72小时看球口令卡，或开通月卡 / 季卡 / 年卡");
             case "weekly":
             case "week_pass":
                 throw new ServiceException(en
-                        ? "Weekly pass has been retired. Sign in for 7-day free access or choose Monthly (9.9U) / Quarterly (19.9U) / Yearly (39.9U)."
-                        : "周卡已下线，登录即享 7 天免费直看，续费请选择月卡（9.9U）/ 季卡（19.9U）/ 年卡（39.9U）");
+                        ? "Weekly pass has been retired. Choose 72-Hour Pass ($1.99) or Monthly (9.9U) / Quarterly (19.9U) / Yearly (39.9U)."
+                        : "周卡已下线，推荐 72小时看球口令卡（1.99U）或月卡（9.9U）/ 季卡（19.9U）/ 年卡（39.9U）");
             case "monthly":
             case "month":
             case "vip":
@@ -1267,7 +1345,48 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         m.put("expireAt", o.getExpireAt());
         m.put("paidAt", o.getPaidAt() == null ? null : o.getPaidAt().format(ISO_FMT));
         m.put("createdAt", o.getCreatedAt() == null ? null : o.getCreatedAt().format(ISO_FMT));
+        if (passCodeService != null && "PAID".equalsIgnoreCase(o.getStatus())) {
+            Map<String, Object> issuedPass = passCodeService.findByOrderNo(o.getMchOrderNo());
+            if (issuedPass != null && issuedPass.get("passCode") != null) {
+                m.put("passCode", issuedPass.get("passCode"));
+                m.put("passExpireAt", issuedPass.get("expireAt"));
+                m.put("passDurationHours", issuedPass.get("durationHours"));
+            }
+        }
         return m;
+    }
+
+    /**
+     * 判断指定套餐是否支持免注册游客直接下单购买通行口令。
+     */
+    private boolean isGuestPassPlan(String planCode) {
+        if (planCode == null) return false;
+        return switch (planCode) {
+            case "pass_72h", "weekend_72h", "72h",
+                 "monthly", "month", "vip",
+                 "quarterly", "quarter",
+                 "yearly", "year", "king", "supreme" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * 根据套餐编码与天数解析口令有效小时数。
+     */
+    private int resolvePassDurationHours(String planCode, int vipDays) {
+        if ("pass_72h".equalsIgnoreCase(planCode)) {
+            return Math.max(1, payProperties.getPass72hHours());
+        }
+        if ("monthly".equalsIgnoreCase(planCode)) {
+            return Math.max(1, payProperties.getMonthlyDays()) * 24;
+        }
+        if ("quarterly".equalsIgnoreCase(planCode)) {
+            return Math.max(1, payProperties.getQuarterlyDays()) * 24;
+        }
+        if ("yearly".equalsIgnoreCase(planCode)) {
+            return Math.max(1, payProperties.getYearlyDays()) * 24;
+        }
+        return Math.max(1, vipDays > 0 ? vipDays : 3) * 24;
     }
 
     private String resolveNotifyUrl(String requestOrigin) {

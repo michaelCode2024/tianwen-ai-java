@@ -18,6 +18,10 @@ public class TianwenPayProperties {
     private String unlockUsdAmount = "1.50";
     private String unlockCnyAmount = "9.90";
 
+    private String pass72hUsdAmount = "1.99";
+    private String pass72hCnyAmount = "14.50";
+    private int pass72hHours = 72;
+
     private String monthlyUsdAmount = "9.90";
     private String monthlyCnyAmount = "72.00";
     private int monthlyDays = 30;
@@ -75,6 +79,18 @@ public class TianwenPayProperties {
 
     public String getUnlockCnyAmount() { return unlockCnyAmount; }
     public void setUnlockCnyAmount(String unlockCnyAmount) { this.unlockCnyAmount = unlockCnyAmount; }
+
+    /** 获取免注册 72 小时周末看球口令卡 USD 售价（默认 1.99）。 */
+    public String getPass72hUsdAmount() { return pass72hUsdAmount; }
+    public void setPass72hUsdAmount(String pass72hUsdAmount) { this.pass72hUsdAmount = pass72hUsdAmount; }
+
+    /** 获取免注册 72 小时周末看球口令卡 CNY 参考价（默认 14.50）。 */
+    public String getPass72hCnyAmount() { return pass72hCnyAmount; }
+    public void setPass72hCnyAmount(String pass72hCnyAmount) { this.pass72hCnyAmount = pass72hCnyAmount; }
+
+    /** 获取免注册周末看球口令卡有效小时数（默认 72 小时）。 */
+    public int getPass72hHours() { return pass72hHours; }
+    public void setPass72hHours(int pass72hHours) { this.pass72hHours = pass72hHours; }
 
     /** 获取月卡全站畅看 USD 售价（默认 9.90）。 */
     public String getMonthlyUsdAmount() { return monthlyUsdAmount; }

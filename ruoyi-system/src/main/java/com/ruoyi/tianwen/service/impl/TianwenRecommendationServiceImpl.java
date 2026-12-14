@@ -60,6 +60,12 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   private static final long LIST_FRESH_MILLIS = 45_000L;
   private static final long LIST_STALE_MILLIS = 1_800_000L;
   private static final int MAX_LIST_CACHE_SIZE = 200;
+  private static final int DAILY_FREE_LIMIT = 2;
+  private static final long DAILY_FREE_CACHE_MILLIS = 60_000L;
+  private volatile String dailyFreeCacheDate = "";
+  private volatile long dailyFreeCacheExpireAt = 0L;
+  private volatile Set<String> dailyFreeMatchIds = Collections.emptySet();
+  private volatile Set<String> dailyFreeRecIds = Collections.emptySet();
   private final AtomicLong cacheEpoch = new AtomicLong(0L);
   private final Map<String, StatsCacheValue> statsCache = new ConcurrentHashMap<>();
   private final Map<String, ListCacheValue> listCache = new ConcurrentHashMap<>();
@@ -1318,8 +1324,10 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     for (Map<String, Object> row : rows) {
       String mid = str(row.get("match_id"));
       if (!mid.isEmpty()) seenMatchIds.add(mid);
-      boolean allowed = predictionAllowed(user, row, unlockedMatches);
+      boolean dailyFree = !TianwenPredictionView.settled(row) && isDailyFreeMatchId(mid);
+      boolean allowed = predictionAllowed(user, row, unlockedMatches, dailyFree);
       Map<String, Object> view = TianwenPredictionView.fromRow(row, allowed);
+      view.put("dailyFree", dailyFree);
       view.putIfAbsent("sport", "football");
       items.add(view);
     }
@@ -1381,9 +1389,12 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       Map<String, Object> rec, TianwenH5User user, Set<String> unlockedRecIds) {
     String id = recId(rec);
     boolean manuallyUnlocked = user != null && unlockedRecIds.contains(id);
+    boolean dailyFree = isDailyFreeRow(rec);
     boolean allowed = false;
     try {
-      TianwenAccessResult access = accessPolicyService.check(user, rec, manuallyUnlocked);
+      Map<String, Object> gateRec = new LinkedHashMap<>(rec);
+      gateRec.put("dailyFree", dailyFree);
+      TianwenAccessResult access = accessPolicyService.check(user, gateRec, manuallyUnlocked);
       allowed = access != null && access.isAllowed();
     } catch (Exception ignored) {
       allowed = false;
@@ -1392,6 +1403,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     Map<String, Object> market = new LinkedHashMap<>();
     market.put("label", blankDefault(str(rec.get("market")), "亚盘"));
     market.put("locked", !allowed);
+    market.put("dailyFree", dailyFree);
     if (allowed) {
       market.put("direction", rec.get("direction"));
       market.put("available", rec.get("direction") != null && !str(rec.get("direction")).isBlank());
@@ -1412,6 +1424,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     view.put("stage", rec.get("stage"));
     view.put("rate", rec.get("rate"));
     view.put("locked", !allowed);
+    view.put("dailyFree", dailyFree);
     view.put("markets", List.of(market));
     return view;
   }
@@ -1678,11 +1691,12 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   }
 
   private boolean predictionAllowed(
-      TianwenH5User user, Map<String, Object> row, Set<String> unlockedMatches) {
+      TianwenH5User user, Map<String, Object> row, Set<String> unlockedMatches, boolean dailyFree) {
     Map<String, Object> gate = new LinkedHashMap<>();
     gate.put("result_status", TianwenPredictionView.settled(row) ? "1" : "0");
     gate.put("is_latest", "1");
     gate.put("rate", null);
+    gate.put("dailyFree", dailyFree);
     boolean unlocked = unlockedMatches.contains(str(row.get("match_id")));
     TianwenAccessResult access = accessPolicyService.check(user, gate, unlocked);
     return access != null && access.isAllowed();
@@ -2576,12 +2590,103 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     m.put("result", new LinkedHashMap<>(Map.of("label", label, "className", clazz)));
   }
 
-  /** V17：列表/首页/详情统一使用会员权限中心。 */
+  /**
+   * 计算并缓存当日公开免费场集合（上海时区自然日维度，最多挑选 2 场高信心且具备完整分析方向的待开赛赛事）。
+   */
+  private void ensureDailyFreePool() {
+    long now = System.currentTimeMillis();
+    String today = LocalDate.now(SHANGHAI_ZONE).toString();
+    if (today.equals(dailyFreeCacheDate) && now < dailyFreeCacheExpireAt) {
+      return;
+    }
+    synchronized (this) {
+      long recheckNow = System.currentTimeMillis();
+      if (today.equals(dailyFreeCacheDate) && recheckNow < dailyFreeCacheExpireAt) {
+        return;
+      }
+      Set<String> matchIds = new LinkedHashSet<>();
+      Set<String> recIds = new LinkedHashSet<>();
+      try {
+        List<Map<String, Object>> candidates =
+            loadMergedUpcoming(
+                List.of("jiebao", "nami"),
+                "all",
+                "",
+                80D,
+                null,
+                "",
+                "match_time");
+        List<Map<String, Object>> featuredPool =
+            pickBalancedUpcoming(candidates, Math.min(candidates.size(), 20));
+        List<Map<String, Object>> sorted = new ArrayList<>(featuredPool.isEmpty() ? candidates : featuredPool);
+        sorted.sort(
+            Comparator.<Map<String, Object>>comparingInt(
+                    r -> hasCompletePrediction(r) ? 0 : 1)
+                .thenComparingDouble(
+                    r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
+                .thenComparing(r -> str(r.get("match_time"))));
+        for (Map<String, Object> row : sorted) {
+          if (matchIds.size() >= DAILY_FREE_LIMIT && recIds.size() >= DAILY_FREE_LIMIT) {
+            break;
+          }
+          String mid = str(row.get("match_id"));
+          String rid = recId(row);
+          if (!mid.isEmpty()) {
+            if (matchIds.contains(mid)) {
+              continue;
+            }
+            if (matchIds.size() < DAILY_FREE_LIMIT) {
+              matchIds.add(mid);
+              if (!rid.isEmpty()) recIds.add(rid);
+            }
+          } else if (!rid.isEmpty() && recIds.size() < DAILY_FREE_LIMIT) {
+            recIds.add(rid);
+          }
+        }
+      } catch (Exception ex) {
+        log.debug("计算每日公开免费场集合异常: {}", ex.getMessage());
+      }
+      this.dailyFreeMatchIds = Collections.unmodifiableSet(matchIds);
+      this.dailyFreeRecIds = Collections.unmodifiableSet(recIds);
+      this.dailyFreeCacheDate = today;
+      this.dailyFreeCacheExpireAt = System.currentTimeMillis() + DAILY_FREE_CACHE_MILLIS;
+    }
+  }
+
+  private boolean hasCompletePrediction(Map<String, Object> row) {
+    if (row == null) return false;
+    String dir = str(row.get("direction"));
+    return !dir.isEmpty() && !"解锁后查看".equals(dir) && !"-".equals(dir);
+  }
+
+  private boolean isDailyFreeMatchId(String matchId) {
+    if (matchId == null || matchId.isBlank()) return false;
+    ensureDailyFreePool();
+    return dailyFreeMatchIds.contains(matchId.trim());
+  }
+
+  private boolean isDailyFreeRow(Map<String, Object> row) {
+    if (row == null) return false;
+    if (!"0".equals(str(row.getOrDefault("result_status", "0")))) {
+      return false;
+    }
+    ensureDailyFreePool();
+    String mid = str(row.get("match_id"));
+    if (!mid.isEmpty() && dailyFreeMatchIds.contains(mid)) {
+      return true;
+    }
+    String rid = recId(row);
+    return !rid.isEmpty() && dailyFreeRecIds.contains(rid);
+  }
+
+  /** V17：列表/首页/详情统一使用会员权限中心（叠加每日 2 场公开免费场与看球口令放行）。 */
   private Map<String, Object> mask(
       Map<String, Object> item, TianwenH5User user, boolean manuallyUnlocked) {
 
     Map<String, Object> m = deepCopy(item);
     TianwenSportsDict.enrichBilingualFields(m);
+    boolean dailyFree = isDailyFreeRow(m);
+    m.put("dailyFree", dailyFree);
 
     TianwenAccessResult access;
     try {
@@ -2759,14 +2864,20 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         ? LocalDateTime.of(2099, 12, 31, 23, 59, 59)
         : (u == null ? null : u.getVipExpireAt());
 
+    Map<String, Object> passInfo = TianwenPassContext.get();
+    boolean passActive = passInfo != null && Boolean.TRUE.equals(passInfo.get("valid"));
+
     a.put("vipLevel", effective.getLevel());
     a.put("vipName", effective.getLabel());
     a.put("vipActive", vipActive);
     a.put("vipStartAt", u == null ? null : u.getVipStartAt());
     a.put("vipExpireAt", effectiveExpireAt);
     a.put("vipMaxFreeRate", effective.getMaxFreeRate());
-    a.put("vipAllAccess", vipActive || effective.isAllAccess());
+    a.put("vipAllAccess", vipActive || passActive || effective.isAllAccess());
     a.put("whitelisted", whitelisted);
+    a.put("passActive", passActive);
+    a.put("passCode", passActive ? passInfo.get("passCode") : null);
+    a.put("passExpireAt", passActive ? passInfo.get("expireAt") : null);
 
     // 调试/前端展示都很有用：保留数据库原始等级
     a.put("rawVipLevel", rawLevel.getLevel());

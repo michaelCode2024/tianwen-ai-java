@@ -32,6 +32,9 @@ public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyServi
     if (isWhitelisted(user)) {
       return allow("whitelist_vip", "白名单顶配全站畅看", user, TianwenVipLevel.SUPREME, true, null, rate);
     }
+    if (TianwenPassContext.hasValidPass()) {
+      return allow("pass_code", "看球口令全站畅看", user, TianwenVipLevel.SUPREME, true, null, rate);
+    }
     TianwenVipLevel raw = TianwenVipLevel.of(user == null ? null : user.getVipLevel());
     boolean active = isVipActive(user);
     TianwenVipLevel level = active ? raw : TianwenVipLevel.NORMAL;
@@ -39,6 +42,8 @@ public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyServi
       return allow("settled_public", "已结算推荐公开查看", user, level, active, null, rate);
     if ("9".equals(status))
       return allow("history_public", "历史推荐公开查看", user, level, active, null, rate);
+    if (Boolean.TRUE.equals(rec.get("dailyFree")))
+      return allow("daily_free", "每日公开免费场", user, level, active, null, rate);
     if (unlocked) return allow("manual_unlock", "本场已单独解锁", user, level, active, null, rate);
     // 任意未过期付费会员等级（含历史 VIP/SVIP/至尊）均平滑享全站全分数段畅看权限
     if (level != TianwenVipLevel.NORMAL)
@@ -46,7 +51,7 @@ public class TianwenAccessPolicyServiceImpl implements ITianwenAccessPolicyServi
     return new TianwenAccessResult(
         false,
         "unlock_required",
-        "当前推荐需要解锁或升级会员",
+        "当前推荐需要解锁或开通会员",
         level,
         active,
         TianwenVipLevel.requiredForRate(rate),
