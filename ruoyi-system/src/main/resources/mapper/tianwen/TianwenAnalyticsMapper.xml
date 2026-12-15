@@ -602,12 +602,13 @@
         FROM football_ai_recommend_record r
         <where>
             <include refid="AnalyticsBaseFilters"/>
+            AND r.rate &gt;= 90
         </where>
         ) x
         GROUP BY bucket_code, bucket_label
         ORDER BY FIELD(
         bucket_code,
-        'lt80','80_85','85_90','90_93','93_95','95_98','98_100'
+        '90_93','93_95','95_98','98_100'
         )
     </select>
 
