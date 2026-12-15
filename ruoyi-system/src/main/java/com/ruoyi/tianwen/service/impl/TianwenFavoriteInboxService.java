@@ -390,7 +390,7 @@ public class TianwenFavoriteInboxService {
     }
 
     private TianwenH5User requireUser(String token) {
-        TianwenH5User user = userService.getUserByToken(token);
+        TianwenH5User user = userService.currentUser(token);
         if (user == null || user.getId() == null) {
             throw new ServiceException("请先登录", 401);
         }
