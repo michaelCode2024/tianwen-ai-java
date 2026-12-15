@@ -2464,7 +2464,36 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       String goalBias = direction.contains("大") ? "偏大分" : (direction.contains("小") ? "偏小分" : "标准节奏");
       Double totalGoal = "大小分".equals(market) && line != null ? line : 222.5;
       String projScore = str(row.get("final_score"));
-      List<String> scores = projScore.contains("-") ? List.of(projScore) : List.of("114-109", "111-106");
+      List<String> scores;
+      if (projScore.contains("-")) {
+        scores = List.of(projScore);
+      } else {
+        int baseTotal = (int) Math.round(totalGoal);
+        if ("大小分".equals(market) && line != null) {
+          baseTotal = direction.contains("大")
+              ? (int) Math.ceil(line) + 6
+              : (direction.contains("小") ? Math.max(160, (int) Math.floor(line) - 6) : baseTotal);
+        }
+        int margin = 5;
+        if ("让分".equals(market) && line != null) {
+          margin = Math.max(4, Math.min(14, (int) Math.round(Math.abs(line)) + 2));
+        }
+        int high1 = (baseTotal + margin + 1) / 2;
+        int low1 = baseTotal - high1;
+        int high2 = Math.max(70, high1 - 3);
+        int low2 = Math.max(65, low1 - 3);
+        if (direction.contains("客胜") || direction.contains("主负")) {
+          scores = List.of(low1 + "-" + high1, low2 + "-" + high2);
+        } else if (direction.contains("主胜")) {
+          scores = List.of(high1 + "-" + low1, high2 + "-" + low2);
+        } else {
+          int t1a = (baseTotal + 3) / 2;
+          int t1b = baseTotal - t1a;
+          int t2a = Math.max(70, t1a - 2);
+          int t2b = Math.max(68, t1b - 2);
+          scores = List.of(t1a + "-" + t1b, t2a + "-" + t2b);
+        }
+      }
       Map<String, Object> script = new LinkedHashMap<>();
       script.put("winner", winner);
       script.put("goal_bias", goalBias);
