@@ -210,12 +210,12 @@ final class TianwenQuantAnalysisGenerator {
     out.put("headlineEn", today + " Quant Market Briefing · Odds & Value Scan");
     out.put(
         "summaryZh",
-        "今日纳米与捷报双模型已完成赛前盘口扫描，严格聚焦足球 90+、篮球 88+ 高置信度场次的欧亚赔率折算偏差与临场水位收敛节奏，建议优先关注赛前锁定主推。");
+        "今日纳米与捷报双模型已完成赛前盘口扫描，严格聚焦足篮 90+ 高置信度场次的欧亚赔率折算偏差与临场水位收敛节奏，建议优先关注赛前锁定主推。");
     out.put(
         "summaryEn",
-        "Dual-engine pre-match scan is complete for today, strictly highlighting Football 90+ & Basketball 88+ high-confidence fixtures with notable odds divergence. Prioritize locked pre-match primary signals.");
-    out.put("sweetSpotZh", "高胜率策略区间：赛前主推（推荐分钟 ≤ 0）· 足球 ≥ 90 分 / 篮球 ≥ 88 分");
-    out.put("sweetSpotEn", "Core Strategy Window: Pre-match primary picks (minute ≤ 0) · Football ≥ 90 / Basketball ≥ 88");
+        "Dual-engine pre-match scan is complete for today, strictly highlighting 90+ high-confidence Football & Basketball fixtures with notable odds divergence. Prioritize locked pre-match primary signals.");
+    out.put("sweetSpotZh", "高胜率策略区间：赛前主推（推荐分钟 ≤ 0）且足篮评分均 ≥ 90 分");
+    out.put("sweetSpotEn", "Core Strategy Window: Pre-match primary picks (minute ≤ 0) with score ≥ 90");
     out.put("highlightsZh", List.of("双模型实时校准欧亚水位", "严格锁定赛前主推防滚球追高", "支持 6 语种实时语音播报"));
     out.put("highlightsEn", List.of("Dual-model odds calibration", "Strict pre-match signal locking", "6-language free audio briefing"));
     out.put("audioUrlZh", "/api/h5/ai-tts?type=briefing&lang=zh");
@@ -226,30 +226,30 @@ final class TianwenQuantAnalysisGenerator {
         "es",
         Map.of(
             "headline", today + " Resumen Cuantitativo · Escaneo de Cuotas",
-            "summary", "El escaneo previo de doble modelo está listo para hoy, enfocándose estrictamente en Fútbol 90+ y Baloncesto 88+ con divergencia de probabilidad implícita.",
-            "sweetSpot", "Zona óptima: Pre-partido (minuto ≤ 0) · Fútbol ≥ 90 / Baloncesto ≥ 88",
+            "summary", "El escaneo previo de doble modelo está listo para hoy, enfocándose estrictamente en Fútbol y Baloncesto con índice 90+.",
+            "sweetSpot", "Zona óptima: Pre-partido (minuto ≤ 0) con índice ≥ 90",
             "highlights", List.of("Calibración dual de cuotas", "Bloqueo estricto pre-partido", "Audio gratuito en 6 idiomas")));
     i18n.put(
         "ja",
         Map.of(
             "headline", today + " 定量マーケット速報 · オッズ乖離スキャン",
-            "summary", "本日のデュアルモデル試合前スキャンが完了しました。サッカー90+・バスケ88+の高信頼度試合を厳選しています。",
-            "sweetSpot", "推奨レンジ：試合前本命（経過 ≤ 0）・サッカー ≥ 90 / バスケ ≥ 88",
+            "summary", "本日のデュアルモデル試合前スキャンが完了しました。サッカー・バスケともにAI指数90+の高信頼度試合を厳選しています。",
+            "sweetSpot", "推奨レンジ：試合前本命（経過 ≤ 0）かつ指数 ≥ 90",
             "highlights", List.of("デュアルモデル確率較正", "試合前シグナル厳格ロック", "6言語無料音声ブリーフィング")));
     i18n.put(
         "ko",
         Map.of(
             "headline", today + " 정량 마켓 브리핑 · 배당 괴리 스캔",
-            "summary", "오늘 듀얼 모델 경기 전 스캔이 완료되었습니다. 축구 90+ 및 농구 88+ 고신뢰 핵심 경기를 우선 확인하세요.",
-            "sweetSpot", "핵심 구간: 경기 전 주력 추천(분 ≤ 0) · 축구 ≥ 90 / 농구 ≥ 88",
+            "summary", "오늘 듀얼 모델 경기 전 스캔이 완료되었습니다. 축구·농구 모두 AI 지수 90+ 고신뢰 핵심 경기를 우선 확인하세요.",
+            "sweetSpot", "핵심 구간: 경기 전 주력 추천(분 ≤ 0) 및 지수 ≥ 90",
             "highlights", List.of("듀얼 모델 실시간 배당 보정", "경기 전 주력 시그널 엄격 고정", "6개 국어 무료 음성 브리핑")));
     i18n.put(
         "pt",
         Map.of(
             "headline", today + " Resumo Quantitativo · Análise de Odds",
-            "summary", "A varredura pré-jogo de duplo modelo foi concluída hoje, focando estritamente em Futebol 90+ e Basquete 88+ com divergência de probabilidade implícita.",
-            "sweetSpot", "Faixa ideal: Pré-jogo (minuto ≤ 0) · Futebol ≥ 90 / Basquete ≥ 88",
-            "highlights", List.of("Calibración dupla de odds", "Bloqueio estrito pré-jogo", "Áudio gratuito em 6 idiomas")));
+            "summary", "A varredura pré-jogo de duplo modelo foi concluída hoje, focando estritamente em Futebol e Basquete com índice 90+.",
+            "sweetSpot", "Faixa ideal: Pré-jogo (minuto ≤ 0) com índice ≥ 90",
+            "highlights", List.of("Calibração dupla de odds", "Bloqueio estrito pré-jogo", "Áudio gratuito em 6 idiomas")));
     out.put("i18n", i18n);
     return out;
   }

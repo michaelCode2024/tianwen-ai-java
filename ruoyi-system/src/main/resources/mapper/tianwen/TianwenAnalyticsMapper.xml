@@ -60,13 +60,7 @@
         <where>
             <include refid="AnalyticsBaseFilters"/>
 
-            AND (
-                ((r.sport = 'basketball' OR r.market IN ('让分','大小分','胜负')) AND r.rate &gt;= 88)
-                OR
-                ((r.sport IS NULL OR r.sport = '' OR r.sport != 'basketball')
-                 AND (r.market IS NULL OR r.market NOT IN ('让分','大小分','胜负'))
-                 AND r.rate &gt;= 90)
-            )
+            AND r.rate &gt;= 90
 
             <if test="q.minRate != null">
                 AND r.rate &gt;= #{q.minRate}
