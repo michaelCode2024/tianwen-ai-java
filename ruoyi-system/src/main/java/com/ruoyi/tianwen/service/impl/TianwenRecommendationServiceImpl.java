@@ -54,12 +54,12 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
 
-  // 推荐统计与公共列表采用 SWR：45 秒内直接命中，45 秒~30 分钟先秒返旧缓存并后台单飞刷新，配合定时预热杜绝冷查询卡顿。
-  private static final long STATS_FRESH_MILLIS = 45_000L;
+  // 推荐统计与公共列表采用 SWR：60 秒内直接命中（与 60s 抓数周期对齐），60 秒~30 分钟先秒返旧缓存并后台单飞刷新，配合定时预热杜绝冷查询卡顿。
+  private static final long STATS_FRESH_MILLIS = 60_000L;
   private static final long STATS_STALE_MILLIS = 1_800_000L;
-  private static final long LIST_FRESH_MILLIS = 45_000L;
+  private static final long LIST_FRESH_MILLIS = 60_000L;
   private static final long LIST_STALE_MILLIS = 1_800_000L;
-  private static final int MAX_LIST_CACHE_SIZE = 200;
+  private static final int MAX_LIST_CACHE_SIZE = 400;
   private static final int DAILY_FREE_LIMIT = 2;
   private static final long DAILY_FREE_CACHE_MILLIS = 60_000L;
   private volatile String dailyFreeCacheDate = "";
@@ -111,19 +111,31 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     CompletableFuture.runAsync(this::refreshCoreCaches);
   }
 
-  @Scheduled(fixedDelay = 45_000L, initialDelay = 15_000L)
+  @Scheduled(fixedDelay = 60_000L, initialDelay = 10_000L)
   public void scheduledRefreshCoreCaches() {
     refreshCoreCaches();
   }
 
   private void refreshCoreCaches() {
     try {
-      homeLatest(Map.of("min_rate", "80", "limit", "24"), null);
-      homeLatest(Map.of("min_rate", "80", "limit", "30"), null);
+      homeLatest(Map.of("min_rate", "90", "limit", "24"), null);
+      homeLatest(Map.of("min_rate", "90", "limit", "30"), null);
+      List<String> quickTabs = List.of("upcoming", "", "hit", "pending", "finished");
       for (String sport : List.of("football", "basketball")) {
         for (String model : List.of("jiebao", "nami")) {
-          list(Map.of("sport", sport, "model", model, "quick", "upcoming", "min_rate", "80", "page", "1", "page_size", "24"), null);
-          stats(Map.of("sport", sport, "model", model, "min_rate", "80"));
+          stats(Map.of("sport", sport, "model", model, "min_rate", "90"));
+          for (String quick : quickTabs) {
+            list(
+                Map.of(
+                    "sport", sport,
+                    "model", model,
+                    "quick", quick,
+                    "sort_by", "hot",
+                    "min_rate", "90",
+                    "page", "1",
+                    "page_size", "24"),
+                null);
+          }
         }
       }
       String today = LocalDate.now(SHANGHAI_ZONE).toString();
