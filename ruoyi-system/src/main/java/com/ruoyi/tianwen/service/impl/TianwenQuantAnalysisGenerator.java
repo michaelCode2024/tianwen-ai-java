@@ -210,12 +210,12 @@ final class TianwenQuantAnalysisGenerator {
     out.put("headlineEn", today + " Quant Market Briefing · Odds & Value Scan");
     out.put(
         "summaryZh",
-        "今日纳米与捷报双模型已完成赛前盘口扫描，重点聚焦高置信度 88+ 场次的欧亚赔率折算偏差与临场水位收敛节奏，建议优先关注赛前锁定主推。");
+        "今日纳米与捷报双模型已完成赛前盘口扫描，严格聚焦足球 90+、篮球 88+ 高置信度场次的欧亚赔率折算偏差与临场水位收敛节奏，建议优先关注赛前锁定主推。");
     out.put(
         "summaryEn",
-        "Dual-engine pre-match scan is complete for today, highlighting 88+ confidence fixtures with notable Asian-to-1X2 implied probability divergence. Prioritize locked pre-match primary signals.");
-    out.put("sweetSpotZh", "高胜率策略区间：赛前主推（推荐分钟 ≤ 0）且评分 ≥ 85");
-    out.put("sweetSpotEn", "Core Strategy Window: Pre-match primary picks (minute ≤ 0) with score ≥ 85");
+        "Dual-engine pre-match scan is complete for today, strictly highlighting Football 90+ & Basketball 88+ high-confidence fixtures with notable odds divergence. Prioritize locked pre-match primary signals.");
+    out.put("sweetSpotZh", "高胜率策略区间：赛前主推（推荐分钟 ≤ 0）· 足球 ≥ 90 分 / 篮球 ≥ 88 分");
+    out.put("sweetSpotEn", "Core Strategy Window: Pre-match primary picks (minute ≤ 0) · Football ≥ 90 / Basketball ≥ 88");
     out.put("highlightsZh", List.of("双模型实时校准欧亚水位", "严格锁定赛前主推防滚球追高", "支持 6 语种实时语音播报"));
     out.put("highlightsEn", List.of("Dual-model odds calibration", "Strict pre-match signal locking", "6-language free audio briefing"));
     out.put("audioUrlZh", "/api/h5/ai-tts?type=briefing&lang=zh");
@@ -226,30 +226,30 @@ final class TianwenQuantAnalysisGenerator {
         "es",
         Map.of(
             "headline", today + " Resumen Cuantitativo · Escaneo de Cuotas",
-            "summary", "El escaneo previo al partido de doble modelo está listo para hoy, destacando encuentros con índice 88+ y divergencia de probabilidad implícita.",
-            "sweetSpot", "Zona óptima: Selecciones pre-partido (minuto ≤ 0) con índice ≥ 85",
+            "summary", "El escaneo previo de doble modelo está listo para hoy, enfocándose estrictamente en Fútbol 90+ y Baloncesto 88+ con divergencia de probabilidad implícita.",
+            "sweetSpot", "Zona óptima: Pre-partido (minuto ≤ 0) · Fútbol ≥ 90 / Baloncesto ≥ 88",
             "highlights", List.of("Calibración dual de cuotas", "Bloqueo estricto pre-partido", "Audio gratuito en 6 idiomas")));
     i18n.put(
         "ja",
         Map.of(
             "headline", today + " 定量マーケット速報 · オッズ乖離スキャン",
-            "summary", "本日のデュアルモデル試合前スキャンが完了しました。AI指数88+かつオッズ期待値乖離のある注目試合を厳選しています。",
-            "sweetSpot", "推奨レンジ：試合前本命シグナル（経過時間 ≤ 0）かつ指数 ≥ 85",
+            "summary", "本日のデュアルモデル試合前スキャンが完了しました。サッカー90+・バスケ88+の高信頼度試合を厳選しています。",
+            "sweetSpot", "推奨レンジ：試合前本命（経過 ≤ 0）・サッカー ≥ 90 / バスケ ≥ 88",
             "highlights", List.of("デュアルモデル確率較正", "試合前シグナル厳格ロック", "6言語無料音声ブリーフィング")));
     i18n.put(
         "ko",
         Map.of(
             "headline", today + " 정량 마켓 브리핑 · 배당 괴리 스캔",
-            "summary", "오늘 듀얼 모델 경기 전 스캔이 완료되었습니다. AI 지수 88+ 및 내재 확률 괴리가 포착된 핵심 경기를 우선 확인하세요.",
-            "sweetSpot", "핵심 구간: 경기 전 주력 추천(추천 분 ≤ 0) 및 지수 ≥ 85",
+            "summary", "오늘 듀얼 모델 경기 전 스캔이 완료되었습니다. 축구 90+ 및 농구 88+ 고신뢰 핵심 경기를 우선 확인하세요.",
+            "sweetSpot", "핵심 구간: 경기 전 주력 추천(분 ≤ 0) · 축구 ≥ 90 / 농구 ≥ 88",
             "highlights", List.of("듀얼 모델 실시간 배당 보정", "경기 전 주력 시그널 엄격 고정", "6개 국어 무료 음성 브리핑")));
     i18n.put(
         "pt",
         Map.of(
             "headline", today + " Resumo Quantitativo · Análise de Odds",
-            "summary", "A varredura pré-jogo de duplo modelo foi concluída hoje, destacando partidas com índice 88+ e divergência de probabilidade implícita.",
-            "sweetSpot", "Faixa ideal: Palpites pré-jogo (minuto ≤ 0) com índice ≥ 85",
-            "highlights", List.of("Calibração dupla de odds", "Bloqueio estrito pré-jogo", "Áudio gratuito em 6 idiomas")));
+            "summary", "A varredura pré-jogo de duplo modelo foi concluída hoje, focando estritamente em Futebol 90+ e Basquete 88+ com divergência de probabilidade implícita.",
+            "sweetSpot", "Faixa ideal: Pré-jogo (minuto ≤ 0) · Futebol ≥ 90 / Basquete ≥ 88",
+            "highlights", List.of("Calibración dupla de odds", "Bloqueio estrito pré-jogo", "Áudio gratuito em 6 idiomas")));
     out.put("i18n", i18n);
     return out;
   }
