@@ -85,6 +85,9 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     private final TianwenOpsAlertService opsAlertService;
     private final TianwenPassCodeService passCodeService;
 
+    @Autowired(required = false)
+    private TianwenReferralService referralService;
+
     public TianwenPayServiceImpl(
             TianwenPayProperties payProperties,
             TianwenPayOrderMapper payOrderMapper,
@@ -936,6 +939,15 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
         if (userId != null && userId > 0L) {
             userService.evictUserCacheById(userId);
+            if (referralService != null) {
+                BigDecimal commissionBaseUsd = parsedActualAmt != null ? parsedActualAmt : effectiveUsd;
+                referralService.grantCommissionOnOrderPaid(
+                        userId,
+                        order.getMchOrderNo(),
+                        order.getOrderType(),
+                        commissionBaseUsd
+                );
+            }
         }
         if (opsAlertService != null) {
             order.setChainKey(nonEmptyOrDefault(chainKey, order.getChainKey()));

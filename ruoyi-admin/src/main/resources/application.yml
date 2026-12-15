@@ -7,7 +7,7 @@ ruoyi:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/ruoyi/uploadPath，Linux配置 /home/ruoyi/uploadPath）
-  profile: D:/ruoyi/uploadPath
+  profile: ${RUOYI_PROFILE:/home/ruoyi/uploadPath}
   # 获取ip地址开关
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
@@ -70,16 +70,16 @@ spring:
       # 热部署开关
       enabled: true
   data:
-    # redis 配置
+    # redis 配置（生产凭据由环境变量注入，不在仓库明文保存）
     redis:
       # 地址
-      host: 47.107.127.247
+      host: ${REDIS_HOST:127.0.0.1}
       # 端口，默认为6379
-      port: 6379
+      port: ${REDIS_PORT:6379}
       # 数据库索引
-      database: 0
+      database: ${REDIS_DATABASE:0}
       # 密码
-      password: ESGlbEyR5m&rV01
+      password: ${REDIS_PASSWORD:}
       # 连接超时时间
       timeout: 10s
       lettuce:
@@ -161,7 +161,7 @@ tianwen:
     default-model: jiebao
     paid-unlock-amount: '9.90'
     allow-manual-paid-unlock: false
-    payment-notify-secret: ''
+    payment-notify-secret: ${TIANWEN_PAYMENT_NOTIFY_SECRET:}
     export-key: ${TIANWEN_EXPORT_KEY:}
     admin-key: ${TIANWEN_ADMIN_KEY:}
     sso-base-url: ${SSO_BASE_URL:https://auth.kitspry.com}
@@ -191,9 +191,16 @@ tianwen:
     supreme-usd-amount: ${TIANWEN_PAY_SUPREME_USD:139.00}
     supreme-cny-amount: ${TIANWEN_PAY_SUPREME_CNY:998.00}
     supreme-days: ${TIANWEN_PAY_SUPREME_DAYS:30}
+    referral-commission-rate: ${TIANWEN_REFERRAL_RATE:0.25}
+    referral-web-base-url: ${TIANWEN_REFERRAL_WEB_URL:https://sports.kitspry.com}
   ops:
     bridge-url: ${OPS_BRIDGE_URL:}
     bridge-secret: ${OPS_BRIDGE_SECRET:}
     bot-token: ${TG_REPORT_BOT_TOKEN:}
     chat-id: ${TG_REPORT_CHAT_ID:}
     admin-url: ${TIANWEN_ADMIN_URL:https://sports-admin.kitspry.com}
+  seo:
+    indexnow-enabled: ${TIANWEN_INDEXNOW_ENABLED:false}
+    indexnow-key: ${TIANWEN_INDEXNOW_KEY:}
+    site-base-url: ${TIANWEN_SEO_SITE_URL:https://sports.kitspry.com}
+    indexnow-endpoint: ${TIANWEN_INDEXNOW_ENDPOINT:https://api.indexnow.org/indexnow}

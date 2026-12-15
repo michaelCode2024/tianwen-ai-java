@@ -4,11 +4,11 @@ spring:
         type: com.alibaba.druid.pool.DruidDataSource
         driverClassName: com.mysql.cj.jdbc.Driver
         druid:
-            # 主库数据源
+            # 主库数据源（生产连接与凭据由环境变量注入，不在仓库明文保存）
             master:
-                url: jdbc:mysql://47.107.127.247:3306/tianwen?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&connectTimeout=10000&socketTimeout=30000&tcpKeepAlive=true
-                username: root
-                password: YQ7mIIz&eQ$MLRg
+                url: ${MYSQL_URL:jdbc:mysql://127.0.0.1:3306/tianwen?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&connectTimeout=10000&socketTimeout=30000&tcpKeepAlive=true}
+                username: ${MYSQL_USERNAME:root}
+                password: ${MYSQL_PASSWORD:}
             # 从库数据源
             slave:
                 # 从数据源开关/默认关闭
@@ -42,13 +42,13 @@ spring:
             webStatFilter: 
                 enabled: true
             statViewServlet:
-                enabled: true
+                enabled: ${DRUID_STAT_VIEW_ENABLED:false}
                 # 设置白名单，不填则允许所有访问
                 allow:
                 url-pattern: /druid/*
-                # 控制台管理用户名和密码
-                login-username: ruoyi
-                login-password: 123456
+                # 控制台管理用户名和密码（开启时请务必通过环境变量设置强口令）
+                login-username: ${DRUID_ADMIN_USERNAME:}
+                login-password: ${DRUID_ADMIN_PASSWORD:}
             filter:
                 stat:
                     enabled: true
