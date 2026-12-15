@@ -73,6 +73,11 @@ public class TokenService
                 String uuid = (String) claims.get(Constants.LOGIN_USER_KEY);
                 String userKey = getTokenKey(uuid);
                 LoginUser user = redisCache.getCacheObject(userKey);
+                if (user != null && isUserTokenRevoked(user, claims))
+                {
+                    redisCache.deleteObject(userKey);
+                    return null;
+                }
                 return user;
             }
             catch (Exception e)
@@ -107,7 +112,7 @@ public class TokenService
     }
 
     /**
-     * 创建令牌
+     * 创建令牌（写入毫秒级签发时间戳 {@code iatMs} 以支持按用户吊销历史会话）。
      * 
      * @param loginUser 用户信息
      * @return 令牌
@@ -117,12 +122,115 @@ public class TokenService
         String token = IdUtils.fastUUID();
         loginUser.setToken(token);
         setUserAgent(loginUser);
+        long issuedAtMs = System.currentTimeMillis();
+        long revokedFloor = getUserRevokedBeforeMs(loginUser.getUserId());
+        if (revokedFloor >= issuedAtMs)
+        {
+            issuedAtMs = revokedFloor + 1L;
+        }
         refreshToken(loginUser);
+        if (loginUser.getLoginTime() == null || loginUser.getLoginTime() < issuedAtMs)
+        {
+            loginUser.setLoginTime(issuedAtMs);
+            redisCache.setCacheObject(getTokenKey(loginUser.getToken()), loginUser, expireTime, TimeUnit.MINUTES);
+        }
 
         Map<String, Object> claims = new HashMap<>();
         claims.put(Constants.LOGIN_USER_KEY, token);
         claims.put(Constants.JWT_USERNAME, loginUser.getUsername());
+        claims.put("iatMs", issuedAtMs);
         return createToken(claims);
+    }
+
+    /**
+     * 吊销指定用户的全部历史在线令牌（用于密码修改、管理员重置密码、停用或删除用户）。
+     *
+     * <p>在 Redis 中记录用户级吊销时间戳并尽力清理其存量 {@code login_tokens:*} 缓存条目，
+     * 保证该时间点及之前签发的 JWT 在 {@link #getLoginUser(HttpServletRequest)} 中立即失效。
+     *
+     * @param userId 目标用户 ID
+     */
+    public void revokeUserTokens(Long userId)
+    {
+        if (userId == null || redisCache == null)
+        {
+            return;
+        }
+        long nowMs = System.currentTimeMillis();
+        int ttlMinutes = Math.max(expireTime * 2, 1440);
+        redisCache.setCacheObject(getUserRevokedKey(userId), nowMs, ttlMinutes, TimeUnit.MINUTES);
+        try
+        {
+            Collection<String> keys = redisCache.keys(CacheConstants.LOGIN_TOKEN_KEY + "*");
+            if (keys != null && !keys.isEmpty())
+            {
+                for (String key : keys)
+                {
+                    LoginUser cached = redisCache.getCacheObject(key);
+                    if (cached != null && userId.equals(cached.getUserId()))
+                    {
+                        redisCache.deleteObject(key);
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            log.warn("按用户[{}]清理存量会话缓存失败，已通过吊销时间戳拦截: {}", userId, e.getMessage());
+        }
+    }
+
+    private boolean isUserTokenRevoked(LoginUser user, Claims claims)
+    {
+        if (user == null || user.getUserId() == null)
+        {
+            return false;
+        }
+        long revokedBeforeMs = getUserRevokedBeforeMs(user.getUserId());
+        if (revokedBeforeMs <= 0L)
+        {
+            return false;
+        }
+        long issuedAtMs = 0L;
+        if (claims != null && claims.get("iatMs") instanceof Number n)
+        {
+            issuedAtMs = n.longValue();
+        }
+        else if (user.getLoginTime() != null)
+        {
+            issuedAtMs = user.getLoginTime();
+        }
+        return issuedAtMs <= revokedBeforeMs;
+    }
+
+    private long getUserRevokedBeforeMs(Long userId)
+    {
+        if (userId == null || redisCache == null)
+        {
+            return 0L;
+        }
+        try
+        {
+            Object raw = redisCache.getCacheObject(getUserRevokedKey(userId));
+            if (raw instanceof Number n)
+            {
+                return n.longValue();
+            }
+            if (raw != null)
+            {
+                return Long.parseLong(String.valueOf(raw).trim());
+            }
+        }
+        catch (Exception ignored)
+        {
+            return 0L;
+        }
+        return 0L;
+    }
+
+    private String getUserRevokedKey(Long userId)
+    {
+        return CacheConstants.USER_TOKEN_REVOKED_KEY + userId;
     }
 
     /**

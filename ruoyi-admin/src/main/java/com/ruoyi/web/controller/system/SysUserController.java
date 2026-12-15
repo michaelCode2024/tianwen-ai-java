@@ -24,9 +24,11 @@ import com.ruoyi.common.core.domain.entity.SysRole;
 import com.ruoyi.common.core.domain.entity.SysUser;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.enums.UserStatus;
 import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.common.utils.StringUtils;
 import com.ruoyi.common.utils.poi.ExcelUtil;
+import com.ruoyi.framework.web.service.TokenService;
 import com.ruoyi.system.service.ISysDeptService;
 import com.ruoyi.system.service.ISysPostService;
 import com.ruoyi.system.service.ISysRoleService;
@@ -52,6 +54,9 @@ public class SysUserController extends BaseController
 
     @Autowired
     private ISysPostService postService;
+
+    @Autowired(required = false)
+    private TokenService tokenService;
 
     /**
      * 获取用户列表
@@ -172,7 +177,7 @@ public class SysUserController extends BaseController
     }
 
     /**
-     * 删除用户
+     * 删除用户并吊销被删除用户的全部在线会话令牌。
      */
     @PreAuthorize("@ss.hasPermi('system:user:remove')")
     @Log(title = "用户管理", businessType = BusinessType.DELETE)
@@ -183,11 +188,19 @@ public class SysUserController extends BaseController
         {
             return error("当前用户不能删除");
         }
-        return toAjax(userService.deleteUserByIds(userIds));
+        int rows = userService.deleteUserByIds(userIds);
+        if (rows > 0 && tokenService != null && userIds != null)
+        {
+            for (Long uid : userIds)
+            {
+                tokenService.revokeUserTokens(uid);
+            }
+        }
+        return toAjax(rows);
     }
 
     /**
-     * 重置密码
+     * 重置密码并立即吊销目标用户的存量会话令牌。
      */
     @PreAuthorize("@ss.hasPermi('system:user:resetPwd')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
@@ -198,11 +211,16 @@ public class SysUserController extends BaseController
         userService.checkUserDataScope(user.getUserId());
         user.setPassword(SecurityUtils.encryptPassword(user.getPassword()));
         user.setUpdateBy(getUsername());
-        return toAjax(userService.resetPwd(user));
+        int rows = userService.resetPwd(user);
+        if (rows > 0 && tokenService != null)
+        {
+            tokenService.revokeUserTokens(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     /**
-     * 状态修改
+     * 状态修改，停用账号时立即吊销目标用户的存量会话令牌。
      */
     @PreAuthorize("@ss.hasPermi('system:user:edit')")
     @Log(title = "用户管理", businessType = BusinessType.UPDATE)
@@ -212,7 +230,12 @@ public class SysUserController extends BaseController
         userService.checkUserAllowed(user);
         userService.checkUserDataScope(user.getUserId());
         user.setUpdateBy(getUsername());
-        return toAjax(userService.updateUserStatus(user));
+        int rows = userService.updateUserStatus(user);
+        if (rows > 0 && UserStatus.DISABLE.getCode().equals(user.getStatus()) && tokenService != null)
+        {
+            tokenService.revokeUserTokens(user.getUserId());
+        }
+        return toAjax(rows);
     }
 
     /**

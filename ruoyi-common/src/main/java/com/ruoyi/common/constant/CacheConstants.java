@@ -41,4 +41,19 @@ public class CacheConstants
      * 登录账户密码错误次数 redis key
      */
     public static final String PWD_ERR_CNT_KEY = "pwd_err_cnt:";
+
+    /**
+     * 用户会话吊销时间戳 redis key
+     */
+    public static final String USER_TOKEN_REVOKED_KEY = "user_token_revoked:";
+
+    /**
+     * 天问管理后台账号会话吊销时间戳 redis key
+     */
+    public static final String TIANWEN_ADMIN_REVOKED_KEY = "tw_admin_revoked:";
+
+    /**
+     * 天问管理后台单令牌吊销黑名单 redis key
+     */
+    public static final String TIANWEN_ADMIN_REVOKED_TOKEN_KEY = "tw_admin_revoked_tok:";
 }

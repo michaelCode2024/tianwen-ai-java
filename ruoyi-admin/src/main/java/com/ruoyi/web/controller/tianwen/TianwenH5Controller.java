@@ -2,6 +2,7 @@ package com.ruoyi.web.controller.tianwen;
 
 import com.ruoyi.common.annotation.Anonymous;
 import com.ruoyi.common.exception.ServiceException;
+import com.ruoyi.common.utils.ip.IpUtils;
 import com.ruoyi.system.domain.SysNotice;
 import com.ruoyi.system.service.ISysNoticeService;
 import com.ruoyi.tianwen.config.TianwenAiProperties;
@@ -422,7 +423,7 @@ public class TianwenH5Controller {
   }
 
   /**
-   * 提取客户端真实公网 IP，优先读取 Cloudflare 与反向代理透传请求头。
+   * 提取客户端真实公网 IP，仅当直连对端为回环或受信任内网反向代理时才采信转发请求头，防止伪造 IP 绕过限流。
    *
    * @param request HTTP 请求对象
    * @return 规范化后的客户端 IP 字符串
@@ -430,6 +431,10 @@ public class TianwenH5Controller {
   private static String resolveClientIp(HttpServletRequest request) {
     if (request == null) {
       return "";
+    }
+    String remoteAddr = request.getRemoteAddr() == null ? "" : request.getRemoteAddr().trim();
+    if (!IpUtils.isTrustedProxy(remoteAddr)) {
+      return remoteAddr;
     }
     String cfIp = request.getHeader("CF-Connecting-IP");
     if (cfIp != null && !cfIp.isBlank()) {
@@ -443,7 +448,7 @@ public class TianwenH5Controller {
     if (xff != null && !xff.isBlank()) {
       return xff.split(",")[0].trim();
     }
-    return request.getRemoteAddr() == null ? "" : request.getRemoteAddr().trim();
+    return remoteAddr;
   }
 
   /**
@@ -693,37 +698,102 @@ public class TianwenH5Controller {
         .build();
   }
 
+  /**
+   * 解析期望的请求源站地址，优先使用固定配置源站，仅在直连对端受信任且主机位于允许域名白名单时采信 {@code Origin}。
+   *
+   * @param request HTTP 请求对象
+   * @return 规范化后的受信任源站地址
+   */
   private String resolveExpectedOrigin(HttpServletRequest request) {
-    String originHeader = request.getHeader("Origin");
-    if (originHeader != null && !originHeader.isBlank()) {
-      String trimmed = originHeader.trim().replaceAll("/+$", "");
-      if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-        return trimmed;
+    String configured = properties == null ? "" : properties.resolvedPublicOrigin();
+    if (!configured.isEmpty()) {
+      return configured;
+    }
+    if (request != null && IpUtils.isTrustedProxy(request.getRemoteAddr())) {
+      String originHeader = request.getHeader("Origin");
+      String safeOrigin = parseAllowedOrigin(originHeader);
+      if (!safeOrigin.isEmpty()) {
+        return safeOrigin;
       }
     }
     return resolvePublicOrigin(request);
   }
 
+  /**
+   * 解析公开访问源站地址，优先使用固定配置源站，并仅在受信任代理且主机命中白名单时采信转发主机头。
+   *
+   * @param request HTTP 请求对象
+   * @return 规范化后的公开访问源站地址
+   */
   private String resolvePublicOrigin(HttpServletRequest request) {
-    String host = request.getHeader("X-Forwarded-Host");
+    String configured = properties == null ? "" : properties.resolvedPublicOrigin();
+    if (!configured.isEmpty()) {
+      return configured;
+    }
+    if (request == null) {
+      return "https://sports.kitspry.com";
+    }
+    boolean trustedProxy = IpUtils.isTrustedProxy(request.getRemoteAddr());
+    String host = null;
+    if (trustedProxy) {
+      host = request.getHeader("X-Forwarded-Host");
+      if (host != null && host.contains(",")) {
+        host = host.split(",")[0].trim();
+      }
+    }
     if (host == null || host.isBlank()) {
       host = request.getHeader("Host");
-    }
-    if (host != null && host.contains(",")) {
-      host = host.split(",")[0].trim();
-    }
-    String proto = request.getHeader("X-Forwarded-Proto");
-    if (proto != null && proto.contains(",")) {
-      proto = proto.split(",")[0].trim();
+      if (host != null && host.contains(",")) {
+        host = host.split(",")[0].trim();
+      }
     }
     if (host != null && !host.isBlank()) {
       host = host.trim();
-      if (host.startsWith("127.0.0.1") || host.startsWith("localhost")) {
-        return "http://" + host;
+      if (properties == null || properties.isAllowedHost(host)) {
+        if (host.startsWith("127.0.0.1") || host.startsWith("localhost")) {
+          return "http://" + host;
+        }
+        String proto = null;
+        if (trustedProxy) {
+          proto = request.getHeader("X-Forwarded-Proto");
+          if (proto != null && proto.contains(",")) {
+            proto = proto.split(",")[0].trim();
+          }
+        }
+        String safeProto = ("http".equalsIgnoreCase(proto)) ? "http" : "https";
+        return safeProto + "://" + host;
       }
-      return ((proto == null || proto.isBlank()) ? "https" : proto.trim()) + "://" + host;
     }
     return "https://sports.kitspry.com";
+  }
+
+  private String parseAllowedOrigin(String rawOrigin) {
+    if (rawOrigin == null || rawOrigin.isBlank()) {
+      return "";
+    }
+    String trimmed = rawOrigin.trim().replaceAll("/+$", "");
+    try {
+      java.net.URI uri = java.net.URI.create(trimmed);
+      String scheme = uri.getScheme();
+      String host = uri.getHost();
+      if (scheme == null || host == null) {
+        return "";
+      }
+      if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+        return "";
+      }
+      if (uri.getRawUserInfo() != null) {
+        return "";
+      }
+      int port = uri.getPort();
+      String hostWithPort = port > 0 ? (host + ":" + port) : host;
+      if (properties != null && !properties.isAllowedHost(hostWithPort)) {
+        return "";
+      }
+      return scheme.toLowerCase(java.util.Locale.ROOT) + "://" + hostWithPort.toLowerCase(java.util.Locale.ROOT);
+    } catch (Exception ignored) {
+      return "";
+    }
   }
 
   /**
@@ -830,6 +900,7 @@ public class TianwenH5Controller {
   private static final String ADMIN_SESSION_TYP = "tw_admin_session";
   private static final long ADMIN_SESSION_TTL_SEC = 7L * 24 * 60 * 60;
   private static final String ADMIN_FORBIDDEN_MSG = "当前账号暂无访问权限";
+  private final ConcurrentHashMap<String, Long> fallbackRevokedTokens = new ConcurrentHashMap<>();
 
   /**
    * 管理员 Google SSO 会话校验结果枚举。
@@ -1111,6 +1182,8 @@ public class TianwenH5Controller {
         outcome.displayName(),
         "",
         outcome.role(),
+        outcome.source(),
+        outcome.sessionFingerprint(),
         ADMIN_SESSION_TTL_SEC);
     if (sessionToken.isEmpty()) {
       return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -1248,7 +1321,7 @@ public class TianwenH5Controller {
       @RequestParam(value = "page", defaultValue = "1") int page,
       @RequestParam(value = "pageSize", defaultValue = "10") int pageSize,
       HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }
@@ -1272,7 +1345,7 @@ public class TianwenH5Controller {
   @PostMapping("/admin/accounts/create")
   public ResponseEntity<Map<String, Object>> adminCreateAccount(
       @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }
@@ -1296,7 +1369,7 @@ public class TianwenH5Controller {
   @PostMapping("/admin/accounts/review")
   public ResponseEntity<Map<String, Object>> adminReviewAccount(
       @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }
@@ -1320,16 +1393,16 @@ public class TianwenH5Controller {
   @PostMapping("/admin/accounts/status")
   public ResponseEntity<Map<String, Object>> adminUpdateAccountStatus(
       @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
+    if (denied != null) {
+      return denied;
+    }
     if (adminSessionHelper == null || adminAccountService == null) {
       return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
           .header("Cache-Control", "no-store")
           .body(Map.of("code", 503, "msg", "账号管理服务未装配"));
     }
     TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
-    ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
-    if (denied != null) {
-      return denied;
-    }
     return ResponseEntity.ok()
         .header("Cache-Control", "no-store")
         .body(adminAccountService.updateAccountStatus(body, session, resolveClientIp(request)));
@@ -1345,7 +1418,7 @@ public class TianwenH5Controller {
   @PostMapping("/admin/accounts/reset-password")
   public ResponseEntity<Map<String, Object>> adminResetAccountPassword(
       @RequestBody(required = false) Map<String, Object> body, HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }
@@ -1360,13 +1433,21 @@ public class TianwenH5Controller {
   }
 
   /**
-   * 注销分析后台管理员会话 Cookie。
+   * 注销分析后台管理员会话 Cookie，并立即吊销当前会话令牌防止退出后重放。
    *
    * @param request HTTP 请求对象
    * @return 成功响应并清除 {@code tw_admin_session} Cookie
    */
   @PostMapping("/admin/auth/logout")
   public ResponseEntity<Map<String, Object>> adminAuthLogout(HttpServletRequest request) {
+    if (adminSessionHelper != null) {
+      adminSessionHelper.revokeToken(request);
+    } else {
+      String token = readAdminSessionToken(request);
+      if (!token.isEmpty()) {
+        fallbackRevokedTokens.put(token, System.currentTimeMillis() + (ADMIN_SESSION_TTL_SEC * 1000L));
+      }
+    }
     String origin = resolvePublicOrigin(request);
     return ResponseEntity.ok()
         .header("Cache-Control", "no-store")
@@ -1384,17 +1465,36 @@ public class TianwenH5Controller {
   }
 
   private String signAdminSessionToken(SsoClaims claims) {
-    String secret = properties.resolvedSsoSharedSecret();
-    if (secret.isEmpty() || claims == null || claims.email.isEmpty()) {
+    if (claims == null || claims.email.isEmpty()) {
       return "";
     }
-    long now = System.currentTimeMillis() / 1000L;
+    if (adminSessionHelper != null) {
+      return adminSessionHelper.signSessionToken(
+          claims.email,
+          claims.email,
+          claims.name,
+          claims.picture,
+          "SUPER_ADMIN",
+          "GOOGLE_SSO",
+          "",
+          ADMIN_SESSION_TTL_SEC);
+    }
+    String secret = properties.resolvedSsoSharedSecret();
+    if (secret.isEmpty()) {
+      return "";
+    }
+    long nowMs = System.currentTimeMillis();
+    long now = nowMs / 1000L;
     com.alibaba.fastjson2.JSONObject payload = new com.alibaba.fastjson2.JSONObject();
     payload.put("typ", ADMIN_SESSION_TYP);
     payload.put("email", claims.email);
     payload.put("name", claims.name);
     payload.put("picture", claims.picture);
+    payload.put("role", "SUPER_ADMIN");
+    payload.put("source", "GOOGLE_SSO");
+    payload.put("jti", java.util.UUID.randomUUID().toString().replace("-", ""));
     payload.put("iat", now);
+    payload.put("iatMs", nowMs);
     payload.put("exp", now + ADMIN_SESSION_TTL_SEC);
     String bodyB64 =
         java.util.Base64.getUrlEncoder()
@@ -1434,6 +1534,10 @@ public class TianwenH5Controller {
     String token = readAdminSessionToken(request);
     String secret = properties.resolvedSsoSharedSecret();
     if (token.isEmpty() || secret.isEmpty() || !token.contains(".")) {
+      return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
+    }
+    Long revokedUntil = fallbackRevokedTokens.get(token);
+    if (revokedUntil != null && revokedUntil > System.currentTimeMillis()) {
       return new AdminSessionResult(AdminSessionState.UNAUTHENTICATED, null);
     }
     int idx = token.lastIndexOf('.');
@@ -1482,6 +1586,10 @@ public class TianwenH5Controller {
               email.trim().toLowerCase(java.util.Locale.ROOT),
               obj.getString("name") == null ? "" : obj.getString("name").trim(),
               obj.getString("picture") == null ? "" : obj.getString("picture").trim());
+      String tokenSource = obj.getString("source") == null ? "" : obj.getString("source").trim();
+      if (!tokenSource.isEmpty() && !"GOOGLE_SSO".equalsIgnoreCase(tokenSource)) {
+        return new AdminSessionResult(AdminSessionState.FORBIDDEN, claims);
+      }
       if (!properties.isAdminEmailAllowed(claims.email)) {
         return new AdminSessionResult(AdminSessionState.FORBIDDEN, claims);
       }
@@ -2161,7 +2269,30 @@ public class TianwenH5Controller {
   }
 
   /**
-   * 校验商用管理后台请求的管理员 Google SSO 白名单会话，未授权时直接返回 401/403 响应。
+   * 校验敏感管理接口的超管权限，要求当前会话已通过鉴权且角色为 {@code SUPER_ADMIN}。
+   *
+   * @param request HTTP 请求上下文
+   * @return 未登录返回 401，非超管或无权限返回 403；通过校验返回 {@code null}
+   */
+  private ResponseEntity<Map<String, Object>> verifySuperAdminAccess(HttpServletRequest request) {
+    if (adminSessionHelper != null) {
+      TianwenAdminSessionHelper.AdminSession session = adminSessionHelper.resolveSession(request);
+      ResponseEntity<Map<String, Object>> denied = adminSessionHelper.buildUnauthorizedResponse(session);
+      if (denied != null) {
+        return denied;
+      }
+      if (!session.isAllowed() || !"SUPER_ADMIN".equalsIgnoreCase(session.role)) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+            .header("Cache-Control", "no-store")
+            .body(Map.of("code", 403, "msg", ADMIN_FORBIDDEN_MSG));
+      }
+      return null;
+    }
+    return verifyCommercialAdminAccess(request);
+  }
+
+  /**
+   * 校验商用管理后台请求的管理员会话，未授权时直接返回 401/403 响应。
    *
    * @param request HTTP 请求上下文
    * @return 未通过鉴权时返回对应的 401/403 响应；已授权时返回 {@code null}
@@ -2254,7 +2385,7 @@ public class TianwenH5Controller {
       @PathVariable("id") Long id,
       @RequestBody(required = false) Map<String, Object> body,
       HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }
@@ -2346,7 +2477,7 @@ public class TianwenH5Controller {
   public ResponseEntity<Map<String, Object>> adminGeneratePassCode(
       @RequestBody(required = false) Map<String, Object> body,
       HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }
@@ -2461,7 +2592,7 @@ public class TianwenH5Controller {
       @PathVariable("id") Long id,
       @RequestBody(required = false) Map<String, Object> body,
       HttpServletRequest request) {
-    ResponseEntity<Map<String, Object>> denied = verifyCommercialAdminAccess(request);
+    ResponseEntity<Map<String, Object>> denied = verifySuperAdminAccess(request);
     if (denied != null) {
       return denied;
     }

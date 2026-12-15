@@ -31,7 +31,7 @@ public class IpUtils
     }
 
     /**
-     * 获取客户端IP
+     * 获取客户端IP（仅当直连对端为回环或受信任内网反向代理时才采信转发请求头，防止客户端伪造 IP）
      * 
      * @param request 请求对象
      * @return IP地址
@@ -42,30 +42,131 @@ public class IpUtils
         {
             return "unknown";
         }
-        String ip = request.getHeader("x-forwarded-for");
-        if (ip == null || ip.length() == 0 || "unknown".equalsIgnoreCase(ip))
+        String remoteAddr = request.getRemoteAddr();
+        if (!isTrustedProxy(remoteAddr))
         {
-            ip = request.getHeader("Proxy-Client-IP");
+            if (StringUtils.isBlank(remoteAddr))
+            {
+                return "unknown";
+            }
+            return normalizeLoopback(remoteAddr.trim());
         }
-        if (ip == null || ip.length() == 0 || "unknown".equalsIgnoreCase(ip))
-        {
-            ip = request.getHeader("X-Forwarded-For");
-        }
-        if (ip == null || ip.length() == 0 || "unknown".equalsIgnoreCase(ip))
-        {
-            ip = request.getHeader("WL-Proxy-Client-IP");
-        }
-        if (ip == null || ip.length() == 0 || "unknown".equalsIgnoreCase(ip))
+        String ip = request.getHeader("CF-Connecting-IP");
+        if (isUnknown(ip))
         {
             ip = request.getHeader("X-Real-IP");
         }
-
-        if (ip == null || ip.length() == 0 || "unknown".equalsIgnoreCase(ip))
+        if (isUnknown(ip))
         {
-            ip = request.getRemoteAddr();
+            ip = request.getHeader("x-forwarded-for");
         }
+        if (isUnknown(ip))
+        {
+            ip = request.getHeader("X-Forwarded-For");
+        }
+        if (isUnknown(ip))
+        {
+            ip = request.getHeader("Proxy-Client-IP");
+        }
+        if (isUnknown(ip))
+        {
+            ip = request.getHeader("WL-Proxy-Client-IP");
+        }
+        if (isUnknown(ip))
+        {
+            ip = remoteAddr;
+        }
+        if (StringUtils.isBlank(ip))
+        {
+            return "unknown";
+        }
+        return normalizeLoopback(getMultistageReverseProxyIp(ip).trim());
+    }
 
-        return "0:0:0:0:0:0:0:1".equals(ip) ? "127.0.0.1" : getMultistageReverseProxyIp(ip);
+    /**
+     * 判断直连对端地址是否属于本机回环或受信任的内网反向代理网段。
+     *
+     * <p>受信任范围包含 {@code 127.0.0.1}、IPv6 回环（{@code ::1}、{@code 0:0:0:0:0:0:0:1}）
+     * 及 RFC1918 私网段（{@code 10.0.0.0/8}、{@code 172.16.0.0/12}、{@code 192.168.0.0/16}）。
+     *
+     * @param remoteAddr HTTP 请求的直连对端 IP
+     * @return 属于受信任代理或回环地址返回 {@code true}，否则返回 {@code false}
+     */
+    public static boolean isTrustedProxy(String remoteAddr)
+    {
+        if (StringUtils.isBlank(remoteAddr))
+        {
+            return false;
+        }
+        String addr = remoteAddr.trim();
+        if (addr.startsWith("[") && addr.endsWith("]"))
+        {
+            addr = addr.substring(1, addr.length() - 1);
+        }
+        int zoneIdx = addr.indexOf('%');
+        if (zoneIdx > 0)
+        {
+            addr = addr.substring(0, zoneIdx);
+        }
+        if ("127.0.0.1".equals(addr)
+                || "::1".equals(addr)
+                || "0:0:0:0:0:0:0:1".equals(addr)
+                || "::ffff:127.0.0.1".equalsIgnoreCase(addr))
+        {
+            return true;
+        }
+        if (addr.regionMatches(true, 0, "::ffff:", 0, 7))
+        {
+            addr = addr.substring(7);
+        }
+        String[] parts = addr.split("\\.", -1);
+        if (parts.length != 4)
+        {
+            return false;
+        }
+        int[] octets = new int[4];
+        for (int i = 0; i < 4; i++)
+        {
+            if (parts[i].isEmpty() || parts[i].length() > 3)
+            {
+                return false;
+            }
+            try
+            {
+                int val = Integer.parseInt(parts[i]);
+                if (val < 0 || val > 255)
+                {
+                    return false;
+                }
+                octets[i] = val;
+            }
+            catch (NumberFormatException e)
+            {
+                return false;
+            }
+        }
+        if (octets[0] == 127)
+        {
+            return true;
+        }
+        if (octets[0] == 10)
+        {
+            return true;
+        }
+        if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+        {
+            return true;
+        }
+        return octets[0] == 192 && octets[1] == 168;
+    }
+
+    private static String normalizeLoopback(String ip)
+    {
+        if ("0:0:0:0:0:0:0:1".equals(ip) || "::1".equals(ip))
+        {
+            return "127.0.0.1";
+        }
+        return ip;
     }
 
     /**

@@ -34,6 +34,9 @@ public class TianwenAiProperties {
     private String ssoBaseUrl = "https://auth.kitspry.com";
     private String ssoSharedSecret = "";
     private String adminAllowedEmails = null;
+    private String publicOrigin = "";
+    private String adminPublicOrigin = "";
+    private String allowedHosts = "sports.kitspry.com,sports-admin.kitspry.com,admin.kitspry.com,localhost,127.0.0.1";
 
     public long getSessionSeconds(){return sessionSeconds;} public void setSessionSeconds(long v){sessionSeconds=v;}
     public int getFreeViewCount(){return freeViewCount;} public void setFreeViewCount(int v){freeViewCount=v;}
@@ -56,6 +59,9 @@ public class TianwenAiProperties {
     public String getSsoBaseUrl(){return ssoBaseUrl;} public void setSsoBaseUrl(String v){ssoBaseUrl=v;}
     public String getSsoSharedSecret(){return ssoSharedSecret;} public void setSsoSharedSecret(String v){ssoSharedSecret=v;}
     public String getAdminAllowedEmails(){return adminAllowedEmails;} public void setAdminAllowedEmails(String v){adminAllowedEmails=v;}
+    public String getPublicOrigin(){return publicOrigin;} public void setPublicOrigin(String v){publicOrigin=v;}
+    public String getAdminPublicOrigin(){return adminPublicOrigin;} public void setAdminPublicOrigin(String v){adminPublicOrigin=v;}
+    public String getAllowedHosts(){return allowedHosts;} public void setAllowedHosts(String v){allowedHosts=v;}
 
     /**
      * 解析统一登录中心基础地址（去除末尾斜杠）。
@@ -148,5 +154,89 @@ public class TianwenAiProperties {
             return false;
         }
         return allowed.contains(email.trim().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * 解析配置的固定公开源站地址（优先配置项 {@code tianwen.ai.public-origin}，其次环境变量 {@code TIANWEN_PUBLIC_ORIGIN}）。
+     *
+     * @return 去除末尾斜杠的公开源站地址，未配置时返回空字符串
+     */
+    public String resolvedPublicOrigin() {
+        String raw = (publicOrigin != null && !publicOrigin.isBlank())
+                ? publicOrigin
+                : System.getenv("TIANWEN_PUBLIC_ORIGIN");
+        return raw == null ? "" : raw.trim().replaceAll("/+$", "");
+    }
+
+    /**
+     * 解析配置的固定管理后台源站地址（优先配置项 {@code tianwen.ai.admin-public-origin}，其次环境变量 {@code TIANWEN_ADMIN_PUBLIC_ORIGIN}）。
+     *
+     * @return 去除末尾斜杠的管理后台源站地址，未配置时返回空字符串
+     */
+    public String resolvedAdminPublicOrigin() {
+        String raw = (adminPublicOrigin != null && !adminPublicOrigin.isBlank())
+                ? adminPublicOrigin
+                : System.getenv("TIANWEN_ADMIN_PUBLIC_ORIGIN");
+        return raw == null ? "" : raw.trim().replaceAll("/+$", "");
+    }
+
+    /**
+     * 解析允许作为回调或源站校验目标的主机白名单集合（统一转为小写）。
+     *
+     * @return 不可变的受信任主机集合
+     */
+    public Set<String> resolvedAllowedHosts() {
+        String raw = (allowedHosts != null && !allowedHosts.isBlank())
+                ? allowedHosts
+                : System.getenv("TIANWEN_ALLOWED_HOSTS");
+        if (raw == null || raw.isBlank()) {
+            raw = "sports.kitspry.com,sports-admin.kitspry.com,admin.kitspry.com,localhost,127.0.0.1";
+        }
+        Set<String> hosts = new LinkedHashSet<>();
+        for (String part : raw.split("[,;\\r\\n]+")) {
+            String clean = part == null ? "" : part.trim().toLowerCase(Locale.ROOT);
+            if (!clean.isEmpty()) {
+                hosts.add(clean);
+            }
+        }
+        return Collections.unmodifiableSet(hosts);
+    }
+
+    /**
+     * 校验给定主机名（可带端口号）是否属于受信任的允许域名集合。
+     *
+     * @param hostWithOptionalPort 待校验主机名或 {@code host:port}
+     * @return 匹配允许主机列表或后缀白名单时返回 {@code true}，否则返回 {@code false}
+     */
+    public boolean isAllowedHost(String hostWithOptionalPort) {
+        if (hostWithOptionalPort == null || hostWithOptionalPort.isBlank()) {
+            return false;
+        }
+        String clean = hostWithOptionalPort.trim().toLowerCase(Locale.ROOT);
+        if (clean.contains("/") || clean.contains("@") || clean.contains("\\") || clean.contains(" ")) {
+            return false;
+        }
+        String hostOnly = clean;
+        int colonIdx = clean.lastIndexOf(':');
+        if (colonIdx > 0 && clean.indexOf(']') < 0) {
+            String portPart = clean.substring(colonIdx + 1);
+            if (!portPart.matches("\\d{1,5}")) {
+                return false;
+            }
+            hostOnly = clean.substring(0, colonIdx);
+        }
+        if (hostOnly.isEmpty()) {
+            return false;
+        }
+        for (String allowed : resolvedAllowedHosts()) {
+            if (allowed.startsWith(".")) {
+                if (hostOnly.endsWith(allowed) && hostOnly.length() > allowed.length()) {
+                    return true;
+                }
+            } else if (hostOnly.equals(allowed)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

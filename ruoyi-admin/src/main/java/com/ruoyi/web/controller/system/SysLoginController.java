@@ -142,45 +142,111 @@ public class SysLoginController
         return ResponseEntity.ok(ajax);
     }
 
-    private static String resolveExpectedOrigin(HttpServletRequest request)
+    /**
+     * 解析若依后台 SSO 期望源站，优先使用固定配置源站，并仅在直连对端受信任且主机命中允许白名单时采信代理头与 {@code Origin}。
+     *
+     * @param request HTTP 请求对象
+     * @return 受信任的期望源站地址
+     */
+    private String resolveExpectedOrigin(HttpServletRequest request)
     {
+        String configured = tianwenAiProperties == null ? "" : tianwenAiProperties.resolvedAdminPublicOrigin();
+        if (!configured.isEmpty())
+        {
+            return configured;
+        }
         if (request == null)
         {
-            return null;
+            return "https://admin.kitspry.com";
         }
-        String originHeader = request.getHeader("Origin");
-        if (originHeader != null && !originHeader.isBlank())
+        boolean trustedProxy = IpUtils.isTrustedProxy(request.getRemoteAddr());
+        if (trustedProxy)
         {
-            String trimmed = originHeader.trim().replaceAll("/+$", "");
-            if (trimmed.startsWith("https://") || trimmed.startsWith("http://"))
+            String originHeader = request.getHeader("Origin");
+            String safeOrigin = parseAllowedOrigin(originHeader);
+            if (!safeOrigin.isEmpty())
             {
-                return trimmed;
+                return safeOrigin;
             }
         }
-        String host = request.getHeader("X-Forwarded-Host");
+        String host = null;
+        if (trustedProxy)
+        {
+            host = request.getHeader("X-Forwarded-Host");
+            if (host != null && host.contains(","))
+            {
+                host = host.split(",")[0].trim();
+            }
+        }
         if (host == null || host.isBlank())
         {
             host = request.getHeader("Host");
+            if (host != null && host.contains(","))
+            {
+                host = host.split(",")[0].trim();
+            }
         }
-        if (host != null && host.contains(","))
+        if (host != null && !host.isBlank())
         {
-            host = host.split(",")[0].trim();
+            host = host.trim();
+            if (tianwenAiProperties == null || tianwenAiProperties.isAllowedHost(host))
+            {
+                if (host.startsWith("127.0.0.1") || host.startsWith("localhost"))
+                {
+                    return "http://" + host;
+                }
+                String proto = null;
+                if (trustedProxy)
+                {
+                    proto = request.getHeader("X-Forwarded-Proto");
+                    if (proto != null && proto.contains(","))
+                    {
+                        proto = proto.split(",")[0].trim();
+                    }
+                }
+                String safeProto = "http".equalsIgnoreCase(proto) ? "http" : "https";
+                return safeProto + "://" + host;
+            }
         }
-        if (host == null || host.isBlank())
+        return "https://admin.kitspry.com";
+    }
+
+    private String parseAllowedOrigin(String rawOrigin)
+    {
+        if (rawOrigin == null || rawOrigin.isBlank())
         {
-            return null;
+            return "";
         }
-        host = host.trim();
-        if (host.startsWith("127.0.0.1") || host.startsWith("localhost"))
+        String trimmed = rawOrigin.trim().replaceAll("/+$", "");
+        try
         {
-            return "http://" + host;
+            java.net.URI uri = java.net.URI.create(trimmed);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null)
+            {
+                return "";
+            }
+            if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme))
+            {
+                return "";
+            }
+            if (uri.getRawUserInfo() != null)
+            {
+                return "";
+            }
+            int port = uri.getPort();
+            String hostWithPort = port > 0 ? (host + ":" + port) : host;
+            if (tianwenAiProperties != null && !tianwenAiProperties.isAllowedHost(hostWithPort))
+            {
+                return "";
+            }
+            return scheme.toLowerCase(java.util.Locale.ROOT) + "://" + hostWithPort.toLowerCase(java.util.Locale.ROOT);
         }
-        String proto = request.getHeader("X-Forwarded-Proto");
-        if (proto != null && proto.contains(","))
+        catch (Exception ignored)
         {
-            proto = proto.split(",")[0].trim();
+            return "";
         }
-        return ((proto == null || proto.isBlank()) ? "https" : proto.trim()) + "://" + host;
     }
 
     /**

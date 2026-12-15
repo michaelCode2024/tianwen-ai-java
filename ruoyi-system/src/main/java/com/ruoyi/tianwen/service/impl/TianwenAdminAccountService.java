@@ -54,6 +54,8 @@ public class TianwenAdminAccountService {
     private final TianwenAiProperties properties;
     private final TianwenAuditLogService auditLogService;
     private final TianwenOpsAlertService opsAlertService;
+    @Autowired(required = false)
+    private TianwenAdminSessionHelper adminSessionHelper;
 
     private final ConcurrentHashMap<String, Deque<Long>> loginRateMap = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Long>> registerRateMap = new ConcurrentHashMap<>();
@@ -76,6 +78,15 @@ public class TianwenAdminAccountService {
         this.properties = properties;
         this.auditLogService = auditLogService;
         this.opsAlertService = opsAlertService;
+    }
+
+    /**
+     * 注入管理员会话助手，用于在密码变更、重置或账号停用时立即吊销历史会话令牌。
+     *
+     * @param adminSessionHelper 管理员会话助手实例
+     */
+    public void setAdminSessionHelper(TianwenAdminSessionHelper adminSessionHelper) {
+        this.adminSessionHelper = adminSessionHelper;
     }
 
     /**
@@ -120,7 +131,20 @@ public class TianwenAdminAccountService {
             String email,
             String displayName,
             String role,
-            String source) {
+            String source,
+            String sessionFingerprint) {
+        /** 兼容不含会话指纹的 7 参构造。 */
+        public LoginOutcome(
+                int httpStatus,
+                String message,
+                String username,
+                String email,
+                String displayName,
+                String role,
+                String source) {
+            this(httpStatus, message, username, email, displayName, role, source, "");
+        }
+
         /** 判断是否登录成功。 */
         public boolean isSuccess() {
             return httpStatus == 200;
@@ -159,6 +183,7 @@ public class TianwenAdminAccountService {
                 String existingName = str(rows.get(0).get("display_name"));
                 jdbcTemplate.update(
                         "UPDATE tw_admin_account SET role = 'SUPER_ADMIN', status = 'ACTIVE', "
+                                + "source = 'GOOGLE_SSO', password_hash = '', "
                                 + "display_name = ?, last_login_at = NOW(), last_login_ip = ? WHERE id = ?",
                         existingName.isEmpty() ? truncate(safeName, 80) : existingName,
                         safeIp.isEmpty() ? null : truncate(safeIp, 64),
@@ -189,24 +214,37 @@ public class TianwenAdminAccountService {
         if (key.isEmpty() || pwd.isEmpty()) {
             return new LoginOutcome(400, "请输入登录账号与密码", "", "", "", "", "");
         }
+        if (properties != null && properties.isAdminEmailAllowed(key)) {
+            recordAudit("risk_block", "ADMIN_PWD_LOGIN_BLOCKED", key, key, clientIp,
+                    Map.of("reason", "白名单主超管禁止密码登录"));
+            return new LoginOutcome(403, "该账号仅支持 Google 快捷登录", "", "", "", "", "");
+        }
         Map<String, Object> row = findByUsernameOrEmail(key);
         if (row == null) {
             recordAudit("risk_block", "ADMIN_PWD_LOGIN_FAILED", key, key, clientIp,
                     Map.of("reason", "账号不存在"));
             return new LoginOutcome(401, "账号或密码错误", "", "", "", "", "");
         }
-        String storedHash = str(row.get("password_hash"));
-        if (storedHash.isEmpty() || !verifyPassword(pwd, storedHash)) {
-            recordAudit("risk_block", "ADMIN_PWD_LOGIN_FAILED", str(row.get("username")), str(row.get("username")), clientIp,
-                    Map.of("reason", "密码校验失败"));
-            return new LoginOutcome(401, "账号或密码错误", "", "", "", "", "");
-        }
-        String status = str(row.get("status")).toUpperCase(Locale.ROOT);
         String username = str(row.get("username"));
         String email = str(row.get("email")).toLowerCase(Locale.ROOT);
         String displayName = str(row.get("display_name"));
         String role = str(row.get("role")).toUpperCase(Locale.ROOT);
         String source = str(row.get("source")).toUpperCase(Locale.ROOT);
+        if ("GOOGLE_SSO".equals(source)
+                || (properties != null && (properties.isAdminEmailAllowed(username)
+                        || (!email.isEmpty() && properties.isAdminEmailAllowed(email))))) {
+            recordAudit("risk_block", "ADMIN_PWD_LOGIN_BLOCKED", username, username, clientIp,
+                    Map.of("reason", "Google SSO 或白名单主超管账号禁止密码登录"));
+            return new LoginOutcome(403, "该账号仅支持 Google 快捷登录",
+                    username, email, displayName, role, source);
+        }
+        String storedHash = str(row.get("password_hash"));
+        if (storedHash.isBlank() || !verifyPassword(pwd, storedHash)) {
+            recordAudit("risk_block", "ADMIN_PWD_LOGIN_FAILED", username, username, clientIp,
+                    Map.of("reason", "密码校验失败"));
+            return new LoginOutcome(401, "账号或密码错误", "", "", "", "", "");
+        }
+        String status = str(row.get("status")).toUpperCase(Locale.ROOT);
         if ("PENDING".equals(status)) {
             return new LoginOutcome(403, "您的注册申请正在等待管理员审批，审批通过后即可登录",
                     username, email, displayName, role, source);
@@ -227,6 +265,7 @@ public class TianwenAdminAccountService {
         String actor = email.isEmpty() ? username : email;
         recordAudit("auth", "ADMIN_PWD_LOGIN", actor, username, clientIp,
                 Map.of("username", username, "role", role.isEmpty() ? "ADMIN" : role));
+        String sessionFp = TianwenAdminSessionHelper.computeSessionFingerprint(storedHash, status);
         return new LoginOutcome(
                 200,
                 "登录成功",
@@ -234,7 +273,8 @@ public class TianwenAdminAccountService {
                 email,
                 displayName.isEmpty() ? username : displayName,
                 role.isEmpty() ? "ADMIN" : role,
-                source.isEmpty() ? "MANUAL" : source);
+                source.isEmpty() ? "MANUAL" : source,
+                sessionFp);
     }
 
     /**
@@ -257,11 +297,18 @@ public class TianwenAdminAccountService {
         String password = body == null ? "" : String.valueOf(body.getOrDefault("password", ""));
         String applyNote = trim(body == null ? null : str(body.get("applyNote")));
 
+        if (username.contains("@")) {
+            throw new ServiceException("登录账号不能包含 @ 符号", 400);
+        }
         if (!USERNAME_PATTERN.matcher(username).matches()) {
-            throw new ServiceException("登录账号需为 3~60 位字母、数字或 . _ - @ 字符", 400);
+            throw new ServiceException("登录账号需为 3~60 位字母、数字或 . _ - 字符", 400);
         }
         if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
             throw new ServiceException("联系邮箱格式不正确", 400);
+        }
+        if (properties != null && (properties.isAdminEmailAllowed(username)
+                || (!email.isEmpty() && properties.isAdminEmailAllowed(email)))) {
+            throw new ServiceException("该账号或邮箱受系统保护，请使用 Google 快捷登录", 403);
         }
         if (password.length() < 8 || password.length() > 72) {
             throw new ServiceException("登录密码长度需在 8~72 位之间", 400);
@@ -427,6 +474,9 @@ public class TianwenAdminAccountService {
 
         String actor = session.email.isEmpty() ? session.username : session.email;
         if (changePwd) {
+            if (adminSessionHelper != null) {
+                adminSessionHelper.revokeActorSessions(str(row.get("username")), str(row.get("email")));
+            }
             recordAudit("auth", "ADMIN_PASSWORD_CHANGE", actor, str(row.get("username")), clientIp,
                     Map.of("username", str(row.get("username")), "remark", existingHash.isEmpty() ? "首次设置独立密码" : "修改登录密码"));
         }
@@ -568,11 +618,18 @@ public class TianwenAdminAccountService {
         if (!"SUPER_ADMIN".equals(role)) {
             role = "ADMIN";
         }
+        if (username.contains("@")) {
+            throw new ServiceException("登录账号不能包含 @ 符号", 400);
+        }
         if (!USERNAME_PATTERN.matcher(username).matches()) {
-            throw new ServiceException("登录账号需为 3~60 位字母、数字或 . _ - @ 字符", 400);
+            throw new ServiceException("登录账号需为 3~60 位字母、数字或 . _ - 字符", 400);
         }
         if (!email.isEmpty() && !EMAIL_PATTERN.matcher(email).matches()) {
             throw new ServiceException("联系邮箱格式不正确", 400);
+        }
+        if (properties != null && (properties.isAdminEmailAllowed(username)
+                || (!email.isEmpty() && properties.isAdminEmailAllowed(email)))) {
+            throw new ServiceException("该账号或邮箱受系统保护，请使用 Google 快捷登录", 403);
         }
         if (password.length() < 8 || password.length() > 72) {
             throw new ServiceException("初始密码长度需在 8~72 位之间", 400);
@@ -680,6 +737,9 @@ public class TianwenAdminAccountService {
             }
         }
         jdbcTemplate.update("UPDATE tw_admin_account SET status = ? WHERE id = ?", nextStatus, id);
+        if ("DISABLED".equals(nextStatus) && adminSessionHelper != null) {
+            adminSessionHelper.revokeActorSessions(targetUser, targetEmail);
+        }
 
         String actor = currentSession.email.isEmpty() ? currentSession.username : currentSession.email;
         recordAudit("admin", "ADMIN_ACCOUNT_STATUS", actor, str(target.get("username")), clientIp,
@@ -710,6 +770,9 @@ public class TianwenAdminAccountService {
         }
         jdbcTemplate.update("UPDATE tw_admin_account SET password_hash = ? WHERE id = ?",
                 encodePassword(newPassword), id);
+        if (adminSessionHelper != null) {
+            adminSessionHelper.revokeActorSessions(str(target.get("username")), str(target.get("email")));
+        }
         recordAudit("admin", "ADMIN_ACCOUNT_RESET_PWD", actor, str(target.get("username")), clientIp,
                 Map.of("username", str(target.get("username")), "remark", "管理员已重置登录密码"));
         return Map.of("code", 200, "msg", "密码已重置");
