@@ -80,38 +80,57 @@ public class TianwenFavoriteInboxService {
     public Map<String, Object> listFavorites(String token) {
         TianwenH5User user = requireUser(token);
         ensureTables();
-        List<Map<String, Object>> items = jdbcTemplate.query(
+        List<Map<String, Object>> rawItems = jdbcTemplate.query(
             "SELECT f.recommendation_id, f.created_at, r.id AS rec_id, r.match_id, r.model, r.sport, "
                 + "r.league_name, r.match_time, r.home_team, r.guest_team, r.stage, r.market, "
                 + "r.direction, r.handicap, r.odds, r.rate, r.result_status, "
                 + "r.final_home_score, r.final_guest_score "
                 + "FROM tw_h5_favorite f "
-                + "LEFT JOIN football_ai_recommend_record r ON CAST(r.id AS CHAR) = f.recommendation_id "
+                + "LEFT JOIN football_ai_recommend_record r ON r.id = ("
+                + "  SELECT r2.id FROM football_ai_recommend_record r2 "
+                + "  WHERE CAST(r2.id AS CHAR) = f.recommendation_id OR r2.match_id = f.recommendation_id "
+                + "  ORDER BY r2.is_latest DESC, r2.rate DESC, r2.id DESC LIMIT 1"
+                + ") "
                 + "WHERE f.user_id = ? ORDER BY f.id DESC LIMIT 100",
             (rs, rowNum) -> {
+                if (rs.getObject("rec_id") == null) {
+                    return null;
+                }
                 Map<String, Object> m = new LinkedHashMap<>();
                 String recId = rs.getString("recommendation_id");
+                String matchId = rs.getString("match_id");
+                String league = rs.getString("league_name");
+                String home = rs.getString("home_team");
+                String guest = rs.getString("guest_team");
+                java.math.BigDecimal rate = rs.getBigDecimal("rate");
                 m.put("id", recId);
-                m.put("match_id", rs.getString("match_id"));
+                m.put("rec_id", rs.getLong("rec_id"));
+                m.put("match_id", matchId);
                 m.put("model", rs.getString("model"));
                 m.put("sport", rs.getString("sport"));
-                m.put("league_name", rs.getString("league_name"));
+                m.put("league_name", league);
+                m.put("league", league);
                 m.put("match_time", formatTs(rs.getTimestamp("match_time")));
-                m.put("home_team", rs.getString("home_team"));
-                m.put("guest_team", rs.getString("guest_team"));
+                m.put("home_team", home);
+                m.put("guest_team", guest);
+                m.put("away_team", guest);
                 m.put("stage", rs.getString("stage"));
                 m.put("market", rs.getString("market"));
                 m.put("direction", rs.getString("direction"));
                 m.put("handicap", rs.getBigDecimal("handicap"));
                 m.put("odds", rs.getBigDecimal("odds"));
-                m.put("rate", rs.getBigDecimal("rate"));
+                m.put("rate", rate);
+                m.put("rec_rate", rate);
                 int st = rs.getInt("result_status");
                 m.put("result_status", st);
                 m.put("settled", st >= 1 && st <= 5);
                 Object hs = rs.getObject("final_home_score");
                 Object gs = rs.getObject("final_guest_score");
+                m.put("final_home_score", hs);
+                m.put("final_guest_score", gs);
                 if (hs != null && gs != null) {
                     m.put("actualScore", hs + "-" + gs);
+                    m.put("score", hs + "-" + gs);
                 }
                 m.put("resultText", statusLabel(st));
                 m.put("resultType", statusType(st));
@@ -119,6 +138,12 @@ public class TianwenFavoriteInboxService {
             },
             user.getId()
         );
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Map<String, Object> item : rawItems) {
+            if (item != null) {
+                items.add(item);
+            }
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("items", items);
         out.put("total", items.size());

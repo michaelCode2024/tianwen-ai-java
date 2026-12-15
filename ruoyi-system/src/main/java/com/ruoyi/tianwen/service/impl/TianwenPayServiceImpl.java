@@ -408,8 +408,6 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             throw new ServiceException("请先登录 / Please sign in first");
         }
 
-        payOrderMapper.expireOverdueOrders(user.getId(), System.currentTimeMillis());
-
         String group = "all";
         if ("pending".equalsIgnoreCase(tab)) {
             group = "pending";
@@ -417,9 +415,28 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             group = "done";
         }
 
+        long nowMs = System.currentTimeMillis();
         List<TianwenPayOrder> rows = payOrderMapper.selectByUser(user.getId(), group, 60);
+        boolean hasOverdue = false;
+        for (TianwenPayOrder row : rows) {
+            if ("PENDING".equalsIgnoreCase(row.getStatus())
+                    && row.getExpireAt() != null
+                    && row.getExpireAt() < nowMs) {
+                row.setStatus("EXPIRED");
+                hasOverdue = true;
+            }
+        }
+        if (hasOverdue) {
+            try {
+                payOrderMapper.expireOverdueOrders(user.getId(), nowMs);
+            } catch (Exception ignored) {
+            }
+        }
         List<Map<String, Object>> items = new ArrayList<>(rows.size());
         for (TianwenPayOrder row : rows) {
+            if ("pending".equals(group) && !"PENDING".equalsIgnoreCase(row.getStatus()) && !"UNDERPAID".equalsIgnoreCase(row.getStatus())) {
+                continue;
+            }
             items.add(formatOrderDto(row, "zh"));
         }
 
