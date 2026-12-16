@@ -53,15 +53,22 @@ public class TianwenAnalyticsServiceImpl
     }
 
     private void refreshCoreAnalytics() {
+        for (String days : List.of("7", "30")) {
+            for (String sport : List.of("football", "basketball", "all")) {
+                safeWarm(() -> performance(Map.of("days", days, "sport", sport, "min_rate", "90")));
+            }
+            safeWarm(() -> dataOverview(Map.of("days", days, "min_rate", "90")));
+            safeWarm(() -> dataTrend(Map.of("days", days, "min_rate", "90")));
+            safeWarm(() -> dataModels(Map.of("days", days, "min_rate", "90")));
+        }
+        safeWarm(() -> dailyReports(Map.of("days", "14")));
+    }
+
+    private void safeWarm(Runnable task) {
         try {
-            performance(Map.of("days", "7", "min_rate", "90"));
-            performance(Map.of("days", "30", "min_rate", "90"));
-            performance(Map.of("days", "30", "min_rate", "80"));
-            dataOverview(Map.of("days", "7", "min_rate", "90"));
-            dataOverview(Map.of("days", "30", "min_rate", "90"));
-            dailyReports(Map.of("days", "14"));
+            task.run();
         } catch (Exception ignored) {
-            // 预热/后台刷新失败不影响主请求
+            // 预热/后台刷新失败不影响主请求或后续预热项
         }
     }
 
