@@ -153,7 +153,6 @@ public class TianwenFavoriteInboxService {
     /**
      * 切换收藏状态（收藏时自动记录当前盘口/赔率基线，用于后续临场变盘提醒）。
      */
-    @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> toggleFavorite(String token, String recommendationId) {
         TianwenH5User user = requireUser(token);
         ensureTables();
@@ -161,17 +160,12 @@ public class TianwenFavoriteInboxService {
         if (recId.isEmpty()) {
             throw new ServiceException("推荐ID不能为空", 400);
         }
-        Integer exists = jdbcTemplate.queryForObject(
-            "SELECT COUNT(1) FROM tw_h5_favorite WHERE user_id = ? AND recommendation_id = ?",
-            Integer.class,
+        int deleted = jdbcTemplate.update(
+            "DELETE FROM tw_h5_favorite WHERE user_id = ? AND recommendation_id = ?",
             user.getId(), recId
         );
         boolean favorited;
-        if (exists != null && exists > 0) {
-            jdbcTemplate.update(
-                "DELETE FROM tw_h5_favorite WHERE user_id = ? AND recommendation_id = ?",
-                user.getId(), recId
-            );
+        if (deleted > 0) {
             favorited = false;
         } else {
             BigDecimal[] baseline = queryRecBaseline(recId);
@@ -389,11 +383,20 @@ public class TianwenFavoriteInboxService {
 
     private BigDecimal[] queryRecBaseline(String recId) {
         try {
-            List<BigDecimal[]> rows = jdbcTemplate.query(
-                "SELECT handicap, odds FROM football_ai_recommend_record WHERE CAST(id AS CHAR) = ? LIMIT 1",
-                (rs, rowNum) -> new BigDecimal[] { rs.getBigDecimal("handicap"), rs.getBigDecimal("odds") },
-                recId
-            );
+            List<BigDecimal[]> rows;
+            if (recId != null && recId.matches("^\\d+$")) {
+                rows = jdbcTemplate.query(
+                    "SELECT handicap, odds FROM football_ai_recommend_record WHERE id = ? LIMIT 1",
+                    (rs, rowNum) -> new BigDecimal[] { rs.getBigDecimal("handicap"), rs.getBigDecimal("odds") },
+                    Long.parseLong(recId)
+                );
+            } else {
+                rows = jdbcTemplate.query(
+                    "SELECT handicap, odds FROM football_ai_recommend_record WHERE match_id = ? ORDER BY is_latest DESC, id DESC LIMIT 1",
+                    (rs, rowNum) -> new BigDecimal[] { rs.getBigDecimal("handicap"), rs.getBigDecimal("odds") },
+                    recId
+                );
+            }
             if (!rows.isEmpty()) {
                 return rows.get(0);
             }
