@@ -54,10 +54,10 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
 
-  // 推荐统计与公共列表采用 SWR：60 秒内直接命中（与 60s 抓数周期对齐），60 秒~30 分钟先秒返旧缓存并后台单飞刷新，配合定时预热杜绝冷查询卡顿。
+  // 推荐统计与公共列表采用 SWR：列表 15 秒内直接命中（与篮球 15s / 足球 30s 实时比分同步对齐），超期先秒返旧缓存并后台单飞刷新。
   private static final long STATS_FRESH_MILLIS = 60_000L;
   private static final long STATS_STALE_MILLIS = 1_800_000L;
-  private static final long LIST_FRESH_MILLIS = 60_000L;
+  private static final long LIST_FRESH_MILLIS = 15_000L;
   private static final long LIST_STALE_MILLIS = 1_800_000L;
   private static final int MAX_LIST_CACHE_SIZE = 400;
   private static final int DAILY_FREE_LIMIT = 2;
@@ -111,7 +111,50 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     CompletableFuture.runAsync(this::refreshCoreCaches);
   }
 
-  @Scheduled(fixedDelay = 60_000L, initialDelay = 10_000L)
+  @Scheduled(fixedDelay = 15_000L, initialDelay = 8_000L)
+  public void scheduledRefreshBasketballLive() {
+    try {
+      homeLatest(Map.of("min_rate", "90", "limit", "24"), null);
+      for (String model : List.of("jiebao", "nami")) {
+        for (String quick : List.of("upcoming", "pending", "")) {
+          list(
+              Map.of(
+                  "sport", "basketball",
+                  "model", model,
+                  "quick", quick,
+                  "sort_by", "hot",
+                  "min_rate", "90",
+                  "page", "1",
+                  "page_size", "24"),
+              null);
+        }
+      }
+    } catch (Exception ignored) {
+    }
+  }
+
+  @Scheduled(fixedDelay = 30_000L, initialDelay = 12_000L)
+  public void scheduledRefreshFootballLive() {
+    try {
+      for (String model : List.of("jiebao", "nami")) {
+        for (String quick : List.of("upcoming", "pending", "")) {
+          list(
+              Map.of(
+                  "sport", "football",
+                  "model", model,
+                  "quick", quick,
+                  "sort_by", "hot",
+                  "min_rate", "90",
+                  "page", "1",
+                  "page_size", "24"),
+              null);
+        }
+      }
+    } catch (Exception ignored) {
+    }
+  }
+
+  @Scheduled(fixedDelay = 60_000L, initialDelay = 18_000L)
   public void scheduledRefreshCoreCaches() {
     refreshCoreCaches();
   }
