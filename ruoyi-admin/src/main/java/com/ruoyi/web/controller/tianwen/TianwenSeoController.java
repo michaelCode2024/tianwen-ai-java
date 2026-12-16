@@ -194,22 +194,7 @@ public class TianwenSeoController {
       TianwenSeoI18n.appendSitemapMultilangUrls(sb, origin, h[0], today, h[2], h[1]);
     }
 
-    // Sitemap 仅收录高权重已完场复盘单场页（最多 20 场），避免未开赛锁定薄页稀释整站抓取预算
-    List<Map<String, Object>> recent = collectIndexableMatches("all", 80);
-    Set<String> seenIds = new LinkedHashSet<>();
-    for (Map<String, Object> row : recent) {
-      String st = str(row.get("result_status")).trim();
-      boolean locked = Boolean.TRUE.equals(row.get("locked"));
-      if (locked || st.isEmpty() || "0".equals(st) || "9".equals(st)) continue;
-      String id = str(row.get("id")).trim();
-      if (id.isEmpty() || !seenIds.add(id)) continue;
-      TianwenSportsDict.enrichBilingualFields(row);
-      String slug = def(row.get("seo_slug"), urlSeg(id));
-      String enPath = "/match/" + urlSeg(slug);
-      String lastMod = extractDateOnly(str(row.get("match_time")), today);
-      TianwenSeoI18n.appendSitemapMultilangUrls(sb, origin, enPath, lastMod, "daily", "0.7");
-      if (seenIds.size() >= 20) break;
-    }
+    // 仅向站点地图输出常青球类/联赛聚合页与战绩方法论页；单场完场/过期赛事页不再写入 Sitemap，避免稀释主域 kitspry.com 主题权重与抓取预算
 
     sb.append("</urlset>\n");
     return ResponseEntity.ok()
