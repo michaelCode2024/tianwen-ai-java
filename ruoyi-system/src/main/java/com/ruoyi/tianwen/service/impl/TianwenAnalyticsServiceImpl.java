@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -21,18 +21,14 @@ import java.util.function.Supplier;
 /**
  * 天问AI 战绩 V2 + 数据中心 V2。
  *
- * 注意：
- * 默认只统计 is_latest=1。
- *
- * V22统一命中口径：
- * result_status 1=全赢、3=走水、4=半赢 都计入命中。
- * 2=全输、5=半输 计入未命中。
- * 历史推荐是详情时间轴，不重复计入主战绩。
+ * 统计首条合格赛前主推，综合指标同场去重。
+ * 全赢与半赢计中，全输与半输计失，走水仅进入已结算和不败场次。
  */
 @Service
 public class TianwenAnalyticsServiceImpl
         implements ITianwenAnalyticsService {
 
+    private static final ZoneId LOCAL_ZONE = ZoneId.of("Asia/Shanghai");
     private static final long ANALYTICS_FRESH_MILLIS = 60_000L;
     private static final long ANALYTICS_STALE_MILLIS = 1_800_000L;
     private static final int MAX_ANALYTICS_CACHE_SIZE = 100;
@@ -84,7 +80,7 @@ public class TianwenAnalyticsServiceImpl
             CompletableFuture<List<Map<String,Object>>> fRate =
                     CompletableFuture.supplyAsync(() -> safeList(analyticsMapper.selectRateBucketStats(spec.db)));
             CompletableFuture<List<Map<String,Object>>> fModel =
-                    CompletableFuture.supplyAsync(() -> safeList(analyticsMapper.selectModelStats(spec.db)));
+                    CompletableFuture.supplyAsync(() -> safeList(analyticsMapper.selectModelStats(modelQuery(spec.db))));
 
             Map<String,Object> overview = fOverview.join();
             List<Map<String,Object>> daily = fDaily.join();
@@ -192,9 +188,7 @@ public class TianwenAnalyticsServiceImpl
         return getOrCompute("dataModels", spec.db, () -> {
             List<Map<String,Object>> modelStats =
                     safeList(
-                            analyticsMapper.selectModelStats(
-                                    spec.db
-                            )
+                            analyticsMapper.selectModelStats(modelQuery(spec.db))
                     );
 
             Map<String,Object> out =
@@ -226,8 +220,8 @@ public class TianwenAnalyticsServiceImpl
         QuerySpec spec = parse(normalized);
         return getOrCompute("dailyReports", spec.db, () -> {
             List<Map<String,Object>> items = safeList(analyticsMapper.selectDailyReportSummary(spec.db));
-            String todayStr = LocalDate.now().toString();
-            String yesterdayStr = LocalDate.now().minusDays(1L).toString();
+            String todayStr = LocalDate.now(LOCAL_ZONE).toString();
+            String yesterdayStr = LocalDate.now(LOCAL_ZONE).minusDays(1L).toString();
             Map<String,Object> todaySummary = null;
             Map<String,Object> yesterdaySummary = null;
             for (Map<String,Object> row : items) {
@@ -270,7 +264,7 @@ public class TianwenAnalyticsServiceImpl
             if (row == null) {
                 continue;
             }
-            long settled = number(row.get("settled"));
+            long settled = number(row.get("settled")) - number(row.get("push_count"));
             if (settled >= 3 && isBetterStat(row, bestQualified)) {
                 bestQualified = row;
             }
@@ -282,7 +276,7 @@ public class TianwenAnalyticsServiceImpl
         if (bestQualified != null) {
             return bestQualified;
         }
-        return bestAny != null ? bestAny : rows.get(0);
+        return bestAny;
     }
 
     private boolean isBetterStat(Map<String,Object> candidate, Map<String,Object> currentBest) {
@@ -295,7 +289,8 @@ public class TianwenAnalyticsServiceImpl
         if (rateCmp != 0) {
             return rateCmp > 0;
         }
-        return number(candidate.get("settled")) > number(currentBest.get("settled"));
+        return number(candidate.get("settled")) - number(candidate.get("push_count"))
+                > number(currentBest.get("settled")) - number(currentBest.get("push_count"));
     }
 
     private double doubleVal(Object value) {
@@ -311,6 +306,12 @@ public class TianwenAnalyticsServiceImpl
         } catch (Exception e) {
             return -1D;
         }
+    }
+
+    private static Map<String,Object> modelQuery(Map<String,Object> query) {
+        Map<String,Object> perModel = new LinkedHashMap<>(query);
+        perModel.put("byModel", true);
+        return perModel;
     }
 
     private QuerySpec parse(
@@ -329,13 +330,8 @@ public class TianwenAnalyticsServiceImpl
                         365
                 );
 
-        LocalDate endDate =
-                LocalDate.now()
-                        .plusDays(1);
-
-        LocalDate startDate =
-                LocalDate.now()
-                        .minusDays(days - 1L);
+        LocalDate endDate = LocalDate.now(LOCAL_ZONE).plusDays(1);
+        LocalDate startDate = endDate.minusDays(days);
 
         Map<String,Object> db =
                 new LinkedHashMap<>();
@@ -371,16 +367,7 @@ public class TianwenAnalyticsServiceImpl
                 )
         );
 
-        String role = trim(q.get("recommend_role")).toLowerCase();
-        if (role.isEmpty()) {
-            role = "primary";
-        } else if ("all".equals(role)) {
-            role = "all";
-        }
-        db.put(
-                "recommendRole",
-                role
-        );
+        db.put("recommendRole", "primary");
 
         db.put(
                 "minRate",
@@ -438,7 +425,7 @@ public class TianwenAnalyticsServiceImpl
         spec.range =
                 startDate.toString()
                         + " ~ "
-                        + LocalDate.now();
+                        + LocalDate.now(LOCAL_ZONE);
 
         return spec;
     }

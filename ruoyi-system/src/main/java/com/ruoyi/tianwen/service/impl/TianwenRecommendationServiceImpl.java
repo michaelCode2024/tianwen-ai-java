@@ -27,8 +27,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,11 +43,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class TianwenRecommendationServiceImpl implements ITianwenRecommendationService {
   private static final Logger log = LoggerFactory.getLogger(TianwenRecommendationServiceImpl.class);
-  private static final Set<String> HIT = Set.of("1", "3", "4");
+  private static final Set<String> HIT = Set.of("1", "4");
   private static final Set<String> LOST = Set.of("2", "5");
-  private static final Set<String> FINISHED = Set.of("1", "2", "3", "4", "5");
-  private static final Pattern SYNTHETIC_REC_ID =
-      Pattern.compile("^pm_(jiebao|nami)_([A-Za-z0-9_-]{1,48})$");
   private static final DateTimeFormatter MATCH_TIME_FMT =
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
   private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
@@ -74,8 +69,6 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   private static final class DetailCacheValue {
     final Map<String, Object> row;
     final List<Map<String, Object>> historyRows;
-    final Map<String, Object> predUnlocked;
-    final Map<String, Object> predLocked;
     final Map<String, Object> aiUnlocked;
     final Map<String, Object> aiLocked;
     final long expiresAt;
@@ -83,15 +76,11 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     DetailCacheValue(
         Map<String, Object> row,
         List<Map<String, Object>> historyRows,
-        Map<String, Object> predUnlocked,
-        Map<String, Object> predLocked,
         Map<String, Object> aiUnlocked,
         Map<String, Object> aiLocked,
         long expiresAt) {
       this.row = row;
       this.historyRows = historyRows;
-      this.predUnlocked = predUnlocked;
-      this.predLocked = predLocked;
       this.aiUnlocked = aiUnlocked;
       this.aiLocked = aiLocked;
       this.expiresAt = expiresAt;
@@ -272,82 +261,15 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   public Map<String, Object> list(Map<String, String> query, TianwenH5User user) {
     QuerySpec spec = parseQuery(query, false);
 
-    List<Map<String, Object>> items;
-    boolean hasMore;
-
-    if ("upcoming".equals(spec.quick)) {
-      List<Map<String, Object>> merged =
-          loadMergedUpcoming(
-              List.of(spec.model),
-              spec.sport,
-              str(spec.db.get("market")),
-              toDouble(spec.db.get("minRate")),
-              toDouble(spec.db.get("maxRate")),
-              str(spec.db.get("q")),
-              str(spec.db.get("sortBy")));
-      int offset = (spec.page - 1) * spec.pageSize;
-      if (offset >= merged.size()) {
-        items = List.of();
-        hasMore = false;
-      } else {
-        int end = Math.min(merged.size(), offset + spec.pageSize);
-        items = merged.subList(offset, end);
-        hasMore = end < merged.size();
-      }
-    } else {
-      // 多取 1 条用于判断是否还有下一页，避免 COUNT(*)。
-      spec.db.put("limit", spec.pageSize + 1);
-
-      boolean cacheable = trim(query == null ? null : query.get("q")).isEmpty() && spec.page <= 5;
-      String cacheKey = cacheable ? buildListCacheKey(spec.db) : null;
-
-      ListCacheValue listValue =
-          cacheKey != null
-              ? getOrRefreshListCache(
-                  listCache,
-                  refreshingListKeys,
-                  cacheKey,
-                  () -> computeListValue(spec))
-              : computeListValue(spec);
-
-      items = listValue.items;
-      hasMore = listValue.hasMore;
-
-      if (spec.quick.isEmpty() && spec.page == 1 && str(spec.db.get("q")).isEmpty()) {
-        List<Map<String, Object>> upcomingTop =
-            loadMergedUpcoming(
-                List.of(spec.model),
-                spec.sport,
-                str(spec.db.get("market")),
-                toDouble(spec.db.get("minRate")),
-                toDouble(spec.db.get("maxRate")),
-                "",
-                str(spec.db.get("sortBy")));
-        if (!upcomingTop.isEmpty()) {
-          int cap = Math.min(10, Math.max(4, spec.pageSize / 2));
-          List<Map<String, Object>> combined = new ArrayList<>(spec.pageSize);
-          Set<String> seen = new HashSet<>();
-          for (Map<String, Object> up : upcomingTop) {
-            if (combined.size() >= cap) break;
-            String key = modelMatchKey(up);
-            if (seen.add(key)) {
-              combined.add(up);
-            }
-          }
-          for (Map<String, Object> row : items) {
-            if (combined.size() >= spec.pageSize) break;
-            String key = modelMatchKey(row);
-            if (seen.add(key)) {
-              combined.add(row);
-            }
-          }
-          items = combined;
-          if (!hasMore && upcomingTop.size() > cap) {
-            hasMore = true;
-          }
-        }
-      }
-    }
+    // 未开赛、历史和全部分页均从同一批已发布记录读取，避免首页插队后翻页漏单。
+    spec.db.put("limit", spec.pageSize + 1);
+    boolean cacheable = str(spec.db.get("q")).isEmpty() && spec.page <= 5;
+    ListCacheValue page = cacheable
+        ? getOrRefreshListCache(listCache, refreshingListKeys, buildListCacheKey(spec.db),
+            () -> computeListValue(spec))
+        : computeListValue(spec);
+    List<Map<String, Object>> items = page.items;
+    boolean hasMore = page.hasMore;
 
     Set<String> unlocked =
         user == null
@@ -356,6 +278,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
     List<Map<String, Object>> viewItems =
         items.stream()
+            // 过期缓存可能跨过开赛时间，不能继续作为未开赛主推展示。
+            .filter(i -> !"upcoming".equals(spec.quick)
+                || ("0".equals(str(i.get("result_status"))) && isFutureMatchTime(str(i.get("match_time")))))
             .map(i -> mask(i, user, isUnlockedForRow(unlocked, i)))
             .collect(Collectors.toList());
     aiAnalysisService.attachListFlags(viewItems);
@@ -435,23 +360,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   private Map<String, Object> computeStats(QuerySpec spec) {
     Map<String, Object> countRow = recommendationMapper.selectFastCounts(spec.db);
 
-    int dbUpcoming = intValue(countRow, "upcoming_count");
-    int mergedUpcoming =
-        loadMergedUpcoming(
-                List.of(spec.model),
-                spec.sport,
-                str(spec.db.get("market")),
-                toDouble(spec.db.get("minRate")),
-                toDouble(spec.db.get("maxRate")),
-                str(spec.db.get("q")),
-                "match_time")
-            .size();
-    int dbAll = intValue(countRow, "all_count");
-    int adjustedAll = dbAll + Math.max(0, mergedUpcoming - dbUpcoming);
-
     Map<String, Integer> counts = new LinkedHashMap<>();
-    counts.put("all", adjustedAll);
-    counts.put("upcoming", mergedUpcoming);
+    counts.put("all", intValue(countRow, "all_count"));
+    counts.put("upcoming", intValue(countRow, "upcoming_count"));
     counts.put("pending", intValue(countRow, "pending_count"));
     counts.put("hit", intValue(countRow, "hit_count"));
     counts.put("finished", intValue(countRow, "finished_count"));
@@ -474,13 +385,12 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
     Map<String, Object> db = new LinkedHashMap<>();
     Double minRate = toDouble(q.get("min_rate"));
-    if (minRate == null) minRate = 80D;
-    final Double upcomingMinRate = Math.min(minRate, 80D);
+    final double upcomingMinRate = publicMinRate(minRate);
 
     int limit = positiveInt(q.get("limit"), 30, 1, 60);
 
-    db.put("minRate", Math.max(90D, minRate));
-    db.put("limit", limit);
+    db.put("minRate", upcomingMinRate);
+    db.put("limit", limit * 3); // 预留另一模型及逾期待结算记录的名额
     db.put("status", trim(q.get("status")));
 
     String cacheKey = "home_v4|" + buildListCacheKey(db);
@@ -490,36 +400,11 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
                 refreshingHomeKeys,
                 cacheKey,
                 () -> {
-                  List<Map<String, Object>> upcomingAll =
-                      loadMergedUpcoming(
-                          List.of("jiebao", "nami"),
-                          "all",
-                          "",
-                          upcomingMinRate,
-                          null,
-                          "",
-                          "match_time");
-                  int upcomingTarget =
-                      Math.min(upcomingAll.size(), Math.max(12, Math.min(20, limit * 2 / 3)));
-                  List<Map<String, Object>> upcomingPick =
-                      pickBalancedUpcoming(upcomingAll, upcomingTarget);
-                  Set<String> seen = new HashSet<>();
-                  List<Map<String, Object>> merged = new ArrayList<>(limit);
-                  for (Map<String, Object> up : upcomingPick) {
-                    if (seen.add(modelMatchKey(up))) {
-                      merged.add(up);
-                    }
-                  }
-
-                  List<Map<String, Object>> raw = recommendationMapper.selectHomeLatest(db);
-                  List<Map<String, Object>> computed = applyOverrides(raw);
-                  computed.forEach(this::decorateAndScript);
-                  for (Map<String, Object> hist : computed) {
-                    if (merged.size() >= limit) break;
-                    if (seen.add(modelMatchKey(hist))) {
-                      merged.add(hist);
-                    }
-                  }
+                  List<Map<String, Object>> upcomingAll = loadPublishedUpcoming(90D);
+                  List<Map<String, Object>> recent = recommendationMapper.selectHomeLatest(db);
+                  recent.forEach(this::decorateRecord);
+                  List<Map<String, Object>> merged = homeRows(
+                      upcomingAll, recent, limit, upcomingMinRate, "pending".equals(db.get("status")));
                   long ts = System.currentTimeMillis();
                   return new ListCacheValue(
                       ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, merged, false);
@@ -527,7 +412,8 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
             .items;
 
     List<Map<String, Object>> rows = cachedHome;
-    List<Map<String, Object>> heroRaw = pickHeroSpotlight(rows, rows, 6);
+    List<Map<String, Object>> primaryRows = firstPerFixture(rows);
+    List<Map<String, Object>> heroRaw = pickHeroSpotlight(primaryRows, 6);
 
     Set<String> unlocked =
         user == null
@@ -547,14 +433,15 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     aiAnalysisService.attachListFlags(heroItems);
 
     int hitCount =
-        (int) items.stream().filter(i -> HIT.contains(str(i.get("result_status")))).count();
+        (int) primaryRows.stream().filter(i -> HIT.contains(str(i.get("result_status")))).count();
 
     Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
     out.put("items", items);
     out.put("heroItems", heroItems);
-    out.put("count", items.size());
-    out.put("upcomingCount", (int) rows.stream().filter(r -> "0".equals(str(r.get("result_status")))).count());
+    out.put("count", primaryRows.size());
+    out.put("upcomingCount", (int) primaryRows.stream().filter(r ->
+        "0".equals(str(r.get("result_status"))) && isFutureMatchTime(str(r.get("match_time")))).count());
     out.put("hitCount", hitCount);
     out.put("auth", auth(user, "all"));
     out.put(
@@ -651,10 +538,51 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     return 2;
   }
 
-  private List<Map<String, Object>> pickHeroSpotlight(
-      List<Map<String, Object>> upcomingAll, List<Map<String, Object>> fallbackRows, int limit) {
-    List<Map<String, Object>> pool =
-        (upcomingAll != null && !upcomingAll.isEmpty()) ? upcomingAll : fallbackRows;
+  private static final Comparator<Map<String, Object>> PUBLICATION_ORDER =
+      Comparator.<Map<String, Object>, String>comparing(
+          r -> blankDefault(str(r.get("published_at")), str(r.get("create_time"))))
+          .thenComparingLong(r -> Long.parseLong(str(r.get("id"))));
+
+  private List<Map<String, Object>> firstPerFixture(List<Map<String, Object>> rows) {
+    Map<String, Map<String, Object>> first = new LinkedHashMap<>();
+    for (Map<String, Object> row : rows) {
+      first.merge(fixtureKey(row), row, java.util.function.BinaryOperator.minBy(PUBLICATION_ORDER));
+    }
+    return new ArrayList<>(first.values());
+  }
+
+  /** 同一场先固定首发，再分配首页名额。另一个模型只作为参考，不能用较高评分或赛后结果替换首发。 */
+  private List<Map<String, Object>> homeRows(
+      List<Map<String, Object>> upcoming, List<Map<String, Object>> recent, int limit,
+      double minRate, boolean pendingOnly) {
+    List<Map<String, Object>> pool = new ArrayList<>(upcoming);
+    pool.addAll(recent);
+    LocalDateTime cutoff = LocalDateTime.now(SHANGHAI_ZONE).minusHours(6);
+    List<Map<String, Object>> first = firstPerFixture(pool).stream()
+        .filter(row -> Optional.ofNullable(toDouble(row.get("rate"))).orElse(0D) >= minRate)
+        .filter(row -> {
+          if (!"0".equals(str(row.get("result_status")))) return !pendingOnly;
+          LocalDateTime kickoff = parseMatchDateTimeSafe(str(row.get("match_time")));
+          return kickoff != null && !kickoff.isBefore(cutoff);
+        }).toList();
+    int target = Math.min(limit, Math.max(12, Math.min(20, limit * 2 / 3)));
+    List<Map<String, Object>> pending = first.stream()
+        .filter(r -> "0".equals(str(r.get("result_status"))) && isFutureMatchTime(str(r.get("match_time"))))
+        .toList();
+    List<Map<String, Object>> result = new ArrayList<>(pickBalancedUpcoming(pending, target));
+    Set<String> fixtures = result.stream().map(this::fixtureKey).collect(Collectors.toSet());
+    for (Map<String, Object> row : first) {
+      if (result.size() >= limit) break;
+      if (fixtures.add(fixtureKey(row))) result.add(row);
+    }
+    Set<String> models = result.stream().map(this::modelMatchKey).collect(Collectors.toSet());
+    for (Map<String, Object> row : pool) {
+      if (fixtures.contains(fixtureKey(row)) && models.add(modelMatchKey(row))) result.add(row);
+    }
+    return result;
+  }
+
+  private List<Map<String, Object>> pickHeroSpotlight(List<Map<String, Object>> pool, int limit) {
     if (pool == null || pool.isEmpty()) {
       return List.of();
     }
@@ -668,10 +596,10 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     List<Map<String, Object>> out = new ArrayList<>(limit);
     Set<String> seenMatch = new HashSet<>();
     for (Map<String, Object> row : sorted) {
-      String sig = str(row.get("match_id"));
-      if (sig.isEmpty()) {
-        sig = str(row.get("home_team")) + "|" + str(row.get("guest_team"));
+      if (!"0".equals(str(row.get("result_status"))) || !isFutureMatchTime(str(row.get("match_time")))) {
+        continue;
       }
+      String sig = fixtureKey(row);
       if (seenMatch.add(sig)) {
         out.add(row);
         if (out.size() >= limit) break;
@@ -680,140 +608,23 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     return out;
   }
 
-  private List<Map<String, Object>> loadMergedUpcoming(
-      List<String> models,
-      String sport,
-      String market,
-      Double minRate,
-      Double maxRate,
-      String keyword,
-      String sortBy) {
-    List<String> normModels =
-        (models == null || models.isEmpty())
-            ? List.of("jiebao", "nami")
-            : models.stream().map(this::normalizeModel).distinct().collect(Collectors.toList());
-
-    String normalizedSport = trim(sport).toLowerCase(Locale.ROOT);
-    String normalizedMarket = trim(market);
-    String kw = trim(keyword).toLowerCase(Locale.ROOT);
-
-    Map<String, Object> db = new LinkedHashMap<>();
-    db.put("models", normModels);
-    db.put("sport", normalizedSport);
-    db.put("market", normalizedMarket);
-    db.put("minRate", minRate);
-    db.put("maxRate", maxRate);
-    db.put("q", kw);
-
-    List<Map<String, Object>> recRows =
-        getOrRefreshListCache(
-                listCache,
-                refreshingListKeys,
-                "up_rec|" + buildListCacheKey(db),
-                () -> {
-                  List<Map<String, Object>> raw;
-                  try {
-                    raw = recommendationMapper.selectUpcomingBestRecommendations(db);
-                  } catch (DataAccessException e) {
-                    raw = List.of();
-                  }
-                  if (raw == null) raw = List.of();
-                  List<Map<String, Object>> computed = applyOverrides(raw);
-                  computed.forEach(this::decorateAndScript);
-                  computed.forEach(this::decorateResult);
-                  long ts = System.currentTimeMillis();
-                  return new ListCacheValue(
-                      ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, computed, false);
-                })
-            .items;
-
-    List<Map<String, Object>> result = new ArrayList<>(recRows.size() + 64);
-    Set<String> seen = new HashSet<>();
-    for (Map<String, Object> row : recRows) {
-      String key = modelMatchKey(row);
-      if (seen.add(key)) {
-        Map<String, Object> copy = deepCopy(row);
-        copy.putIfAbsent("coveredMarkets", List.of(blankDefault(str(copy.get("market")), "亚盘")));
-        copy.putIfAbsent("hasMultiMarkets", Boolean.FALSE);
-        copy.putIfAbsent("hasPoissonScore", Boolean.FALSE);
-        result.add(copy);
-      }
-    }
-
-    if (!"basketball".equals(normalizedSport)) {
-      List<String> platforms =
-          normModels.stream()
-              .map(TianwenPredictionView::platformOf)
-              .distinct()
-              .collect(Collectors.toList());
-      String predKey = "up_pred_feed|" + String.join(",", platforms);
-      List<Map<String, Object>> predRows =
-          getOrRefreshListCache(
-                  predictionsCache,
-                  refreshingPredictionKeys,
-                  predKey,
-                  () -> {
-                    List<Map<String, Object>> raw;
-                    try {
-                      raw = recommendationMapper.selectUpcomingPredictionsForFeed(platforms, 450);
-                    } catch (DataAccessException e) {
-                      raw = List.of();
-                    }
-                    if (raw == null) raw = List.of();
-                    long ts = System.currentTimeMillis();
-                    return new ListCacheValue(
-                        ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, raw, false);
-                  })
-              .items;
-
-      for (Map<String, Object> pred : predRows) {
-        Map<String, Object> synth = toSyntheticUpcomingRec(pred);
-        if (synth == null) continue;
-        String key = modelMatchKey(synth);
-        if (!seen.add(key)) continue;
-        if (!matchesUpcomingFilters(synth, normalizedMarket, minRate, maxRate, kw)) continue;
-        decorateAndScript(synth);
-        decorateResult(synth);
-        result.add(synth);
-      }
-    }
-
-    Comparator<Map<String, Object>> cmp = buildUpcomingComparator(sortBy);
-    result.sort(cmp);
-    return result;
+  private static double publicMinRate(Double value) {
+    return value == null || !Double.isFinite(value) ? 90D : Math.max(90D, value);
   }
 
-  /**
-   * 构造待开赛列表排序器，支持大赛精选、指数最高、最新发布与开赛时间四种维度。
-   *
-   * @param sortBy 前端传入的排序标识（hot / rate / create_time / match_time）
-   * @return 对应的比较器
-   */
-  private Comparator<Map<String, Object>> buildUpcomingComparator(String sortBy) {
-    String mode = trim(sortBy).toLowerCase(Locale.ROOT);
-    if ("hot".equals(mode)) {
-      return Comparator.<Map<String, Object>>comparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
-          .thenComparingInt(TianwenRecommendationServiceImpl::clubSpotlightRank)
-          .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
-          .thenComparing(r -> str(r.get("match_time")));
-    }
-    if ("rate".equals(mode)) {
-      return Comparator.<Map<String, Object>>comparingDouble(
-              r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D))
-          .thenComparingInt(TianwenRecommendationServiceImpl::leagueSpotlightTier)
-          .thenComparing(r -> str(r.get("match_time")));
-    }
-    if ("create_time".equals(mode)) {
-      return Comparator.<Map<String, Object>, String>comparing(
-              r -> {
-                String ct = str(r.get("create_time"));
-                return ct.isEmpty() ? str(r.get("match_time")) : ct;
-              },
-              Comparator.reverseOrder())
-          .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D));
-    }
-    return Comparator.<Map<String, Object>, String>comparing(r -> str(r.get("match_time")))
-        .thenComparingDouble(r -> -Optional.ofNullable(toDouble(r.get("rate"))).orElse(0D));
+  private List<Map<String, Object>> loadPublishedUpcoming(double minRate) {
+    Map<String, Object> db = Map.of(
+        "publicOnly", true, "quick", "upcoming",
+        "models", List.of("jiebao", "nami"), "minRate", publicMinRate(minRate));
+    return getOrRefreshListCache(
+        listCache, refreshingListKeys, "up_rec|" + buildListCacheKey(db), () -> {
+          List<Map<String, Object>> rows = recommendationMapper.selectUpcomingBestRecommendations(db);
+          rows.forEach(this::decorateRecord);
+          long now = System.currentTimeMillis();
+          return new ListCacheValue(now + LIST_FRESH_MILLIS, now + LIST_STALE_MILLIS, rows, false);
+        }).items.stream()
+        .filter(row -> isFutureMatchTime(str(row.get("match_time"))))
+        .toList();
   }
 
   private List<Map<String, Object>> pickBalancedUpcoming(
@@ -862,196 +673,36 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     return out;
   }
 
-  private Map<String, Object> toSyntheticUpcomingRec(Map<String, Object> pred) {
-    if (pred == null || pred.isEmpty()) return null;
-    String matchId = str(pred.get("match_id"));
-    if (matchId.isEmpty()) return null;
-    String platform = str(pred.get("model_platform"));
-    String model = "antscore".equalsIgnoreCase(platform) ? "nami" : "jiebao";
-
-    List<String> coveredMarkets = new ArrayList<>(3);
-    if (!str(pred.get("euro_direction")).isBlank()) coveredMarkets.add("欧赔");
-    if (!str(pred.get("ou_direction")).isBlank()) coveredMarkets.add("大小球");
-    if (!str(pred.get("asia_direction")).isBlank()) coveredMarkets.add("亚盘");
-
-    CandidateMarket chosen = chooseBestUpcomingMarket(pred);
-    if (chosen == null) return null;
-    if (!coveredMarkets.contains(chosen.market)) {
-      coveredMarkets.add(chosen.market);
-    }
-
-    double ev = chosen.prob * chosen.decOdds - 1.0;
-    double pExcess = Math.max(0.0, chosen.prob - 0.50);
-    double rawScore =
-        80.5
-            + Math.min(1.0, pExcess / 0.16) * 8.4
-            + Math.max(-0.02, Math.min(0.16, ev)) * 34.0
-            + (coveredMarkets.size() >= 2 ? 0.6 : 0.0);
-    if (rawScore > 92.0) {
-      rawScore = 92.0 + 3.4 * Math.tanh((rawScore - 92.0) / 4.2);
-    }
-    double rate = Math.round(Math.max(80.5, Math.min(95.4, rawScore)) * 100.0) / 100.0;
-
-    Map<String, Object> row = new LinkedHashMap<>();
-    row.put("id", "pm_" + model + "_" + matchId);
-    row.put("model", model);
-    row.put("sport", "football");
-    row.put("match_id", matchId);
-    row.put("league_name", pred.get("league_name"));
-    row.put("match_time", pred.get("match_time"));
-    row.put("home_team", pred.get("home_team"));
-    row.put("guest_team", pred.get("away_team"));
-    // 青年赛与业余低级别赛事合成赛前单最高分封顶 84.5，避免挤占高分精选池
-    if (leagueSpotlightTier(row) >= 4 && rate > 84.5) {
-      rate = 84.5;
-    }
-    row.put("stage", blankDefault(str(pred.get("snapshot_stage")), "赛前"));
-    row.put("market", chosen.market);
-    row.put("direction", chosen.direction);
-    row.put("handicap", chosen.handicap);
-    row.put("display_handicap", chosen.handicap);
-    row.put("odds", chosen.displayOdds);
-    row.put("rate", rate);
-    row.put("recommend_role", "primary");
-    row.put("result_status", 0);
-    row.put("is_latest", 1);
-    row.put("score_home", pred.get("score_home"));
-    row.put("score_away", pred.get("score_away"));
-    row.put("coveredMarkets", coveredMarkets);
-    row.put("hasMultiMarkets", coveredMarkets.size() >= 2);
-    row.put("hasPoissonScore", pred.get("score_home") != null && pred.get("score_away") != null);
-    return row;
-  }
-
-  private CandidateMarket chooseBestUpcomingMarket(Map<String, Object> pred) {
-    List<CandidateMarket> all = new ArrayList<>(4);
-    addCandidate(
-        all,
-        "亚盘",
-        str(pred.get("asia_direction")),
-        toDouble(pred.get("asia_line")),
-        toDouble(pred.get("asia_odds")),
-        toDouble(pred.get("asia_prob")),
-        true);
-    addCandidate(
-        all,
-        "大小球",
-        str(pred.get("ou_direction")),
-        toDouble(pred.get("ou_line")),
-        toDouble(pred.get("ou_odds")),
-        toDouble(pred.get("ou_prob")),
-        true);
-    addCandidate(
-        all,
-        "欧赔",
-        str(pred.get("euro_direction")),
-        null,
-        toDouble(pred.get("euro_odds")),
-        toDouble(pred.get("euro_prob")),
-        false);
-
-    CandidateMarket best =
-        all.stream()
-            .filter(CandidateMarket::isTradeable)
-            .max(Comparator.comparingDouble(CandidateMarket::score))
-            .orElse(null);
-    if (best != null) return best;
-
-    String pickMarket = str(pred.get("pick_market"));
-    if ("让分".equals(pickMarket)) pickMarket = "亚盘";
-    String pickDir = str(pred.get("pick_direction"));
-    if (!pickDir.isBlank()) {
-      boolean hk = "亚盘".equals(pickMarket) || "大小球".equals(pickMarket);
-      Double rawOdds = toDouble(pred.get("pick_odds"));
-      double decOdds =
-          rawOdds == null || rawOdds <= 0
-              ? 1.90
-              : (hk && rawOdds < 1.35 ? 1.0 + rawOdds : rawOdds);
-      double displayOdds = rawOdds == null || rawOdds <= 0 ? 0.90 : rawOdds;
-      double prob = 0.56;
-      if ("欧赔".equals(pickMarket) && toDouble(pred.get("euro_prob")) != null) {
-        prob = toDouble(pred.get("euro_prob"));
-      } else if ("大小球".equals(pickMarket) && toDouble(pred.get("ou_prob")) != null) {
-        prob = toDouble(pred.get("ou_prob"));
-      } else if ("亚盘".equals(pickMarket) && toDouble(pred.get("asia_prob")) != null) {
-        prob = toDouble(pred.get("asia_prob"));
-      }
-      return new CandidateMarket(
-          blankDefault(pickMarket, "欧赔"),
-          pickDir,
-          toDouble(pred.get("pick_handicap")),
-          displayOdds,
-          decOdds,
-          prob);
-    }
-
-    return all.stream().max(Comparator.comparingDouble(CandidateMarket::score)).orElse(null);
-  }
-
-  private void addCandidate(
-      List<CandidateMarket> list,
-      String market,
-      String direction,
-      Double handicap,
-      Double rawOdds,
-      Double prob,
-      boolean hkOdds) {
-    if (direction == null || direction.isBlank() || rawOdds == null || rawOdds <= 0 || prob == null) {
-      return;
-    }
-    if ("亚盘".equals(market) && handicap != null && Math.abs(handicap) > 2.25) {
-      return;
-    }
-    if (hkOdds && (rawOdds < 0.65 || rawOdds > 1.32)) {
-      return;
-    }
-    double decOdds = hkOdds && rawOdds < 1.35 ? 1.0 + rawOdds : rawOdds;
-    if (hkOdds && prob > 0.78) {
-      return;
-    }
-    list.add(new CandidateMarket(market, direction, handicap, rawOdds, decOdds, prob));
-  }
-
-  private boolean matchesUpcomingFilters(
-      Map<String, Object> row, String market, Double minRate, Double maxRate, String keyword) {
-    if (market != null && !market.isEmpty()) {
-      String rowMarket = str(row.get("market"));
-      if (!rowMarket.equals(market)) {
-        return false;
-      }
-    }
-    double rate = Optional.ofNullable(toDouble(row.get("rate"))).orElse(0D);
-    if (minRate != null && rate < minRate) return false;
-    if (maxRate != null && rate > maxRate) return false;
-    if (keyword != null && !keyword.isEmpty()) {
-      String hay =
-          (str(row.get("id"))
-                  + " "
-                  + str(row.get("match_id"))
-                  + " "
-                  + str(row.get("league_name"))
-                  + " "
-                  + str(row.get("home_team"))
-                  + " "
-                  + str(row.get("guest_team")))
-              .toLowerCase(Locale.ROOT);
-      if (!hay.contains(keyword)) return false;
-    }
-    return true;
-  }
-
   private boolean isUnlockedForRow(Set<String> unlockedIds, Map<String, Object> row) {
     if (unlockedIds == null || unlockedIds.isEmpty() || row == null) return false;
     String id = recId(row);
     if (!id.isEmpty() && unlockedIds.contains(id)) return true;
     String matchId = str(row.get("match_id"));
-    if (matchId.isEmpty()) return false;
+    // 仅兼容历史购买权益，不生成、展示或重新绑定旧临时推荐。
+    if (matchId.isEmpty() || "basketball".equals(str(row.get("sport")))) return false;
     String model = normalizeModel(str(row.get("model")));
     return unlockedIds.contains("pm_" + model + "_" + matchId);
   }
 
   private String modelMatchKey(Map<String, Object> row) {
-    return normalizeModel(str(row.get("model"))) + "|" + str(row.get("match_id"));
+    return normalizeModel(str(row.get("model"))) + "|"
+        + blankDefault(str(row.get("sport")), "football") + "|" + str(row.get("match_id"));
+  }
+
+  private String fixtureKey(Map<String, Object> row) {
+    String home = trim(str(row.get("home_team")));
+    String away = trim(str(row.get("guest_team")));
+    String time = trim(str(row.get("match_time")));
+    String sport = blankDefault(str(row.get("sport")), "football");
+    String minute = time.substring(0, Math.min(time.length(), 16));
+    if (home.isEmpty() || away.isEmpty() || minute.isEmpty()) {
+      String matchId = trim(str(row.get("match_id")));
+      if ("basketball".equals(sport) && !matchId.isEmpty() && !minute.isEmpty()) {
+        return sport + "|id|" + matchId + "|" + minute;
+      }
+      return modelMatchKey(row);
+    }
+    return sport + "|" + home.toLowerCase(Locale.ROOT) + "|" + away.toLowerCase(Locale.ROOT) + "|" + minute;
   }
 
   private boolean isFutureMatchTime(String matchTime) {
@@ -1063,54 +714,6 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       return false;
     }
   }
-
-  private static class CandidateMarket {
-    final String market;
-    final String direction;
-    final Double handicap;
-    final double displayOdds;
-    final double decOdds;
-    final double prob;
-
-    CandidateMarket(
-        String market,
-        String direction,
-        Double handicap,
-        double displayOdds,
-        double decOdds,
-        double prob) {
-      this.market = market;
-      this.direction = direction;
-      this.handicap = handicap;
-      this.displayOdds = displayOdds;
-      this.decOdds = decOdds;
-      this.prob = prob;
-    }
-
-    boolean isTradeable() {
-      return decOdds >= 1.32 && decOdds <= 4.20 && prob >= 0.42;
-    }
-
-    double score() {
-      double ev = prob * decOdds - 1.0;
-      double base = prob * 0.65 + Math.max(-0.15, Math.min(0.30, ev)) * 1.4;
-      // 引入玩法历史稳健度系数：优先高胜率亚盘与主流欧赔，抑制高波动大小球无脑入榜
-      if ("亚盘".equals(market)) {
-        return base * 1.12;
-      }
-      if ("欧赔".equals(market)) {
-        return base * 1.06;
-      }
-      if ("大小球".equals(market)) {
-        return base * 0.88;
-      }
-      return base;
-    }
-  }
-
-  // ---------------------------------------------------------
-  // 5. 工具方法
-  // ---------------------------------------------------------
 
   private QuerySpec parseQuery(Map<String, String> query, boolean admin) {
     Map<String, String> q = new LinkedHashMap<>(query == null ? Collections.emptyMap() : query);
@@ -1126,6 +729,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
     Map<String, Object> db = new LinkedHashMap<>();
 
+    db.put("publicOnly", !admin);
     db.put("q", trim(q.get("q")));
     db.put("model", s.model);
     db.put("sport", s.sport);
@@ -1133,7 +737,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     db.put("stage", trim(q.get("stage")));
     db.put("market", trim(q.get("market")));
     String role = trim(q.get("recommend_role"));
-    if (!admin && role.isEmpty()) {
+    if (!admin) {
       role = "primary";
     } else if ("all".equalsIgnoreCase(role)) {
       role = "";
@@ -1149,16 +753,13 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
      * 后台 admin 如果没传则不过滤，便于查看历史版本。
      */
     Integer latest = nullableInt(q.get("is_latest"));
-    if (!admin && latest == null) {
+    if (!admin) {
       latest = 1;
     }
     db.put("isLatest", latest);
 
     Double min = toDouble(q.get("min_rate"));
-    if (min == null && !admin) {
-      min = 80.0;
-    }
-
+    if (!admin) min = publicMinRate(min);
     db.put("minRate", min);
     db.put("maxRate", toDouble(q.get("max_rate")));
 
@@ -1197,200 +798,91 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       throw new ServiceException("recommendationId不能为空");
     }
 
-    Matcher syntheticMatcher = SYNTHETIC_REC_ID.matcher(idText);
-    Map<String, Object> row = null;
-    Map<String, Object> preloadedPred = null;
-    Long id = null;
-
-    if (syntheticMatcher.matches()) {
-      String targetModel = normalizeModel(syntheticMatcher.group(1));
-      String targetMatchId = syntheticMatcher.group(2);
-      List<Map<String, Object>> candidates =
-          recommendationMapper.selectMatchCandidates(targetMatchId, targetModel);
-      if (candidates != null && !candidates.isEmpty()) {
-        row = applyOverride(candidates.get(0));
-        decorateAndScript(row);
-        decorateResult(row);
-        try {
-          id = Long.valueOf(recId(row));
-        } catch (Exception ignored) {
-          id = null;
-        }
-      } else {
-        try {
-          preloadedPred =
-              recommendationMapper.selectReplayPrediction(
-                  TianwenPredictionView.platformOf(targetModel), targetMatchId);
-        } catch (DataAccessException ignored) {
-          preloadedPred = null;
-        }
-        if (preloadedPred == null || preloadedPred.isEmpty()) {
-          throw new ServiceException("推荐不存在");
-        }
-        row = toSyntheticUpcomingRec(preloadedPred);
-        if (row == null) {
-          throw new ServiceException("推荐不存在");
-        }
-        decorateAndScript(row);
-        decorateResult(row);
-      }
-    } else {
-      try {
-        id = Long.valueOf(idText);
-      } catch (Exception e) {
-        throw new ServiceException("recommendationId格式错误");
-      }
-
-      long nowMs = System.currentTimeMillis();
-      DetailCacheValue cachedDetail = detailCache.get(idText);
-      if (cachedDetail == null || cachedDetail.expiresAt <= nowMs) {
-        // 1. 当前推荐
-        Map<String, Object> freshRow = recommendationMapper.selectById(id);
-        if (freshRow == null) {
-          throw new ServiceException("推荐不存在");
-        }
-        freshRow = applyOverride(freshRow);
-        decorateAndScript(freshRow);
-        decorateResult(freshRow);
-
-        final Map<String, Object> baseRow = freshRow;
-        final Long finalId = id;
-        final String mId = str(baseRow.get("match_id"));
-
-        // 并行加载同场历史、赛前预测与 AI 深度拆解，避免串行等待跨区 DB 往返
-        CompletableFuture<List<Map<String, Object>>> fHist = CompletableFuture.supplyAsync(() -> {
-          if (mId.isEmpty()) return Collections.emptyList();
-          List<Map<String, Object>> hRows = recommendationMapper.selectMatchHistory(mId, finalId, 20);
-          if (hRows == null || hRows.isEmpty()) return Collections.emptyList();
-          List<Map<String, Object>> decorated = applyOverrides(hRows);
-          decorated.forEach(item -> {
-            decorateAndScript(item);
-            decorateResult(item);
-          });
-          return decorated;
-        });
-        CompletableFuture<Map<String, Object>> fPredOpen =
-            CompletableFuture.supplyAsync(() -> predictionFor(baseRow, true));
-        CompletableFuture<Map<String, Object>> fAiOpen =
-            CompletableFuture.supplyAsync(() -> aiAnalysisService.buildDetailView(baseRow, true));
-        CompletableFuture<Map<String, Object>> fAiLocked =
-            CompletableFuture.supplyAsync(() -> aiAnalysisService.buildDetailView(baseRow, false));
-
-        Map<String, Object> predOpen = fPredOpen.join();
-        Map<String, Object> predLocked = predictionFor(baseRow, false);
-        cachedDetail = new DetailCacheValue(
-            baseRow,
-            fHist.join(),
-            predOpen,
-            predLocked,
-            fAiOpen.join(),
-            fAiLocked.join(),
-            nowMs + DETAIL_CACHE_MILLIS);
-        if (detailCache.size() > MAX_DETAIL_CACHE_SIZE) {
-          detailCache.clear();
-        }
-        detailCache.put(idText, cachedDetail);
-      }
-
-      row = new LinkedHashMap<>(cachedDetail.row);
-
-      // 先判定 VIP / 完场 / 每日免费是否已直接放行；仅在未放行时才查单场解锁表，VIP 用户彻底 0 DB 查询
-      boolean manuallyUnlocked = false;
-      Set<String> cachedUnlockedIds = Collections.emptySet();
-      Map<String, Object> current = mask(row, user, false);
-      if (user != null && !Boolean.TRUE.equals(current.get("canView"))) {
-        cachedUnlockedIds = new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
-        manuallyUnlocked = cachedUnlockedIds.contains(idText) || isUnlockedForRow(cachedUnlockedIds, row);
-        if (manuallyUnlocked) {
-          current = mask(row, user, true);
-        }
-      }
-
-      List<Map<String, Object>> history = new ArrayList<>();
-      if (cachedDetail.historyRows != null && !cachedDetail.historyRows.isEmpty()) {
-        final Set<String> unlockedSet = cachedUnlockedIds;
-        final Map<String, Object> finalRow = row;
-        for (Map<String, Object> item : cachedDetail.historyRows) {
-          Map<String, Object> copy = new LinkedHashMap<>(item);
-          boolean unlocked = isUnlockedForRow(unlockedSet, copy);
-          Map<String, Object> masked = mask(copy, user, unlocked);
-          decorateHistoryChange(masked, finalRow);
-          history.add(masked);
-        }
-      }
-
-      boolean canView = Boolean.TRUE.equals(current.get("canView"));
-      Map<String, Object> out = new LinkedHashMap<>();
-      out.put("code", 200);
-      out.put("item", current);
-      out.put("history", history);
-      out.put("historyCount", history.size());
-      out.put("match", buildMatchSummary(row));
-      out.put("auth", auth(user, normalizeModel(str(row.get("model")))));
-      out.put("prediction", canView ? cachedDetail.predUnlocked : cachedDetail.predLocked);
-      out.put("aiAnalysis", canView ? cachedDetail.aiUnlocked : cachedDetail.aiLocked);
-      return out;
+    Long id;
+    try {
+      id = Long.valueOf(idText);
+    } catch (Exception e) {
+      throw new ServiceException("recommendationId格式错误");
     }
 
-    // 2. 当前推荐是否已经单独解锁（同时兼容数字ID与合成赛前ID）
+    long nowMs = System.currentTimeMillis();
+    DetailCacheValue cachedDetail = detailCache.get(idText);
+    if (cachedDetail == null || cachedDetail.expiresAt <= nowMs) {
+      // 1. 当前推荐
+      Map<String, Object> freshRow = recommendationMapper.selectPublishedById(id);
+      if (freshRow == null) {
+        throw new ServiceException("推荐不存在");
+      }
+      decorateRecord(freshRow);
+
+      final Map<String, Object> baseRow = freshRow;
+      final Long finalId = id;
+      final String mId = str(baseRow.get("match_id"));
+
+      // 同一比赛可能有多份盘口快照。无固定 snapshot_id 时不能把最新预测附到旧推荐。
+      CompletableFuture<List<Map<String, Object>>> fHist = CompletableFuture.supplyAsync(() -> {
+        if (mId.isEmpty()) return Collections.emptyList();
+        List<Map<String, Object>> hRows = recommendationMapper.selectMatchHistory(mId, finalId, 20);
+        if (hRows == null || hRows.isEmpty()) return Collections.emptyList();
+        hRows.forEach(this::decorateRecord);
+        return hRows;
+      });
+      CompletableFuture<Map<String, Object>> fAiOpen =
+          CompletableFuture.supplyAsync(() -> aiAnalysisService.buildDetailView(baseRow, true));
+      CompletableFuture<Map<String, Object>> fAiLocked =
+          CompletableFuture.supplyAsync(() -> aiAnalysisService.buildDetailView(baseRow, false));
+
+      cachedDetail = new DetailCacheValue(
+          baseRow,
+          fHist.join(),
+          fAiOpen.join(),
+          fAiLocked.join(),
+          nowMs + DETAIL_CACHE_MILLIS);
+      if (detailCache.size() > MAX_DETAIL_CACHE_SIZE) {
+        detailCache.clear();
+      }
+      detailCache.put(idText, cachedDetail);
+    }
+
+    Map<String, Object> row = new LinkedHashMap<>(cachedDetail.row);
+
+    // 先判定 VIP / 完场 / 每日免费是否已直接放行；仅在未放行时才查单场解锁表，VIP 用户彻底 0 DB 查询
     boolean manuallyUnlocked = false;
     Set<String> cachedUnlockedIds = Collections.emptySet();
-    if (user != null) {
+    Map<String, Object> current = mask(row, user, false);
+    if (user != null && !Boolean.TRUE.equals(current.get("canView"))) {
       cachedUnlockedIds = new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
       manuallyUnlocked = cachedUnlockedIds.contains(idText) || isUnlockedForRow(cachedUnlockedIds, row);
-    }
-
-    // 3. 使用V17统一VIP权限
-    Map<String, Object> current = mask(row, user, manuallyUnlocked);
-
-    // 4. 同场历史推荐
-    String matchId = str(row.get("match_id"));
-
-    List<Map<String, Object>> history = new ArrayList<>();
-
-    if (!matchId.isEmpty() && id != null) {
-
-      List<Map<String, Object>> historyRows =
-          recommendationMapper.selectMatchHistory(matchId, id, 20);
-
-      if (historyRows != null && !historyRows.isEmpty()) {
-        final Set<String> unlockedSet = cachedUnlockedIds;
-        Map<String, Object> finalRow = row;
-        history =
-            applyOverrides(historyRows).stream()
-                .peek(this::decorateAndScript)
-                .peek(this::decorateResult)
-                .map(
-                    item -> {
-                      boolean unlocked = isUnlockedForRow(unlockedSet, item);
-                      Map<String, Object> masked = mask(item, user, unlocked);
-                      decorateHistoryChange(masked, finalRow);
-                      return masked;
-                    })
-                .collect(Collectors.toList());
+      if (manuallyUnlocked) {
+        current = mask(row, user, true);
       }
     }
 
-    // 5. 比赛/结算摘要
-    Map<String, Object> match = buildMatchSummary(row);
-    Map<String, Object> out = new LinkedHashMap<>();
+    List<Map<String, Object>> history = new ArrayList<>();
+    if (cachedDetail.historyRows != null && !cachedDetail.historyRows.isEmpty()) {
+      final Set<String> unlockedSet = cachedUnlockedIds;
+      for (Map<String, Object> item : cachedDetail.historyRows) {
+        Map<String, Object> copy = new LinkedHashMap<>(item);
+        boolean unlocked = isUnlockedForRow(unlockedSet, copy);
+        Map<String, Object> masked = mask(copy, user, unlocked);
+        if (Boolean.TRUE.equals(current.get("canView")) && Boolean.TRUE.equals(masked.get("canView"))
+            && Objects.equals(current.get("market"), masked.get("market"))) {
+          decorateHistoryChange(masked, current);
+        }
+        history.add(masked);
+      }
+    }
 
     boolean canView = Boolean.TRUE.equals(current.get("canView"));
-    Map<String, Object> predView =
-        preloadedPred != null
-            ? TianwenPredictionView.fromRow(preloadedPred, canView)
-            : predictionFor(row, canView);
-    Map<String, Object> aiView = aiAnalysisService.buildDetailView(row, canView);
-
+    Map<String, Object> out = new LinkedHashMap<>();
     out.put("code", 200);
     out.put("item", current);
     out.put("history", history);
     out.put("historyCount", history.size());
-    out.put("match", match);
+    out.put("match", buildMatchSummary(row));
     out.put("auth", auth(user, normalizeModel(str(row.get("model")))));
-    out.put("prediction", predView);
-    out.put("aiAnalysis", aiView);
-
+    out.put("prediction", canView ? publishedPrediction(id, current) : null);
+    out.put("aiAnalysis", canView ? cachedDetail.aiUnlocked : cachedDetail.aiLocked);
     return out;
   }
 
@@ -1433,76 +925,19 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     String platform = TianwenPredictionView.platformOf(normalizedModel);
     String startStr = dayStart(day);
     String endStr = day.plusDays(span).toString() + " 00:00:00";
-    String cacheKey = platform + "|" + normalizedModel + "|" + startStr + "|" + endStr;
-
-    CompletableFuture<List<Map<String, Object>>> snapshotFuture =
-        CompletableFuture.supplyAsync(
-            () ->
-                getOrRefreshListCache(
-                        predictionsCache,
-                        refreshingPredictionKeys,
-                        cacheKey,
-                        () -> {
-                          List<Map<String, Object>> raw =
-                              loadPredictionRows(platform, normalizedModel, startStr, endStr);
-                          long ts = System.currentTimeMillis();
-                          return new ListCacheValue(
-                              ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, raw, false);
-                        })
-                    .items);
-
-    String recCacheKey = "rec_upcoming|" + normalizedModel + "|" + startStr + "|" + endStr;
-    CompletableFuture<List<Map<String, Object>>> upcomingRecFuture =
-        CompletableFuture.supplyAsync(
-            () ->
-                getOrRefreshListCache(
-                        predictionsCache,
-                        refreshingPredictionKeys,
-                        recCacheKey,
-                        () -> {
-                          List<Map<String, Object>> recRows;
-                          try {
-                            recRows =
-                                recommendationMapper.selectUpcomingRecommendationsByRange(
-                                    normalizedModel, startStr, endStr);
-                          } catch (DataAccessException e) {
-                            recRows = List.of();
-                          }
-                          if (recRows == null) recRows = List.of();
-                          long ts = System.currentTimeMillis();
-                          return new ListCacheValue(
-                              ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, recRows, false);
-                        })
-                    .items);
-
-    List<Map<String, Object>> rows = snapshotFuture.join();
-    List<Map<String, Object>> upcomingRecs = upcomingRecFuture.join();
-
-    Set<String> unlockedMatches = unlockedMatches(user, rows);
-    Set<String> unlockedRecIds =
-        user == null || upcomingRecs.isEmpty()
-            ? Collections.emptySet()
-            : new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
-
-    List<Map<String, Object>> items = new ArrayList<>(rows.size() + upcomingRecs.size());
-    Set<String> seenMatchIds = new HashSet<>();
-    for (Map<String, Object> row : rows) {
-      String mid = str(row.get("match_id"));
-      if (!mid.isEmpty()) seenMatchIds.add(mid);
-      boolean dailyFree = !TianwenPredictionView.settled(row) && isDailyFreeMatchId(mid);
-      boolean allowed = predictionAllowed(user, row, unlockedMatches, dailyFree);
-      Map<String, Object> view = TianwenPredictionView.fromRow(row, allowed);
-      view.put("dailyFree", dailyFree);
-      view.putIfAbsent("sport", "football");
-      items.add(view);
-    }
-
+    String cacheKey = "forecast|" + normalizedModel + "|" + startStr + "|" + endStr;
+    List<Map<String, Object>> upcomingRecs = getOrRefreshListCache(
+        predictionsCache, refreshingPredictionKeys, cacheKey, () -> {
+          List<Map<String, Object>> rows = recommendationMapper.selectUpcomingRecommendationsByRange(
+              normalizedModel, startStr, endStr);
+          long now = System.currentTimeMillis();
+          return new ListCacheValue(now + LIST_FRESH_MILLIS, now + LIST_STALE_MILLIS, rows, false);
+        }).items;
+    Set<String> unlockedRecIds = user == null || upcomingRecs.isEmpty()
+        ? Collections.emptySet()
+        : new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
+    List<Map<String, Object>> items = new ArrayList<>(upcomingRecs.size());
     for (Map<String, Object> rec : upcomingRecs) {
-      String mid = str(rec.get("match_id"));
-      if (!mid.isEmpty() && seenMatchIds.contains(mid)) {
-        continue;
-      }
-      if (!mid.isEmpty()) seenMatchIds.add(mid);
       items.add(predictionFromRecommendation(rec, user, unlockedRecIds));
     }
 
@@ -1553,7 +988,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   private Map<String, Object> predictionFromRecommendation(
       Map<String, Object> rec, TianwenH5User user, Set<String> unlockedRecIds) {
     String id = recId(rec);
-    boolean manuallyUnlocked = user != null && unlockedRecIds.contains(id);
+    boolean manuallyUnlocked = user != null && isUnlockedForRow(unlockedRecIds, rec);
     boolean dailyFree = isDailyFreeRow(rec);
     boolean allowed = false;
     try {
@@ -1566,7 +1001,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     }
 
     Map<String, Object> market = new LinkedHashMap<>();
-    market.put("label", blankDefault(str(rec.get("market")), "亚盘"));
+    market.put("label", str(rec.get("market")));
     market.put("locked", !allowed);
     market.put("dailyFree", dailyFree);
     if (allowed) {
@@ -1574,10 +1009,13 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       market.put("available", rec.get("direction") != null && !str(rec.get("direction")).isBlank());
       market.put("handicap", rec.get("display_handicap") != null ? rec.get("display_handicap") : rec.get("handicap"));
       market.put("odds", rec.get("odds"));
+      market.put("odds_format", rec.get("odds_format"));
     }
 
     Map<String, Object> view = new LinkedHashMap<>();
-    view.put("prediction_id", "rec_" + id);
+    view.put("prediction_id", id);
+    view.put("published_at", rec.get("published_at"));
+    view.put("model_version", rec.get("model_version"));
     view.put("model_platform", TianwenPredictionView.platformOf(str(rec.get("model"))));
     view.put("match_id", str(rec.get("match_id")));
     view.put("recommendation_id", rec.get("id"));
@@ -1600,33 +1038,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
             refreshingPredictionDaysKeys,
             "days|" + platform + "|" + normalizedModel,
             () -> {
-              Map<String, Integer> merged = new TreeMap<>(Comparator.reverseOrder());
-              for (Map<String, Object> row : predictionDays(platform)) {
-                String d = str(row.get("day"));
-                if (!d.isEmpty()) merged.put(d, intValue(row.get("matches"), 0));
-              }
-              try {
-                List<Map<String, Object>> recDays =
-                    recommendationMapper.selectRecommendationDays(normalizedModel);
-                if (recDays != null) {
-                  for (Map<String, Object> row : recDays) {
-                    String d = str(row.get("day"));
-                    if (!d.isEmpty()) {
-                      int cnt = intValue(row.get("matches"), 0);
-                      merged.merge(d, cnt, Math::max);
-                    }
-                  }
-                }
-              } catch (DataAccessException ignored) {}
-              List<Map<String, Object>> days = new ArrayList<>();
-              int count = 0;
-              for (Map.Entry<String, Integer> e : merged.entrySet()) {
-                if (count++ >= 90) break;
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("day", e.getKey());
-                item.put("matches", e.getValue());
-                days.add(item);
-              }
+              List<Map<String, Object>> days = recommendationMapper.selectRecommendationDays(normalizedModel);
               long ts = System.currentTimeMillis();
               return new ListCacheValue(ts + 60_000L, ts + LIST_STALE_MILLIS, days, false);
             })
@@ -1814,7 +1226,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   }
 
   private Map<String, Object> adminRankingView(Map<String, Object> row) {
-    decorateAndScript(row);
+    decorateRecord(row);
     Map<String, Object> view = new LinkedHashMap<>();
     view.put("recommendation_id", row.get("id"));
     view.put("stage", row.get("stage"));
@@ -1832,69 +1244,11 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     view.put("hit", row.get("hit"));
     view.put("settled", row.get("settled"));
     view.put("actualScore", row.get("actualScore"));
-    view.put("script", row.get("script"));
+    view.put("published_at", row.get("published_at"));
+    view.put("odds_format", row.get("odds_format"));
+    view.put("model_version", row.get("model_version"));
     view.put("create_time", row.get("create_time"));
     return view;
-  }
-
-  private Map<String, Object> predictionFor(Map<String, Object> recommendation, boolean allowed) {
-    String matchId = str(recommendation.get("match_id"));
-    if (matchId.isEmpty()) {
-      return null;
-    }
-    try {
-      Map<String, Object> row =
-          recommendationMapper.selectReplayPrediction(
-              TianwenPredictionView.platformOf(str(recommendation.get("model"))), matchId);
-      if (row == null || row.isEmpty()) {
-        return null;
-      }
-      return TianwenPredictionView.fromRow(row, allowed);
-    } catch (DataAccessException e) {
-      return null;
-    }
-  }
-
-  private boolean predictionAllowed(
-      TianwenH5User user, Map<String, Object> row, Set<String> unlockedMatches, boolean dailyFree) {
-    Map<String, Object> gate = new LinkedHashMap<>();
-    gate.put("result_status", TianwenPredictionView.settled(row) ? "1" : "0");
-    gate.put("is_latest", "1");
-    gate.put("rate", null);
-    gate.put("dailyFree", dailyFree);
-    boolean unlocked = unlockedMatches.contains(str(row.get("match_id")));
-    TianwenAccessResult access = accessPolicyService.check(user, gate, unlocked);
-    return access != null && access.isAllowed();
-  }
-
-  private Set<String> unlockedMatches(TianwenH5User user, List<Map<String, Object>> rows) {
-    if (user == null || user.getId() == null || rows.isEmpty()) {
-      return Set.of();
-    }
-    List<String> matchIds = new ArrayList<>();
-    for (Map<String, Object> row : rows) {
-      String matchId = str(row.get("match_id"));
-      if (!matchId.isEmpty()) {
-        matchIds.add(matchId);
-      }
-    }
-    if (matchIds.isEmpty()) {
-      return Set.of();
-    }
-    List<String> unlocked = unlockMapper.selectUnlockedMatchIds(user.getId(), matchIds);
-    Set<String> result = unlocked == null ? new HashSet<>() : new HashSet<>(unlocked);
-    List<String> unlockedIds = unlockMapper.selectUnlockedIds(user.getId());
-    if (unlockedIds != null) {
-      Set<String> targetSet = new HashSet<>(matchIds);
-      for (String uid : unlockedIds) {
-        if (uid == null) continue;
-        Matcher m = SYNTHETIC_REC_ID.matcher(uid.trim());
-        if (m.matches() && targetSet.contains(m.group(2))) {
-          result.add(m.group(2));
-        }
-      }
-    }
-    return result;
   }
 
   private LocalDate predictionDay(String date) {
@@ -1943,8 +1297,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         resultText = "走水";
         resultType = "push";
         settled = true;
-        // V22统一口径：走水也计入命中，但前端仍单独显示“走水”
-        hit = true;
+        // 走水只计入已结算场次。
         break;
 
       case 4:
@@ -2012,19 +1365,74 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     }
   }
 
+  /** 不读取其它盘口、赛后回填预测或分析 JSON，结果取自当前主推的同一份缓存。 */
+  private Map<String, Object> publishedPrediction(long id, Map<String, Object> current) {
+    Long snapshotId = parseLongSafe(str(current.get("snapshot_id")));
+    String version = str(current.get("model_version"));
+    if (snapshotId == null || snapshotId <= 0 || !"football".equals(current.get("sport"))
+        || version.isBlank() || "football-legacy".equals(version)
+        || str(current.get("published_at")).isBlank()) return null;
+    List<Map<String, Object>> matched = recommendationMapper.selectPublishedPrediction(id, snapshotId);
+    if (matched == null || matched.size() != 1) return null;
+    Map<String, Object> p = matched.get(0);
+    // 详情可能来自短缓存，SQL 同时核对数据库记录，此处再对齐正在显示的主卡。
+    if (!snapshotId.equals(parseLongSafe(str(p.get("snapshot_id"))))
+        || !version.equals(p.get("model_version"))
+        || !Objects.equals(current.get("model_platform"), p.get("model_platform"))
+        || !str(current.get("match_id")).equals(str(p.get("match_id")))
+        || !Objects.equals(current.get("market"), p.get("pick_market"))
+        || !Objects.equals(current.get("direction"), p.get("pick_direction"))
+        || !Objects.equals(toDouble(current.get("handicap")), toDouble(p.get("pick_handicap")))
+        || !Objects.equals(toDouble(current.get("odds")), toDouble(p.get("pick_odds")))) return null;
+    Map<String, Object> view = new LinkedHashMap<>();
+    for (String key : List.of("prediction_id", "snapshot_id", "model_platform", "model_version", "match_id",
+        "score_home", "score_away", "p_home", "p_draw", "p_away")) view.put(key, p.get(key));
+    view.put("recommendation_id", id);
+    view.put("locked", false);
+    view.put("stage", current.get("stage"));
+    Map<String, Object> market = new LinkedHashMap<>();
+    market.put("label", current.get("market"));
+    market.put("available", true);
+    market.put("direction", current.get("direction"));
+    market.put("handicap", current.get("handicap"));
+    market.put("odds", current.get("odds"));
+    market.put("odds_format", current.get("odds_format"));
+    market.put("prob", p.get("pick_prob"));
+    market.put("kelly", p.get("pick_kelly"));
+    market.put("status", current.get("result_status"));
+    market.put("statusText", current.get("resultText"));
+    view.put("markets", List.of(market));
+    return view;
+  }
+
+  private String displayOdds(Map<String, Object> row) {
+    Double odds = TianwenQuantAnalysisGenerator.decimalOdds(row);
+    return odds == null ? "" : String.format(Locale.ROOT, "%.2f", odds);
+  }
+
+  private String optionLine(Map<String, Object> row) {
+    Double line = toDouble(row.get("handicap"));
+    if (line == null) return "";
+    if (Set.of("亚盘", "让球", "让分").contains(str(row.get("market")))
+        && Set.of("主负盘", "客胜盘", "客胜").contains(str(row.get("direction")))) {
+      line = -line;
+    }
+    return java.math.BigDecimal.valueOf(line).stripTrailingZeros().toPlainString();
+  }
+
   private void decorateHistoryChange(Map<String, Object> history, Map<String, Object> current) {
 
     String oldDirection = str(history.get("direction"));
 
     String newDirection = str(current.get("direction"));
 
-    String oldHandicap = str(history.get("display_handicap"));
+    String oldHandicap = optionLine(history);
 
-    String newHandicap = str(current.get("display_handicap"));
+    String newHandicap = optionLine(current);
 
-    String oldOdds = str(history.get("odds"));
+    String oldOdds = displayOdds(history);
 
-    String newOdds = str(current.get("odds"));
+    String newOdds = displayOdds(current);
 
     boolean directionChanged =
         !oldDirection.isEmpty() && !newDirection.isEmpty() && !oldDirection.equals(newDirection);
@@ -2115,7 +1523,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     // 后台同样改成数据库直接分页，避免一次把全部推荐加载进 JVM。
     List<Map<String, Object>> rows = recommendationMapper.selectFastList(spec.db);
     rows = applyOverrides(rows);
-    rows.forEach(this::decorateAndScript);
+    rows.forEach(this::decorateRecord);
     for (Map<String, Object> row : rows) {
       row.put("aiAnalysis", aiAnalysisService.buildAdminSummary(row));
     }
@@ -2193,7 +1601,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
 
     Map<String, Map<String, Object>> mergedByModelMatch = new LinkedHashMap<>();
     List<Map<String, Object>> upcoming =
-        loadMergedUpcoming(List.of("jiebao", "nami"), "all", "", 0D, null, "", "match_time");
+        loadPublishedUpcoming(90D);
     for (Map<String, Object> row : upcoming) {
       putCandidateRow(mergedByModelMatch, row, "upcoming");
     }
@@ -2203,16 +1611,14 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       pendingQuery.put("model", model);
       pendingQuery.put("quick", "pending");
       pendingQuery.put("isLatest", 1);
-      pendingQuery.put("minRate", 0D);
+      pendingQuery.put("publicOnly", true);
       pendingQuery.put("sortBy", "match_time");
       pendingQuery.put("offset", 0);
       pendingQuery.put("limit", 180);
       List<Map<String, Object>> pendingRows = safeFastList(pendingQuery);
-      pendingRows = applyOverrides(pendingRows);
       pendingRows.forEach(
           r -> {
-            decorateAndScript(r);
-            decorateResult(r);
+            decorateRecord(r);
             putCandidateRow(mergedByModelMatch, r, "live_or_pending");
           });
     }
@@ -2225,19 +1631,17 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         settledQuery.put("quick", "finished");
         settledQuery.put("isLatest", 1);
         settledQuery.put("recommendRole", "primary");
-        settledQuery.put("minRate", 80D);
+        settledQuery.put("publicOnly", true);
         settledQuery.put("sortBy", "match_time");
         settledQuery.put("offset", 0);
         settledQuery.put("limit", 45);
         List<Map<String, Object>> settledRows = safeFastList(settledQuery);
-        settledRows = applyOverrides(settledRows);
         for (Map<String, Object> r : settledRows) {
           LocalDateTime mt = parseMatchDateTimeSafe(str(r.get("match_time")));
           if (mt != null && mt.isBefore(cutoff)) {
             continue;
           }
-          decorateAndScript(r);
-          decorateResult(r);
+          decorateRecord(r);
           putCandidateRow(mergedByModelMatch, r, "settled");
         }
       }
@@ -2248,7 +1652,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       String mid = trim(str(row.get("match_id")));
       if (mid.isEmpty()) continue;
       String m = normalizeModel(str(row.get("model")));
-      byMatchId.computeIfAbsent(mid, k -> new LinkedHashMap<>()).put(m, row);
+      byMatchId.computeIfAbsent(fixtureKey(row), k -> new LinkedHashMap<>()).put(m, row);
     }
 
     // 优先排序：滚球/待结算 -> 未开赛 -> 近期完场，确保高优场次排在 limit 内
@@ -2291,39 +1695,6 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       }
     }
 
-    // 复用内存中的赛前泊松预测缓存，避免逐场查库
-    Map<String, Map<String, Object>> predByPlatformMatch = new HashMap<>();
-    try {
-      List<String> platforms = List.of("nowscore", "antscore");
-      String predKey = "up_pred_feed|" + String.join(",", platforms);
-      List<Map<String, Object>> cachedPreds =
-          getOrRefreshListCache(
-                  predictionsCache,
-                  refreshingPredictionKeys,
-                  predKey,
-                  () -> {
-                    List<Map<String, Object>> raw;
-                    try {
-                      raw = recommendationMapper.selectUpcomingPredictionsForFeed(platforms, 450);
-                    } catch (DataAccessException e) {
-                      raw = List.of();
-                    }
-                    if (raw == null) raw = List.of();
-                    long ts = System.currentTimeMillis();
-                    return new ListCacheValue(
-                        ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, raw, false);
-                  })
-              .items;
-      for (Map<String, Object> p : cachedPreds) {
-        String pf = str(p.get("model_platform"));
-        String mid = trim(str(p.get("match_id")));
-        if (!pf.isEmpty() && !mid.isEmpty()) {
-          predByPlatformMatch.putIfAbsent(pf + "|" + mid, p);
-        }
-      }
-    } catch (Exception ignored) {
-    }
-
     // 批量查询同场历史演进轨迹
     Map<String, List<Map<String, Object>>> historyByMatchId = new HashMap<>();
     if (!matchIdSet.isEmpty()) {
@@ -2334,7 +1705,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
           for (Map<String, Object> h : allHist) {
             String mid = trim(str(h.get("match_id")));
             if (!mid.isEmpty()) {
-              historyByMatchId.computeIfAbsent(mid, k -> new ArrayList<>()).add(h);
+              historyByMatchId.computeIfAbsent(fixtureKey(h), k -> new ArrayList<>()).add(h);
             }
           }
         }
@@ -2394,6 +1765,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
               ? detailRow.get("display_handicap")
               : detailRow.get("handicap"));
       item.put("odds", detailRow.get("odds"));
+      item.put("oddsFormat", detailRow.get("odds_format"));
+      item.put("publishedAt", detailRow.get("published_at"));
+      item.put("modelVersion", detailRow.get("model_version"));
       item.put("rate", detailRow.get("rate"));
       item.put("recommendMinute", detailRow.get("recommend_minute"));
       item.put("recommendScore", str(detailRow.get("recommendScore")));
@@ -2404,7 +1778,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       item.put("actualScore", str(detailRow.get("actualScore")));
 
       if (!matchId.isEmpty()) {
-        Map<String, Map<String, Object>> peers = byMatchId.get(matchId);
+        Map<String, Map<String, Object>> peers = byMatchId.get(fixtureKey(row));
         if (peers != null) {
           String otherModel = "nami".equals(model) ? "jiebao" : "nami";
           Map<String, Object> peer = peers.get(otherModel);
@@ -2427,24 +1801,8 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       }
 
       if (needsUpdate) {
-        String pf = TianwenPredictionView.platformOf(model);
-        Map<String, Object> rawPred =
-            matchId.isEmpty() ? null : predByPlatformMatch.get(pf + "|" + matchId);
-        if (rawPred != null) {
-          Map<String, Object> pred = TianwenPredictionView.fromRow(rawPred, true);
-          Map<String, Object> predBrief = new LinkedHashMap<>();
-          predBrief.put("pHome", pred.get("p_home"));
-          predBrief.put("pDraw", pred.get("p_draw"));
-          predBrief.put("pAway", pred.get("p_away"));
-          predBrief.put("lambdaHome", pred.get("lambda_home"));
-          predBrief.put("lambdaAway", pred.get("lambda_away"));
-          predBrief.put("scoreHome", pred.get("score_home"));
-          predBrief.put("scoreAway", pred.get("score_away"));
-          predBrief.put("markets", pred.get("markets"));
-          item.put("prediction", predBrief);
-        }
         List<Map<String, Object>> histRows =
-            matchId.isEmpty() ? null : historyByMatchId.get(matchId);
+            matchId.isEmpty() ? null : historyByMatchId.get(fixtureKey(row));
         if (histRows != null && !histRows.isEmpty()) {
           List<Map<String, Object>> histBrief = new ArrayList<>();
           for (Map<String, Object> h : histRows) {
@@ -2494,27 +1852,10 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     if (idText.isEmpty()) {
       throw new ServiceException("recommendationId不能为空");
     }
-    Map<String, Object> row = null;
-    Matcher syntheticMatcher = SYNTHETIC_REC_ID.matcher(idText);
-    if (syntheticMatcher.matches()) {
-      String targetModel = normalizeModel(syntheticMatcher.group(1));
-      String targetMatchId = syntheticMatcher.group(2);
-      row = new LinkedHashMap<>();
-      row.put("model", targetModel);
-      row.put("match_id", targetMatchId);
-      row.put("id", idText);
-    } else {
-      Long pk;
-      try {
-        pk = Long.valueOf(idText);
-      } catch (Exception e) {
-        throw new ServiceException("recommendationId格式错误");
-      }
-      row = recommendationMapper.selectById(pk);
-      if (row == null) {
-        throw new ServiceException("推荐不存在");
-      }
-    }
+    Long pk = parseLongSafe(idText);
+    if (pk == null) throw new ServiceException("recommendationId格式错误");
+    Map<String, Object> row = recommendationMapper.selectById(pk);
+    if (row == null) throw new ServiceException("推荐不存在");
     return aiAnalysisService.updateManualOverride(
         str(row.get("model")), str(row.get("match_id")), str(row.get("id")), fields, adminUsername);
   }
@@ -2607,138 +1948,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     return new LinkedHashMap<>(Map.of("code", 200, "msg", "已恢复数据库原始推荐"));
   }
 
-  private void decorateAndScript(Map<String, Object> m) {
-    decorate(m);
-    m.putIfAbsent("display_handicap", m.get("handicap"));
-    m.put("script", inferScript(m));
-  }
-
-  /**
-   * server.py 原页面依赖 script。旧推荐表没有 script_json，故在 Java 端按同场推荐数据重建基础剧本。 后续建议 worker 入库
-   * script_json，这里即可直接读取精确剧本。
-   */
-  private Map<String, Object> inferScript(Map<String, Object> row) {
-    String sport = str(row.get("sport")).toLowerCase(Locale.ROOT);
-    String direction = str(row.get("direction"));
-    String market = str(row.get("market"));
-    Double line = toDouble(row.get("handicap"));
-    if ("basketball".equals(sport) || "让分".equals(market) || "大小分".equals(market) || "胜负".equals(market)) {
-      String winner = "均势对决";
-      if (direction.contains("主胜")) winner = "主队占优";
-      else if (direction.contains("客胜")) winner = "客队占优";
-      String goalBias = direction.contains("大") ? "偏大分" : (direction.contains("小") ? "偏小分" : "标准节奏");
-      Double totalGoal = "大小分".equals(market) && line != null ? line : 222.5;
-      String projScore = str(row.get("final_score"));
-      List<String> scores;
-      if (projScore.contains("-")) {
-        scores = List.of(projScore);
-      } else {
-        int baseTotal = (int) Math.round(totalGoal);
-        if ("大小分".equals(market) && line != null) {
-          baseTotal = direction.contains("大")
-              ? (int) Math.ceil(line) + 6
-              : (direction.contains("小") ? Math.max(160, (int) Math.floor(line) - 6) : baseTotal);
-        }
-        int margin = 5;
-        if ("让分".equals(market) && line != null) {
-          margin = Math.max(4, Math.min(14, (int) Math.round(Math.abs(line)) + 2));
-        }
-        int high1 = (baseTotal + margin + 1) / 2;
-        int low1 = baseTotal - high1;
-        int high2 = Math.max(70, high1 - 3);
-        int low2 = Math.max(65, low1 - 3);
-        if (direction.contains("客胜") || direction.contains("主负")) {
-          scores = List.of(low1 + "-" + high1, low2 + "-" + high2);
-        } else if (direction.contains("主胜")) {
-          scores = List.of(high1 + "-" + low1, high2 + "-" + low2);
-        } else {
-          int t1a = (baseTotal + 3) / 2;
-          int t1b = baseTotal - t1a;
-          int t2a = Math.max(70, t1a - 2);
-          int t2b = Math.max(68, t1b - 2);
-          scores = List.of(t1a + "-" + t1b, t2a + "-" + t2b);
-        }
-      }
-      Map<String, Object> script = new LinkedHashMap<>();
-      script.put("winner", winner);
-      script.put("goal_bias", goalBias);
-      script.put("total_goal_est", totalGoal);
-      script.put("line", line);
-      script.put("score_range", scores);
-      return script;
-    }
-    String winner = "中性";
-    if (direction.contains("主胜")) winner = "主队占优";
-    else if (direction.contains("客胜") || direction.contains("主负")) winner = "客队占优";
-    else if (direction.contains("平局")) winner = "均势";
-
-    String goalBias = "中等进球";
-    if (direction.contains("大")) goalBias = "偏大";
-    else if (direction.contains("小")) goalBias = "偏小";
-    Double totalGoal = null;
-    if ("大小球".equals(market) && line != null) {
-      totalGoal = direction.contains("大") ? line + 0.25 : Math.max(0.5, line - 0.25);
-    }
-    List<String> scores = scoreRange(direction, totalGoal, line);
-    if (row.get("score_home") != null && row.get("score_away") != null) {
-      String poissonScore = str(row.get("score_home")) + "-" + str(row.get("score_away"));
-      List<String> mergedScores = new ArrayList<>(3);
-      mergedScores.add(poissonScore);
-      for (String s : scores) {
-        if (!poissonScore.equals(s) && mergedScores.size() < 3) {
-          mergedScores.add(s);
-        }
-      }
-      scores = mergedScores;
-    }
-    Map<String, Object> script = new LinkedHashMap<>();
-    script.put("winner", winner);
-    script.put("goal_bias", goalBias);
-    script.put("total_goal_est", totalGoal);
-    script.put("line", line);
-    script.put("score_range", scores);
-    return script;
-  }
-
-  private List<String> scoreRange(String direction, Double totalGoal, Double line) {
-    List<String> base;
-    if (direction.contains("主胜"))
-      base = new ArrayList<>(List.of("2-0", "2-1", "1-0", "3-1", "1-1"));
-    else if (direction.contains("客胜") || direction.contains("主负"))
-      base = new ArrayList<>(List.of("0-2", "1-2", "0-1", "1-3", "1-1"));
-    else if (direction.contains("平局")) base = new ArrayList<>(List.of("1-1", "0-0", "2-2"));
-    else base = new ArrayList<>(List.of("2-1", "1-1", "1-0", "1-2", "2-2"));
-    if (direction.contains("小") && line != null) {
-      base.sort(Comparator.comparingInt(this::scoreTotal));
-      base =
-          base.stream().filter(x -> scoreTotal(x) < Math.ceil(line)).collect(Collectors.toList());
-    } else if (direction.contains("大") && line != null) {
-      base.sort((a, b) -> Integer.compare(scoreTotal(b), scoreTotal(a)));
-      base =
-          base.stream().filter(x -> scoreTotal(x) > Math.floor(line)).collect(Collectors.toList());
-    }
-    return base.stream().limit(3).collect(Collectors.toList());
-  }
-
-  private int scoreTotal(String s) {
-    try {
-      String[] a = s.split("-");
-      return Integer.parseInt(a[0]) + Integer.parseInt(a[1]);
-    } catch (Exception e) {
-      return 99;
-    }
-  }
-
-  private Map<String, Object> applyOverride(Map<String, Object> row) {
-    Map<String, Object> m = new LinkedHashMap<>(row);
-    TianwenRecommendOverride ov = overrideMapper.selectById(recId(m));
-    if (ov != null) {
-      deepMerge(m, parseJsonMap(ov.getOverrideJson()));
-      m.put("overrideApplied", true);
-      m.put("overrideUpdatedAt", ov.getUpdatedAt());
-      m.put("overrideAdmin", ov.getAdminUsername());
-    }
-    return m;
+  private void decorateRecord(Map<String, Object> row) {
+    decorate(row);
+    decorateResult(row);
   }
 
   private List<Map<String, Object>> applyOverrides(List<Map<String, Object>> rows) {
@@ -2801,15 +2013,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
       Set<String> matchIds = new LinkedHashSet<>();
       Set<String> recIds = new LinkedHashSet<>();
       try {
-        List<Map<String, Object>> candidates =
-            loadMergedUpcoming(
-                List.of("jiebao", "nami"),
-                "all",
-                "",
-                80D,
-                null,
-                "",
-                "match_time");
+        List<Map<String, Object>> candidates = loadPublishedUpcoming(90D);
         List<Map<String, Object>> featuredPool =
             pickBalancedUpcoming(candidates, Math.min(candidates.size(), 20));
         List<Map<String, Object>> sorted = new ArrayList<>(featuredPool.isEmpty() ? candidates : featuredPool);
@@ -2823,7 +2027,7 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
           if (matchIds.size() >= DAILY_FREE_LIMIT && recIds.size() >= DAILY_FREE_LIMIT) {
             break;
           }
-          String mid = str(row.get("match_id"));
+          String mid = fixtureKey(row);
           String rid = recId(row);
           if (!mid.isEmpty()) {
             if (matchIds.contains(mid)) {
@@ -2853,19 +2057,13 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     return !dir.isEmpty() && !"解锁后查看".equals(dir) && !"-".equals(dir);
   }
 
-  private boolean isDailyFreeMatchId(String matchId) {
-    if (matchId == null || matchId.isBlank()) return false;
-    ensureDailyFreePool();
-    return dailyFreeMatchIds.contains(matchId.trim());
-  }
-
   private boolean isDailyFreeRow(Map<String, Object> row) {
     if (row == null) return false;
     if (!"0".equals(str(row.getOrDefault("result_status", "0")))) {
       return false;
     }
     ensureDailyFreePool();
-    String mid = str(row.get("match_id"));
+    String mid = fixtureKey(row);
     if (!mid.isEmpty() && dailyFreeMatchIds.contains(mid)) {
       return true;
     }
@@ -2924,108 +2122,14 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     m.put("handicap", null);
     m.put("display_handicap", null);
     m.put("odds", null);
+    m.remove("snapshot_id");
     m.put("score_home", null);
     m.put("score_away", null);
     m.put("hasPoissonScore", Boolean.FALSE);
 
-    Map<String, Object> script = new LinkedHashMap<>();
-
-    script.put("winner", "解锁后查看");
-    script.put("goal_bias", "解锁后查看");
-    script.put("total_goal_est", null);
-    script.put("line", null);
-    script.put("score_range", new ArrayList<>());
-
-    m.put("script", script);
+    m.remove("script");
 
     return m;
-  }
-
-  private Map<String, Integer> counts(List<Map<String, Object>> items) {
-    Map<String, Integer> c = new LinkedHashMap<>();
-    c.put("all", 0);
-    c.put("pending", 0);
-    c.put("hit", 0);
-    c.put("finished", 0);
-    c.put("obsolete", 0);
-    for (Map<String, Object> i : items) {
-      c.put("all", c.get("all") + 1);
-      String k = quickKey(i);
-      if (!"finished".equals(k)) c.put(k, c.getOrDefault(k, 0) + 1);
-      if (isSettled(i)) c.put("finished", c.get("finished") + 1);
-    }
-    return c;
-  }
-
-  private String quickKey(Map<String, Object> i) {
-    if (isObsolete(i)) return "obsolete";
-    String s = str(i.get("result_status"));
-    if ("0".equals(s)) return "pending";
-    if (HIT.contains(s)) return "hit";
-    return isSettled(i) ? "finished" : "pending";
-  }
-
-  private boolean isSettled(Map<String, Object> i) {
-    return FINISHED.contains(str(i.get("result_status")));
-  }
-
-  private boolean isObsolete(Map<String, Object> i) {
-    return "9".equals(str(i.get("result_status")))
-        || "0".equals(str(i.getOrDefault("is_latest", "1")));
-  }
-
-  private Map<String, Object> dailyPerformance(List<Map<String, Object>> items) {
-    List<Map<String, Object>> settled =
-        items.stream().filter(this::isSettled).collect(Collectors.toList());
-    Map<String, Object> d = new LinkedHashMap<>();
-    d.put("settled", settled.size());
-    d.put("bestMarket", bestStat(settled, x -> str(x.get("market"))));
-    d.put(
-        "bestRateBucket",
-        bestStat(
-            settled,
-            x -> {
-              double r = Optional.ofNullable(toDouble(x.get("rate"))).orElse(0D);
-              if (r >= 98) return "98-100";
-              if (r >= 95) return "95-97.99";
-              if (r >= 93) return "93-94.99";
-              if (r >= 90) return "90-92.99";
-              if (r >= 85) return "85-89.99";
-              if (r >= 80) return "80-84.99";
-              return "<80";
-            }));
-    return d;
-  }
-
-  private Map<String, Object> bestStat(
-      List<Map<String, Object>> items,
-      java.util.function.Function<Map<String, Object>, String> keyFn) {
-    Map<String, int[]> stats = new LinkedHashMap<>();
-    for (Map<String, Object> x : items) {
-      String k = keyFn.apply(x);
-      if (k == null || k.isBlank()) continue;
-      int[] a = stats.computeIfAbsent(k, z -> new int[2]);
-      a[1]++;
-      if (HIT.contains(str(x.get("result_status")))) a[0]++;
-    }
-    return stats.entrySet().stream()
-        .max(
-            Comparator.comparingDouble(
-                e -> e.getValue()[1] == 0 ? 0 : (double) e.getValue()[0] / e.getValue()[1]))
-        .map(
-            e -> {
-              Map<String, Object> m = new LinkedHashMap<>();
-              m.put("label", e.getKey());
-              m.put("hit", e.getValue()[0]);
-              m.put("total", e.getValue()[1]);
-              m.put(
-                  "hitRate",
-                  e.getValue()[1] == 0
-                      ? 0
-                      : Math.round(e.getValue()[0] * 10000D / e.getValue()[1]) / 100D);
-              return m;
-            })
-        .orElse(null);
   }
 
   private Map<String, Object> source(String model) {
@@ -3194,10 +2298,9 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
     if (hasMore) {
       raw = new ArrayList<>(raw.subList(0, spec.pageSize));
     }
-    List<Map<String, Object>> items = applyOverrides(raw);
-    items.forEach(this::decorateAndScript);
+    raw.forEach(this::decorateRecord);
     long ts = System.currentTimeMillis();
-    return new ListCacheValue(ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, items, hasMore);
+    return new ListCacheValue(ts + LIST_FRESH_MILLIS, ts + LIST_STALE_MILLIS, raw, hasMore);
   }
 
   private ListCacheValue getOrRefreshListCache(

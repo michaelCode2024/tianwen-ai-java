@@ -30,7 +30,7 @@ import org.springframework.web.multipart.MultipartFile;
  * 赛事 AI 深度拆解、每日盘路早报与语音解说存储服务。
  *
  * <p>采用本地目录 JSON + manifest.json + 内存 mtime 缓存，零改动线上核心推荐表结构，
- * 列表与详情接口毫秒级读取，全站同一场次只生成一次并多端复用。
+ * 仅在同一已发布推荐内复用，避免同场不同版本之间串用分析和语音。
  */
 @Service
 public class TianwenAiAnalysisService {
@@ -51,9 +51,9 @@ public class TianwenAiAnalysisService {
               + "\\b(?:over|under)\\s+\\d|\\bdraw\\b)",
           Pattern.CASE_INSENSITIVE);
   private static final String SAFE_FALLBACK_TEASER_ZH =
-      "量化模型已捕捉到本场盘面结构与欧亚折算异动，解锁查看核心方向、泊松推演与风险边界。";
+      "解锁查看本场推荐方向与盘口。";
   private static final String SAFE_FALLBACK_TEASER_EN =
-      "Quantitative models detected notable line dynamics and probability divergence for this fixture. Unlock for the full breakdown.";
+      "Unlock to see this pick and its line.";
   private static final long MAX_AUDIO_BYTES = 15L * 1024L * 1024L;
   private static final long RELOAD_CHECK_INTERVAL_MS = 5_000L;
   private static final String MANIFEST_FILE = "manifest.json";
@@ -95,16 +95,8 @@ public class TianwenAiAnalysisService {
   }
 
   public static String buildEntryKey(String model, String matchId, String recId) {
-    String normModel = normalizeModel(model);
-    String mid = safeKey(matchId);
-    if (!mid.isEmpty()) {
-      return normModel + "_m_" + mid;
-    }
-    String rid = safeKey(recId);
-    if (!rid.isEmpty()) {
-      return normModel + "_r_" + rid;
-    }
-    return "";
+    String id = trim(recId);
+    return id.matches("[1-9][0-9]*") ? normalizeModel(model) + "_r_" + id : "";
   }
 
   public static String computeRevisionKey(Map<String, Object> row) {
@@ -130,16 +122,24 @@ public class TianwenAiAnalysisService {
             "actualScore")) {
       raw.append(str(row.get(field))).append('|');
     }
+    raw.append(str(row.get("sport"))).append('|')
+        .append(str(row.get("model_version"))).append('|')
+        .append(str(row.get("odds_format"))).append('|')
+        .append(str(row.get("rate")));
+    return digestKey(raw.toString());
+  }
+
+  private static String digestKey(String raw) {
     try {
       MessageDigest md = MessageDigest.getInstance("SHA-1");
-      byte[] digest = md.digest(raw.toString().getBytes(StandardCharsets.UTF_8));
+      byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
       StringBuilder hex = new StringBuilder();
       for (int i = 0; i < 8 && i < digest.length; i++) {
         hex.append(String.format("%02x", digest[i]));
       }
       return hex.toString();
     } catch (Exception e) {
-      return Integer.toHexString(raw.toString().hashCode());
+      return Integer.toHexString(raw.hashCode());
     }
   }
 
@@ -156,7 +156,10 @@ public class TianwenAiAnalysisService {
           !trim(str(meta.get("audioFileZh"))).isEmpty()
               || !trim(str(meta.get("audioFileEn"))).isEmpty());
       info.put("updatedAt", str(meta.get("updatedAt")));
-      out.put(e.getKey(), info);
+      String key = buildEntryKey(str(meta.get("model")), str(meta.get("matchId")), str(meta.get("recommendationId")));
+      if (key.isEmpty()) continue;
+      if (key.equals(e.getKey())) out.put(key, info);
+      else out.putIfAbsent(key, info);
     }
     return out;
   }
@@ -199,18 +202,19 @@ public class TianwenAiAnalysisService {
     if (rawRow == null || rawRow.isEmpty()) {
       return null;
     }
+    String fallbackKey = buildEntryKey(
+        str(rawRow.get("model")), str(rawRow.get("match_id")), str(rawRow.get("id")));
+    if (fallbackKey.isEmpty()) return null;
     AnalysisSnapshot snapshot = currentSnapshot();
     Map<String, Object> meta = findMeta(snapshot, rawRow);
     if (meta == null) {
-      String fallbackKey =
-          buildEntryKey(
-              str(rawRow.get("model")), str(rawRow.get("match_id")), str(rawRow.get("id")));
       return TianwenQuantAnalysisGenerator.buildDetailView(rawRow, fallbackKey, canView);
     }
 
     Map<String, Object> full = readEntryFile(snapshot.dir, meta);
-    if (full.isEmpty()) {
-      full = new LinkedHashMap<>(meta);
+    if (full.isEmpty() || !sameRecommendation(full, str(rawRow.get("model")),
+            str(rawRow.get("match_id")), str(rawRow.get("id")))) {
+      return TianwenQuantAnalysisGenerator.buildDetailView(rawRow, fallbackKey, canView);
     }
 
     String teaserZh = sanitizeLockedTeaser(str(full.get("teaserZh")), false);
@@ -235,7 +239,7 @@ public class TianwenAiAnalysisService {
     Map<String, Object> view = new LinkedHashMap<>();
     view.put("available", Boolean.TRUE);
     view.put("locked", Boolean.FALSE);
-    view.put("entryKey", str(meta.get("entryKey")));
+    view.put("entryKey", fallbackKey);
     view.put("stageTag", str(full.get("stageTag")));
     view.put("updatedAt", str(full.get("updatedAt")));
     view.put("manualLocked", Boolean.TRUE.equals(meta.get("manualLocked")));
@@ -318,16 +322,13 @@ public class TianwenAiAnalysisService {
         String model = normalizeModel(str(raw.get("model")));
         String matchId = trim(str(raw.get("matchId")));
         String recId = trim(str(raw.get("recommendationId")));
-        String entryKey = trim(str(raw.get("entryKey")));
-        if (entryKey.isEmpty()) {
-          entryKey = buildEntryKey(model, matchId, recId);
-        }
+        String entryKey = buildEntryKey(model, matchId, recId);
         if (entryKey.isEmpty()) {
           skipped++;
           continue;
         }
 
-        Map<String, Object> existingMeta = entries.get(entryKey);
+        Map<String, Object> existingMeta = findStored(entries, model, matchId, recId);
         if (!force
             && existingMeta != null
             && Boolean.TRUE.equals(existingMeta.get("manualLocked"))) {
@@ -363,6 +364,7 @@ public class TianwenAiAnalysisService {
         record.put("manualLocked", Boolean.FALSE);
         record.put("updatedAt", nowStr);
 
+        Map<String, Object> previous = existingMeta == null ? Map.of() : readEntryFile(dir, existingMeta);
         writeJsonAtomically(itemsDir.resolve(fileName), record);
 
         Map<String, Object> meta = new LinkedHashMap<>();
@@ -377,7 +379,10 @@ public class TianwenAiAnalysisService {
         meta.put("teaserEn", record.get("teaserEn"));
         meta.put("manualLocked", Boolean.FALSE);
         meta.put("updatedAt", nowStr);
-        if (existingMeta != null) {
+        if (existingMeta != null && !previous.isEmpty()
+            && sameRecommendation(previous, model, matchId, recId)
+            && record.entrySet().stream().allMatch(field -> "updatedAt".equals(field.getKey())
+                || Objects.equals(field.getValue(), previous.get(field.getKey())))) {
           String az = trim(str(existingMeta.get("audioFileZh")));
           String ae = trim(str(existingMeta.get("audioFileEn")));
           if (!az.isEmpty()) meta.put("audioFileZh", az);
@@ -410,7 +415,7 @@ public class TianwenAiAnalysisService {
       String operator) {
     String entryKey = buildEntryKey(model, matchId, recId);
     if (entryKey.isEmpty()) {
-      throw new ServiceException("缺少有效的赛事或推荐标识");
+      throw new ServiceException("缺少有效的推荐标识");
     }
     synchronized (writeLock) {
       Path dir = resolveAnalysisDir();
@@ -423,9 +428,10 @@ public class TianwenAiAnalysisService {
 
       Map<String, Object> manifest = readManifest(dir);
       Map<String, Map<String, Object>> entries = extractEntries(manifest);
-      Map<String, Object> meta = entries.get(entryKey);
+      Map<String, Object> meta = findStored(entries, model, matchId, recId);
       Map<String, Object> record =
-          meta != null ? readEntryFile(dir, meta) : new LinkedHashMap<>();
+          meta != null ? new LinkedHashMap<>(readEntryFile(dir, meta)) : new LinkedHashMap<>();
+      if (!sameRecommendation(record, model, matchId, recId)) record.clear();
 
       String nowStr = LocalDateTime.now(SHANGHAI_ZONE).format(ISO_LOCAL);
       String fileName = safeKey(entryKey) + ".json";
@@ -468,6 +474,8 @@ public class TianwenAiAnalysisService {
       writeJsonAtomically(itemsDir.resolve(fileName), record);
 
       Map<String, Object> nextMeta = meta != null ? new LinkedHashMap<>(meta) : new LinkedHashMap<>();
+      nextMeta.remove("audioFileZh");
+      nextMeta.remove("audioFileEn");
       nextMeta.put("entryKey", entryKey);
       nextMeta.put("fileName", fileName);
       nextMeta.put("model", record.get("model"));
@@ -525,7 +533,9 @@ public class TianwenAiAnalysisService {
       briefing.put("sweetSpotEn", trim(str(payload.get("sweetSpotEn"))));
       briefing.put("highlightsZh", toStringList(payload.get("highlightsZh")));
       briefing.put("highlightsEn", toStringList(payload.get("highlightsEn")));
-      if (!existingBriefing.isEmpty() && date.equals(str(existingBriefing.get("date")))) {
+      if (!existingBriefing.isEmpty() && briefing.entrySet().stream().allMatch(field ->
+          "updatedAt".equals(field.getKey())
+              || Objects.equals(field.getValue(), existingBriefing.get(field.getKey())))) {
         String az = trim(str(existingBriefing.get("audioFileZh")));
         String ae = trim(str(existingBriefing.get("audioFileEn")));
         if (!az.isEmpty()) briefing.put("audioFileZh", az);
@@ -552,7 +562,9 @@ public class TianwenAiAnalysisService {
     String today = LocalDate.now(SHANGHAI_ZONE).toString();
     if (snapshot.briefing == null
         || snapshot.briefing.isEmpty()
-        || !today.equals(str(snapshot.briefing.get("date")))) {
+        || !today.equals(str(snapshot.briefing.get("date")))
+        || (str(snapshot.briefing.get("summaryZh")).isBlank()
+            && str(snapshot.briefing.get("summaryEn")).isBlank())) {
       return TianwenQuantAnalysisGenerator.buildDailyBriefing();
     }
     return toPublicBriefing(snapshot.briefing);
@@ -572,7 +584,7 @@ public class TianwenAiAnalysisService {
       return null;
     }
     String safeLang = normalizeTtsLang(lang);
-    String fileName = "tts_" + safeKey(cacheKey) + "_" + safeLang + ".mp3";
+    String fileName = "tts_" + safeKey(cacheKey) + "_" + digestKey(cleanText) + "_" + safeLang + ".mp3";
     if (!SAFE_AUDIO_NAME.matcher(fileName).matches()) {
       return null;
     }
@@ -667,12 +679,21 @@ public class TianwenAiAnalysisService {
         throw new ServiceException("创建语音目录失败: " + e.getMessage());
       }
 
-      String datePrefix = resolveDatePrefix(date);
-      String baseKey =
-          "daily".equals(cleanScope) ? ("daily_" + datePrefix) : ("match_" + safeKey(entryKey));
-      if ("match".equals(cleanScope) && trim(entryKey).isEmpty()) {
-        throw new ServiceException("单场语音必须提供 entryKey");
+      Map<String, Object> manifest = readManifest(dir);
+      Map<String, Map<String, Object>> entries = extractEntries(manifest);
+      Map<String, Object> meta = entries.get(entryKey);
+      String baseKey;
+      if ("match".equals(cleanScope)) {
+        if (meta == null || trim(entryKey).isEmpty() || !entryKey.equals(
+            buildEntryKey(str(meta.get("model")), str(meta.get("matchId")), str(meta.get("recommendationId"))))) {
+          throw new ServiceException("单场语音必须绑定对应的推荐记录");
+        }
+        baseKey = "match_" + entryKey;
+      } else {
+        baseKey = "daily_" + resolveDatePrefix(date);
       }
+      // 文件由公共 CDN 长期缓存。重新上传时保留旧 URL 对应的原始内容。
+      baseKey += "_" + UUID.randomUUID();
 
       String savedZh =
           fileZh != null && !fileZh.isEmpty()
@@ -683,7 +704,6 @@ public class TianwenAiAnalysisService {
               ? writeAudioFile(audioDir, baseKey + "_en", fileEn)
               : "";
 
-      Map<String, Object> manifest = readManifest(dir);
       String nowStr = LocalDateTime.now(SHANGHAI_ZONE).format(ISO_LOCAL);
 
       if ("daily".equals(cleanScope)) {
@@ -700,11 +720,6 @@ public class TianwenAiAnalysisService {
         }
         writeJsonAtomically(dailyDir.resolve(BRIEFING_FILE), briefing);
       } else {
-        Map<String, Map<String, Object>> entries = extractEntries(manifest);
-        Map<String, Object> meta = entries.get(entryKey);
-        if (meta == null) {
-          throw new ServiceException("未找到对应赛事分析记录: " + entryKey);
-        }
         if (!savedZh.isEmpty()) meta.put("audioFileZh", savedZh);
         if (!savedEn.isEmpty()) meta.put("audioFileEn", savedEn);
         meta.put("updatedAt", nowStr);
@@ -790,20 +805,33 @@ public class TianwenAiAnalysisService {
     String model = normalizeModel(str(row.get("model")));
     String matchId = trim(str(row.get("match_id")));
     String recId = trim(str(row.get("id")));
-    if (!matchId.isEmpty()) {
-      Map<String, Object> byMatch = snapshot.entries.get(buildEntryKey(model, matchId, ""));
-      if (byMatch != null) {
-        return byMatch;
-      }
+    return findStored(snapshot.entries, model, matchId, recId);
+  }
+
+  private static Map<String, Object> findStored(
+      Map<String, Map<String, Object>> entries, String model, String matchId, String recId) {
+    String key = buildEntryKey(model, matchId, recId);
+    if (key.isEmpty()) return null;
+    Map<String, Object> entry = entries.get(key);
+    // 旧清单按比赛编号存储。只有记录内明确绑定当前推荐时才能兼容读取。
+    if (entry == null && !trim(matchId).isEmpty()) {
+      entry = entries.get(normalizeModel(model) + "_m_" + safeKey(matchId));
     }
-    if (!recId.isEmpty()) {
-      return snapshot.entries.get(buildEntryKey(model, "", recId));
-    }
-    return null;
+    return sameRecommendation(entry, model, matchId, recId) ? entry : null;
+  }
+
+  private static boolean sameRecommendation(
+      Map<String, Object> stored, String model, String matchId, String recId) {
+    if (stored == null || !trim(recId).equals(trim(str(stored.get("recommendationId"))))) return false;
+    String storedMatch = trim(str(stored.get("matchId")));
+    String storedModel = trim(str(stored.get("model")));
+    return (storedModel.isEmpty() || normalizeModel(model).equals(normalizeModel(storedModel)))
+        && (storedMatch.isEmpty() || trim(matchId).isEmpty() || storedMatch.equals(trim(matchId)));
   }
 
   private Map<String, Object> toPublicBriefing(Map<String, Object> briefing) {
     Map<String, Object> out = new LinkedHashMap<>();
+    out.put("available", true);
     out.put("date", str(briefing.get("date")));
     out.put("updatedAt", str(briefing.get("updatedAt")));
     out.put("headlineZh", str(briefing.get("headlineZh")));

@@ -9,6 +9,8 @@ import org.apache.ibatis.annotations.Param;
 
 public interface TianwenUnlockMapper {
 
+  boolean isPublished(@Param("recommendationId") Long recommendationId);
+
   TianwenUnlock selectOne(
       @Param("userId") Long userId, @Param("recommendationId") String recommendationId);
 

@@ -13,6 +13,13 @@
         <result property="amount" column="amount"/>
     </resultMap>
 
+    <select id="isPublished" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM football_ai_recommend_record r WHERE r.id = #{recommendationId}
+            <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
+        )
+    </select>
+
     <select id="selectOne" resultMap="UnlockMap">
         SELECT id,
                user_id,

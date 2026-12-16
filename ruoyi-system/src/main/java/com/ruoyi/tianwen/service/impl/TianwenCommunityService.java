@@ -21,8 +21,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,7 +41,6 @@ public class TianwenCommunityService {
     private static final Logger log = LoggerFactory.getLogger(TianwenCommunityService.class);
     private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
-    private static final Pattern SYNTHETIC_REC_PATTERN = Pattern.compile("^pm_(jiebao|nami)_(.+)$");
 
     /** 观赛圈 7 项运行开关及默认值。 */
     private static final Map<String, Boolean> DEFAULT_CONFIG = new LinkedHashMap<>();
@@ -1168,22 +1165,9 @@ public class TianwenCommunityService {
     private Map<String, Object> resolveVerifiedMatchRow(String reqMatchId, String reqRecId) {
         String cleanRecId = trim(reqRecId);
         if (!cleanRecId.isEmpty()) {
-            Matcher matcher = SYNTHETIC_REC_PATTERN.matcher(cleanRecId);
-            if (matcher.matches()) {
-                String extractedMatchId = matcher.group(2);
-                Map<String, Object> byMatch = communityMapper.selectLatestRecommendByMatchId(extractedMatchId);
-                if (byMatch != null) {
-                    return byMatch;
-                }
-            } else {
-                Long numericRecId = nullableLong(cleanRecId);
-                if (numericRecId != null) {
-                    Map<String, Object> byId = communityMapper.selectRecommendById(numericRecId);
-                    if (byId != null) {
-                        return byId;
-                    }
-                }
-            }
+            // 指定推荐时只允许按发布 ID 读取，不能回退到同场的其他方向。
+            Long numericRecId = nullableLong(cleanRecId);
+            return numericRecId == null ? null : communityMapper.selectRecommendById(numericRecId);
         }
         String cleanMatchId = trim(reqMatchId);
         if (!cleanMatchId.isEmpty()) {

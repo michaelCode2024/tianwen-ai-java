@@ -83,13 +83,18 @@ public class TianwenFavoriteInboxService {
         List<Map<String, Object>> rawItems = jdbcTemplate.query(
             "SELECT f.recommendation_id, f.created_at, r.id AS rec_id, r.match_id, r.model, r.sport, "
                 + "r.league_name, r.match_time, r.home_team, r.guest_team, r.stage, r.market, "
-                + "r.direction, r.handicap, r.odds, r.rate, r.result_status, "
+                + "r.direction, r.handicap, r.odds, r.odds_format, r.rate, r.result_status, "
                 + "r.final_home_score, r.final_guest_score "
                 + "FROM tw_h5_favorite f "
                 + "LEFT JOIN football_ai_recommend_record r ON r.id = ("
                 + "  SELECT r2.id FROM football_ai_recommend_record r2 "
-                + "  WHERE CAST(r2.id AS CHAR) = f.recommendation_id OR r2.match_id = f.recommendation_id "
-                + "  ORDER BY r2.is_latest DESC, r2.rate DESC, r2.id DESC LIMIT 1"
+                + "  WHERE CAST(r2.id AS CHAR) = f.recommendation_id "
+                + "     OR (f.recommendation_id NOT REGEXP '^[0-9]+$' AND r2.match_id = f.recommendation_id "
+                + "         AND r2.is_latest = 1 AND r2.rate >= 90 AND COALESCE(r2.recommend_role,'primary')='primary' "
+                + "         AND r2.result_status BETWEEN 0 AND 5 AND COALESCE(r2.recommend_minute,0) <= 0 "
+                + "         AND COALESCE(r2.stage,'') NOT REGEXP '滚球|复盘' AND r2.create_time < r2.match_time "
+                + "         AND COALESCE(r2.published_at,r2.create_time) < r2.match_time) "
+                + "  ORDER BY COALESCE(r2.published_at,r2.create_time), r2.id LIMIT 1"
                 + ") "
                 + "WHERE f.user_id = ? ORDER BY f.id DESC LIMIT 100",
             (rs, rowNum) -> {
@@ -119,6 +124,7 @@ public class TianwenFavoriteInboxService {
                 m.put("direction", rs.getString("direction"));
                 m.put("handicap", rs.getBigDecimal("handicap"));
                 m.put("odds", rs.getBigDecimal("odds"));
+                m.put("odds_format", rs.getString("odds_format"));
                 m.put("rate", rate);
                 m.put("rec_rate", rate);
                 int st = rs.getInt("result_status");
@@ -334,7 +340,7 @@ public class TianwenFavoriteInboxService {
                         ? "红单命中提醒 · " + matchTitle
                         : "完场结算提醒 · " + matchTitle;
                     String body = String.format(
-                        "%s %s（比分 %s）已结算：%s，点击查看复盘与生成红单战报图。",
+                        "%s %s（比分 %s）已结算为%s，点击查看复盘。",
                         league, matchTitle, score, statusLabel(status)
                     );
                     if (pushInboxMessage(userId, "recommend", "settled:" + recId, title, body, recId)) {

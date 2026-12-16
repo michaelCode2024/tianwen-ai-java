@@ -1,399 +1,169 @@
 package com.ruoyi.tianwen.service.impl;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.util.*;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
-/**
- * 纯量化数据驱动的赛事深度拆解与每日盘路早报生成器（6 语种：zh / en / es / ja / ko / pt）。
- *
- * <p>当外部大模型批处理未启用或新场次尚无缓存记录时，直接基于真实模型评分、欧亚赔率折算隐含胜率、
- * 盘口让步与赛果状态实时生成结构化分析与多语言音频播报文本，零外部模型 API 成本。
- */
+/** 没有外部解读时，只汇总当前推荐已提供的字段。 */
 final class TianwenQuantAnalysisGenerator {
-
-  private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
-  private static final DateTimeFormatter ISO_LOCAL = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
+  private static final String MISSING = "—";
 
   private TianwenQuantAnalysisGenerator() {}
 
-  /**
-   * 基于单场推荐记录实时生成 6 语种量化拆解视图。
-   *
-   * @param row 推荐记录原始字段映射
-   * @param entryKey 规范化缓存键值
-   * @param canView 当前请求用户是否具备完整查看权限
-   * @return 兼容前端详情页契约的分析结果映射
-   */
+  private record Labels(
+      String title, String rating, String odds, String implied, String unlock, String note,
+      String finalScore, List<String> outcomes) {}
+
+  // 索引 1 至 5 与 result_status 一致，0 无结算文案。
+  private static final Map<String, Labels> LABELS = Map.of(
+      "zh", new Labels("推荐数据", "评分", "十进制赔率", "隐含概率", "解锁查看方向与盘口。",
+          "评分用于排序。隐含概率按单边赔率倒数计算，未去除机构利润。", "终场比分",
+          List.of("", "全赢", "全输", "走水", "半赢", "半输")),
+      "en", new Labels("Pick details", "Rating", "Decimal odds", "Implied probability",
+          "Unlock to see the pick and line.",
+          "The rating ranks picks. Implied probability is the reciprocal of the odds, including margin.",
+          "Final score", List.of("", "Win", "Loss", "Push", "Half win", "Half loss")),
+      "es", new Labels("Detalles del pronóstico", "Índice", "Cuota decimal", "Probabilidad implícita",
+          "Desbloquea para ver el pronóstico y la línea.",
+          "El índice ordena los pronósticos. La probabilidad implícita es el inverso de la cuota e incluye el margen.",
+          "Marcador final", List.of("", "Ganada", "Perdida", "Reembolso", "Media ganancia", "Media pérdida")),
+      "ja", new Labels("予測データ", "指数", "オッズ", "暗黙確率", "ロック解除で予測とラインを表示します。",
+          "指数は順位付けに使用します。暗黙確率はオッズの逆数で、マージンを含みます。", "最終スコア",
+          List.of("", "全勝", "全敗", "払い戻し", "半勝", "半敗")),
+      "ko", new Labels("추천 정보", "지수", "소수 배당률", "내재 확률", "잠금을 해제하면 추천과 기준점을 볼 수 있습니다.",
+          "지수는 순위에 사용됩니다. 내재 확률은 배당률의 역수이며 마진을 포함합니다.", "최종 점수",
+          List.of("", "승", "패", "환불", "절반 승", "절반 패")),
+      "pt", new Labels("Dados do prognóstico", "Índice", "Odd decimal", "Probabilidade implícita",
+          "Desbloqueie para ver o prognóstico e a linha.",
+          "O índice ordena os prognósticos. A probabilidade implícita é o inverso da odd e inclui a margem.",
+          "Placar final", List.of("", "Vitória", "Derrota", "Reembolso", "Meia vitória", "Meia derrota")));
+
   static Map<String, Object> buildDetailView(
       Map<String, Object> row, String entryKey, boolean canView) {
-    if (row == null || row.isEmpty()) {
-      return null;
-    }
-    String model = TianwenAiAnalysisService.normalizeModel(str(row.get("model")));
-    String market = str(row.get("market"));
-    String direction = str(row.get("direction"));
-    String handicap = str(row.get("handicap"));
-    double rawOdds = parseDouble(row.get("odds"), 0.90);
-    boolean isDecimalMarket = market.contains("欧") || market.contains("胜负");
-    double decimalOdds = isDecimalMarket ? (rawOdds > 1.0 ? rawOdds : 1.90) : (rawOdds > 0 ? 1.0 + rawOdds : 1.90);
-    double impliedProb = decimalOdds > 1.0 ? Math.min(92.0, Math.max(8.0, 100.0 / decimalOdds)) : 52.0;
-    double rate = parseDouble(row.get("rate"), 85.0);
-    int minute = (int) parseDouble(row.get("recommend_minute"), 0);
-    int resultStatus = (int) parseDouble(row.get("result_status"), 0);
-    boolean settled = resultStatus >= 1 && resultStatus <= 5;
-    String stageTag = settled ? "复盘" : (minute > 0 ? "滚球" : "赛前");
-
+    if (row == null || row.isEmpty()) return null;
+    Double price = decimalOdds(row);
+    String odds = price == null ? MISSING : String.format(Locale.US, "%.2f", price);
+    String implied = price == null ? MISSING : String.format(Locale.US, "%.1f%%", 100 / price);
+    double rating = number(row.get("rate"));
+    String score = rating >= 0 && rating <= 100 ? String.format(Locale.US, "%.1f", rating) : MISSING;
+    double status = number(row.get("result_status"));
+    int result = status >= 1 && status <= 5 && status == Math.rint(status) ? (int) status : 0;
     String home = str(row.get("home_team"));
     String guest = str(row.get("guest_team"));
-    String league = str(row.get("league_name"));
-    String matchTitle = (home.isEmpty() || guest.isEmpty()) ? league : (home + " vs " + guest);
-    String actualScore = str(row.get("actualScore"));
-    String recScore = str(row.get("recommendScore"));
-
-    String rateStr = String.format(Locale.US, "%.1f", rate);
-    String decOddsStr = String.format(Locale.US, "%.2f", decimalOdds);
-    String impliedStr = String.format(Locale.US, "%.1f%%", impliedProb);
-
-    String teaserZh =
-        String.format(
-            Locale.US,
-            "双模型综合评分 %s，当前盘口折算欧赔隐含胜率约 %s，解锁查看完整方向、盘口与风控提示。",
-            rateStr,
-            impliedStr);
-    String teaserEn =
-        String.format(
-            Locale.US,
-            "Dual-model confidence score %s with %s market-implied probability from current odds. Unlock for full pick & risk notes.",
-            rateStr,
-            impliedStr);
-
-    Map<String, Map<String, Object>> i18nTeasers = buildTeaserI18n(rateStr, impliedStr);
-
-    if (!canView) {
-      Map<String, Object> locked = new LinkedHashMap<>();
-      locked.put("available", Boolean.TRUE);
-      locked.put("locked", Boolean.TRUE);
-      locked.put("stageTag", stageTag);
-      locked.put("teaserZh", teaserZh);
-      locked.put("teaserEn", teaserEn);
-      locked.put("i18n", i18nTeasers);
-      locked.put("hasAudio", Boolean.FALSE);
-      return locked;
+    String fixture = home.isEmpty() || guest.isEmpty()
+        ? str(row.get("league_name")) : home + " vs " + guest;
+    String line = (str(row.get("market")) + " " + selectedLine(row)).trim();
+    String direction = display(row.get("direction"));
+    if (List.of("亚盘", "让分").contains(str(row.get("market")))) {
+      direction = switch (direction) {
+        case "客胜", "客胜盘", "主负", "主负盘" -> "客队";
+        case "主胜", "主胜盘" -> "主队";
+        default -> direction;
+      };
     }
-
-    String modelNameZh = "nami".equals(model) ? "纳米基本面模型" : "捷报高频动能模型";
-    String modelNameEn = "nami".equals(model) ? "Nami Fundamental Model" : "Jiebao Momentum Model";
-    String lineDesc = handicap.isEmpty() ? market : (market + " " + handicap);
-
-    String headlineZh = matchTitle + " · " + modelNameZh + "量化拆解";
-    String headlineEn = matchTitle + " · " + modelNameEn + " Quant Breakdown";
-
-    String summaryZh =
-        String.format(
-            Locale.US,
-            "本场由 %s 给出综合评分 %s，切入玩法为「%s」（方向：%s），折算欧洲十进制赔率 %s，对应市场隐含概率 %s。",
-            modelNameZh,
-            rateStr,
-            lineDesc,
-            direction.isEmpty() ? "-" : direction,
-            decOddsStr,
-            impliedStr);
-    String summaryEn =
-        String.format(
-            Locale.US,
-            "%s assigns confidence score %s on %s (%s) at decimal odds %s (market-implied probability %s).",
-            modelNameEn,
-            rateStr,
-            lineDesc,
-            direction.isEmpty() ? "-" : direction,
-            decOddsStr,
-            impliedStr);
-
-    String dualZh =
-        minute > 0
-            ? String.format(Locale.US, "推荐触发于第 %d 分钟（即时比分 %s），即时水位波动与赛前基准分布保持同向收敛。", minute, recScore.isEmpty() ? "0-0" : recScore)
-            : "赛前基本面与赔率结构已完成双模型交叉校验，主客预期得分效率与让步幅度匹配度良好。";
-    String dualEn =
-        minute > 0
-            ? String.format(Locale.US, "Signal triggered at %d' (score %s), aligning live price momentum with pre-match baseline distribution.", minute, recScore.isEmpty() ? "0-0" : recScore)
-            : "Pre-match fundamentals and line structure passed dual-engine cross-validation with consistent expected-scoring alignment.";
-
-    String lineFlowZh =
-        String.format(
-            Locale.US,
-            "当前盘口「%s」折算十进制赔率 %s，隐含概率 %s；建议结合开赛前最后 15 分钟水位变化控制单场仓位。",
-            lineDesc,
-            decOddsStr,
-            impliedStr);
-    String lineFlowEn =
-        String.format(
-            Locale.US,
-            "Current line (%s) prices at %s decimal (%s implied). Monitor final 15-minute market liquidity before sizing.",
-            lineDesc,
-            decOddsStr,
-            impliedStr);
-
-    String riskZh =
-        "纯统计量化模型基于历史样本与赔率结构推演，任何单场均存在临场红牌、伤停或点球等突发方差，请严格执行分仓风控。";
-    String riskEn =
-        "Statistical model outputs reflect historical odds efficiency; single-match variance (red cards, injuries, penalties) remains possible. Apply strict unit sizing.";
-
-    String reviewZh = "";
-    String reviewEn = "";
-    if (settled) {
-      boolean hit = resultStatus == 1 || resultStatus == 3;
-      reviewZh =
-          String.format(
-              Locale.US,
-              "本场已完场结算（实际比分 %s），结果判定为%s，模型预期方向与真实赛果%s。",
-              actualScore.isEmpty() ? "-" : actualScore,
-              hit ? "命中" : "未命中",
-              hit ? "一致" : "出现偏差，已记入结算记录");
-      reviewEn =
-          String.format(
-              Locale.US,
-              "Fixture settled (final score %s) as %s; outcome %s and recorded in settlement history.",
-              actualScore.isEmpty() ? "-" : actualScore,
-              hit ? "WON" : "LOST",
-              hit ? "matched model projection" : "diverged under match variance");
-    }
+    String selection = line + " · " + direction;
+    String actual = display(row.get("actualScore"));
 
     Map<String, Object> view = new LinkedHashMap<>();
-    view.put("available", Boolean.TRUE);
-    view.put("locked", Boolean.FALSE);
-    view.put("entryKey", entryKey);
-    view.put("stageTag", stageTag);
-    view.put("updatedAt", LocalDateTime.now(SHANGHAI_ZONE).format(ISO_LOCAL));
-    view.put("manualLocked", Boolean.FALSE);
-    view.put("teaserZh", teaserZh);
-    view.put("teaserEn", teaserEn);
-    view.put("headlineZh", headlineZh);
-    view.put("headlineEn", headlineEn);
-    view.put("summaryZh", summaryZh);
-    view.put("summaryEn", summaryEn);
-    view.put("dualModelZh", dualZh);
-    view.put("dualModelEn", dualEn);
-    view.put("lineFlowZh", lineFlowZh);
-    view.put("lineFlowEn", lineFlowEn);
-    view.put("riskNoteZh", riskZh);
-    view.put("riskNoteEn", riskEn);
-    view.put("postMatchReviewZh", reviewZh);
-    view.put("postMatchReviewEn", reviewEn);
-    view.put("tagsZh", List.of("评分 " + rateStr, "赔率 " + decOddsStr, "隐含 " + impliedStr));
-    view.put("tagsEn", List.of("Score " + rateStr, "Odds " + decOddsStr, "Implied " + impliedStr));
-    view.put("i18n", buildUnlockedI18n(matchTitle, rateStr, lineDesc, direction, decOddsStr, impliedStr, settled, actualScore, resultStatus));
-
-    if (!entryKey.isEmpty()) {
-      view.put("audioUrlZh", "/api/h5/ai-tts?type=match&id=" + entryKey + "&lang=zh");
-      view.put("audioUrlEn", "/api/h5/ai-tts?type=match&id=" + entryKey + "&lang=en");
+    view.put("available", true);
+    view.put("locked", !canView);
+    view.put("stageTag", result > 0 ? "复盘" : number(row.get("recommend_minute")) > 0 ? "滚球" : "赛前");
+    Map<String, Map<String, Object>> i18n = new LinkedHashMap<>();
+    LABELS.forEach((lang, label) -> {
+      Map<String, Object> block = new LinkedHashMap<>();
+      String rank = label.rating() + " " + score;
+      block.put("teaser", rank + " · " + label.unlock());
+      if (canView) {
+        String priceText = label.odds() + " " + odds;
+        String impliedText = label.implied() + " " + implied;
+        block.put("headline", fixture + " · " + label.title());
+        block.put("summary", String.join(" · ", selection, rank, priceText, impliedText));
+        block.put("dualModel", "");
+        block.put("lineFlow", "");
+        block.put("riskNote", label.note());
+        block.put("postMatchReview", result == 0 ? ""
+            : label.finalScore() + " " + actual + " · " + label.outcomes().get(result));
+        block.put("tags", List.of(rank, priceText, impliedText));
+      }
+      if ("zh".equals(lang) || "en".equals(lang)) {
+        String suffix = "zh".equals(lang) ? "Zh" : "En";
+        block.forEach((key, value) -> view.put(key + suffix, value));
+      } else {
+        i18n.put(lang, block);
+      }
+    });
+    view.put("i18n", i18n);
+    view.put("hasAudio", false);
+    if (canView) {
+      view.put("entryKey", entryKey);
+      view.put("updatedAt", str(row.get("update_time")));
+      view.put("manualLocked", false);
+      String id = str(row.get("id"));
+      if (!str(entryKey).isEmpty() && id.matches("[1-9][0-9]*")) {
+        String base = "/api/h5/ai-tts?type=match&id=" + id
+            + "&rev=" + TianwenAiAnalysisService.computeRevisionKey(row);
+        view.put("audioUrlZh", base + "&lang=zh");
+        view.put("audioUrlEn", base + "&lang=en");
+        view.put("hasAudio", true);
+      }
     }
-    view.put("hasAudio", Boolean.TRUE);
     return view;
   }
 
-  /**
-   * 生成当日纯数据驱动的 6 语种盘路早报，确保每日早报卡片与免费语音播报永不空缺。
-   *
-   * @return 兼容前端首页与早报接口的公开早报对象
-   */
+  /** 数据库的让分和让球均为主队视角，展示时换算到所选队。 */
+  private static String selectedLine(Map<String, Object> row) {
+    String market = str(row.get("market"));
+    if (!"让分".equals(market) && !"亚盘".equals(market)) return str(row.get("handicap"));
+    double line = number(row.get("handicap"));
+    if (!Double.isFinite(line)) return MISSING;
+    String direction = str(row.get("direction"));
+    if (direction.contains("客胜") || direction.contains("主负")) line = -line;
+    return (line > 0 ? "+" : "") + BigDecimal.valueOf(line).stripTrailingZeros().toPlainString();
+  }
+
+  /** 赔率类型仅按明确的单位或旧版球种玩法约定解析。 */
+  static Double decimalOdds(Map<String, Object> row) {
+    double raw = number(row.get("odds"));
+    if (!(raw > 0)) return null;
+    String format = str(row.get("odds_format")).toLowerCase(Locale.ROOT);
+    if (format.isEmpty()) {
+      String market = str(row.get("market"));
+      if ("basketball".equalsIgnoreCase(str(row.get("sport")))
+          || List.of("胜负", "让分", "大小分", "欧赔").contains(market)) {
+        format = "decimal";
+      } else if (List.of("亚盘", "大小球", "角球大小", "角球大小球").contains(market)) {
+        format = "hong_kong";
+      }
+    }
+    double price = switch (format) {
+      case "decimal" -> raw;
+      case "hong_kong", "hk" -> 1.0 + raw;
+      default -> Double.NaN;
+    };
+    return Double.isFinite(price) && price > 1 ? price : null;
+  }
+
   static Map<String, Object> buildDailyBriefing() {
-    String today = LocalDate.now(SHANGHAI_ZONE).toString();
-    String nowStr = LocalDateTime.now(SHANGHAI_ZONE).format(ISO_LOCAL);
-
-    Map<String, Object> out = new LinkedHashMap<>();
-    out.put("date", today);
-    out.put("updatedAt", nowStr);
-    out.put("headlineZh", today + " 量化盘路早报 · 欧亚隐含概率扫描");
-    out.put("headlineEn", today + " Quant Market Briefing · Odds & Value Scan");
-    out.put(
-        "summaryZh",
-        "今日纳米与捷报双模型已完成赛前盘口扫描，严格聚焦足篮 90+ 高置信度场次的欧亚赔率折算偏差与临场水位收敛节奏，建议优先关注赛前锁定主推。");
-    out.put(
-        "summaryEn",
-        "Dual-engine pre-match scan is complete for today, strictly highlighting 90+ high-confidence Football & Basketball fixtures with notable odds divergence. Prioritize locked pre-match primary signals.");
-    out.put("sweetSpotZh", "高胜率策略区间：赛前主推（推荐分钟 ≤ 0）且足篮评分均 ≥ 90 分");
-    out.put("sweetSpotEn", "Core Strategy Window: Pre-match primary picks (minute ≤ 0) with score ≥ 90");
-    out.put("highlightsZh", List.of("双模型实时校准欧亚水位", "严格锁定赛前主推防滚球追高", "支持 6 语种实时语音播报"));
-    out.put("highlightsEn", List.of("Dual-model odds calibration", "Strict pre-match signal locking", "6-language free audio briefing"));
-    out.put("audioUrlZh", "/api/h5/ai-tts?type=briefing&lang=zh");
-    out.put("audioUrlEn", "/api/h5/ai-tts?type=briefing&lang=en");
-
-    Map<String, Map<String, Object>> i18n = new LinkedHashMap<>();
-    i18n.put(
-        "es",
-        Map.of(
-            "headline", today + " Resumen Cuantitativo · Escaneo de Cuotas",
-            "summary", "El escaneo previo de doble modelo está listo para hoy, enfocándose estrictamente en Fútbol y Baloncesto con índice 90+.",
-            "sweetSpot", "Zona óptima: Pre-partido (minuto ≤ 0) con índice ≥ 90",
-            "highlights", List.of("Calibración dual de cuotas", "Bloqueo estricto pre-partido", "Audio gratuito en 6 idiomas")));
-    i18n.put(
-        "ja",
-        Map.of(
-            "headline", today + " 定量マーケット速報 · オッズ乖離スキャン",
-            "summary", "本日のデュアルモデル試合前スキャンが完了しました。サッカー・バスケともにAI指数90+の高信頼度試合を厳選しています。",
-            "sweetSpot", "推奨レンジ：試合前本命（経過 ≤ 0）かつ指数 ≥ 90",
-            "highlights", List.of("デュアルモデル確率較正", "試合前シグナル厳格ロック", "6言語無料音声ブリーフィング")));
-    i18n.put(
-        "ko",
-        Map.of(
-            "headline", today + " 정량 마켓 브리핑 · 배당 괴리 스캔",
-            "summary", "오늘 듀얼 모델 경기 전 스캔이 완료되었습니다. 축구·농구 모두 AI 지수 90+ 고신뢰 핵심 경기를 우선 확인하세요.",
-            "sweetSpot", "핵심 구간: 경기 전 주력 추천(분 ≤ 0) 및 지수 ≥ 90",
-            "highlights", List.of("듀얼 모델 실시간 배당 보정", "경기 전 주력 시그널 엄격 고정", "6개 국어 무료 음성 브리핑")));
-    i18n.put(
-        "pt",
-        Map.of(
-            "headline", today + " Resumo Quantitativo · Análise de Odds",
-            "summary", "A varredura pré-jogo de duplo modelo foi concluída hoje, focando estritamente em Futebol e Basquete com índice 90+.",
-            "sweetSpot", "Faixa ideal: Pré-jogo (minuto ≤ 0) com índice ≥ 90",
-            "highlights", List.of("Calibração dupla de odds", "Bloqueio estrito pré-jogo", "Áudio gratuito em 6 idiomas")));
-    out.put("i18n", i18n);
-    return out;
+    return Map.of("available", false);
   }
 
-  /**
-   * 构建多语种未解锁预览摘要，仅展示真实评分与赔率隐含概率。
-   */
-  private static Map<String, Map<String, Object>> buildTeaserI18n(
-      String rateStr, String impliedStr) {
-    Map<String, Map<String, Object>> map = new LinkedHashMap<>();
-    map.put(
-        "es",
-        Map.of(
-            "teaser",
-            String.format(
-                Locale.US,
-                "Índice de confianza %s con probabilidad implícita de mercado del %s. Desbloquea para ver el análisis.",
-                rateStr,
-                impliedStr)));
-    map.put(
-        "ja",
-        Map.of(
-            "teaser",
-            String.format(
-                Locale.US,
-                "デュアルモデル指数 %s、現在オッズの市場暗黙確率は %s です。ロック解除で詳細を確認できます。",
-                rateStr,
-                impliedStr)));
-    map.put(
-        "ko",
-        Map.of(
-            "teaser",
-            String.format(
-                Locale.US,
-                "듀얼 모델 신뢰 지수 %s, 현재 배당 기준 시장 내재 확률은 %s입니다. 잠금 해제 후 전체 분석을 확인하세요.",
-                rateStr,
-                impliedStr)));
-    map.put(
-        "pt",
-        Map.of(
-            "teaser",
-            String.format(
-                Locale.US,
-                "Índice de confiança %s com probabilidade implícita de mercado de %s. Desbloqueie para ver tudo.",
-                rateStr,
-                impliedStr)));
-    return map;
-  }
-
-  /**
-   * 构建多语种已解锁分析内容，仅输出真实评分、盘口、赔率与结算状态。
-   */
-  private static Map<String, Map<String, Object>> buildUnlockedI18n(
-      String matchTitle,
-      String rateStr,
-      String lineDesc,
-      String direction,
-      String decOddsStr,
-      String impliedStr,
-      boolean settled,
-      String actualScore,
-      int resultStatus) {
-    Map<String, Map<String, Object>> map = new LinkedHashMap<>();
-    boolean hit = resultStatus == 1 || resultStatus == 3;
-    String dirText = direction.isEmpty() ? "-" : direction;
-    String scoreText = actualScore.isEmpty() ? "-" : actualScore;
-
-    map.put(
-        "es",
-        buildLangBlock(
-            matchTitle + " · Análisis Cuantitativo",
-            String.format(Locale.US, "Confianza %s en %s (%s) a cuota %s (probabilidad implícita %s).", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
-            "Validación cruzada completada entre fundamentos y estructura de cuotas.",
-            String.format(Locale.US, "Línea %s a %s (%s implícita). Gestiona la exposición con disciplina.", lineDesc, decOddsStr, impliedStr),
-            "Modelo estadístico basado en datos históricos; aplica control estricto de banca.",
-            settled ? String.format(Locale.US, "Finalizado (%s): %s.", scoreText, hit ? "Acertado" : "Fallado") : "",
-            List.of("Índice " + rateStr, "Cuota " + decOddsStr, "Implícita " + impliedStr)));
-
-    map.put(
-        "ja",
-        buildLangBlock(
-            matchTitle + " · 定量モデル分析",
-            String.format(Locale.US, "AI指数 %s（%s / %s）、十進オッズ %s（市場暗黙確率 %s）。", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
-            "ファンダメンタル指標とライン構造のデュアルモデル検証を通過しました。",
-            String.format(Locale.US, "現在ライン %s（オッズ %s、確率 %s）。直前の資金動向に注意してください。", lineDesc, decOddsStr, impliedStr),
-            "統計モデルによる推計のため、退場や負傷などの突発リスクに備えて資金管理を徹底してください。",
-            settled ? String.format(Locale.US, "確定スコア %s（結果：%s）。", scoreText, hit ? "的中" : "不的中") : "",
-            List.of("指数 " + rateStr, "オッズ " + decOddsStr, "確率 " + impliedStr)));
-
-    map.put(
-        "ko",
-        buildLangBlock(
-            matchTitle + " · 정량 데이터 분석",
-            String.format(Locale.US, "AI 지수 %s (%s / %s), 배당 %s (내재 확률 %s).", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
-            "기본 지표와 배당 구조 간 듀얼 모델 교차 검증을 통과했습니다.",
-            String.format(Locale.US, "현재 라인 %s (배당 %s, 내재 확률 %s). 경기 직전 수급 변화를 확인하세요.", lineDesc, decOddsStr, impliedStr),
-            "통계 기반 모델 출력이므로 퇴장·부상 등 변수에 대비해 철저히 분할 운용하세요.",
-            settled ? String.format(Locale.US, "정산 완료 (%s): %s.", scoreText, hit ? "적중" : "미적중") : "",
-            List.of("지수 " + rateStr, "배당 " + decOddsStr, "확률 " + impliedStr)));
-
-    map.put(
-        "pt",
-        buildLangBlock(
-            matchTitle + " · Análise Quantitativa",
-            String.format(Locale.US, "Confiança %s em %s (%s) a odd %s (probabilidade implícita %s).", rateStr, lineDesc, dirText, decOddsStr, impliedStr),
-            "Validação cruzada concluída entre fundamentos e estrutura de linhas.",
-            String.format(Locale.US, "Linha %s a %s (%s implícita). Controle a gestão de banca.", lineDesc, decOddsStr, impliedStr),
-            "Modelo estatístico baseado em histórico; aplique gestão rigorosa de unidades.",
-            settled ? String.format(Locale.US, "Encerrado (%s): %s.", scoreText, hit ? "Acerto" : "Erro") : "",
-            List.of("Índice " + rateStr, "Odd " + decOddsStr, "Implícita " + impliedStr)));
-
-    return map;
-  }
-
-  private static Map<String, Object> buildLangBlock(
-      String headline,
-      String summary,
-      String dualModel,
-      String lineFlow,
-      String riskNote,
-      String postMatchReview,
-      List<String> tags) {
-    Map<String, Object> block = new LinkedHashMap<>();
-    block.put("headline", headline);
-    block.put("summary", summary);
-    block.put("dualModel", dualModel);
-    block.put("lineFlow", lineFlow);
-    block.put("riskNote", riskNote);
-    block.put("postMatchReview", postMatchReview);
-    block.put("tags", tags);
-    return block;
-  }
-
-  private static double parseDouble(Object raw, double fallback) {
-    if (raw == null) return fallback;
+  private static double number(Object raw) {
     try {
-      double v = Double.parseDouble(String.valueOf(raw).trim());
-      return Double.isFinite(v) ? v : fallback;
-    } catch (Exception e) {
-      return fallback;
+      double value = Double.parseDouble(str(raw));
+      return Double.isFinite(value) ? value : Double.NaN;
+    } catch (NumberFormatException e) {
+      return Double.NaN;
     }
   }
 
-  private static String str(Object v) {
-    return v == null ? "" : String.valueOf(v).trim();
+  private static String display(Object value) {
+    String text = str(value);
+    return text.isEmpty() ? MISSING : text;
+  }
+
+  private static String str(Object value) {
+    return value == null ? "" : String.valueOf(value).trim();
   }
 }

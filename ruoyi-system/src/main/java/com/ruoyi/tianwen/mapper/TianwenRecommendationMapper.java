@@ -20,15 +20,9 @@ public interface TianwenRecommendationMapper {
      */
     Map<String,Object> selectById(@Param("id") Long id);
 
-    /**
-     * 同一比赛历史推荐。
-     *
-     * currentId:
-     *  排除当前正在看的推荐。
-     *
-     * 不强制 is_latest=0：
-     * 这样即使数据历史标识还未完全修正，也能按同一match_id看到所有其它推荐。
-     */
+    Map<String, Object> selectPublishedById(@Param("id") Long id);
+
+    /** 只返回同一比赛的其他已发布主推。 */
     List<Map<String,Object>> selectMatchHistory(
             @Param("matchId") String matchId,
             @Param("currentId") Long currentId,
@@ -38,6 +32,11 @@ public interface TianwenRecommendationMapper {
     List<Map<String,Object>> selectMatchCandidates(
             @Param("matchId") String matchId,
             @Param("model") String model
+    );
+
+    List<Map<String, Object>> selectPublishedPrediction(
+            @Param("id") Long id,
+            @Param("snapshotId") Long snapshotId
     );
 
     Map<String, Object> selectReplayPrediction(
@@ -67,11 +66,6 @@ public interface TianwenRecommendationMapper {
     List<Map<String, Object>> selectRecommendationDays(@Param("model") String model);
 
     List<Map<String, Object>> selectUpcomingBestRecommendations(@Param("q") Map<String, Object> q);
-
-    List<Map<String, Object>> selectUpcomingPredictionsForFeed(
-            @Param("platforms") List<String> platforms,
-            @Param("limit") Integer limit
-    );
 
     List<Map<String, Object>> selectLiveMetaByIds(
             @Param("ids") List<Long> ids

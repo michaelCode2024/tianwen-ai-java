@@ -1,5 +1,6 @@
 package com.ruoyi.tianwen.service.impl;
 
+import com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.tianwen.domain.TianwenCommunityPost;
@@ -88,6 +89,7 @@ public class TianwenOpsAlertService {
     private final String pulseConversionUrl;
     private final String pulseApiKey;
     private final JdbcTemplate jdbcTemplate;
+    private TianwenAnalyticsMapper analyticsMapper;
     private final HttpClient httpClient;
     private final HttpClient pulseHttpClient;
     private final Executor asyncExecutor;
@@ -114,7 +116,8 @@ public class TianwenOpsAlertService {
             @Value("${tianwen.ops.admin-url:https://sports-admin.kitspry.com}") String adminUrl,
             @Value("${tianwen.ops.pulse-conversion-url:https://kitspry.com/api/pulse/conversion}") String pulseConversionUrl,
             @Value("${tianwen.ops.pulse-api-key:}") String pulseApiKey,
-            ObjectProvider<JdbcTemplate> jdbcTemplateProvider) {
+            ObjectProvider<JdbcTemplate> jdbcTemplateProvider,
+            TianwenAnalyticsMapper analyticsMapper) {
         this(
                 bridgeUrl,
                 bridgeSecret,
@@ -125,6 +128,7 @@ public class TianwenOpsAlertService {
                 pulseApiKey,
                 jdbcTemplateProvider == null ? null : jdbcTemplateProvider.getIfAvailable(),
                 null);
+        this.analyticsMapper = analyticsMapper;
     }
 
     /**
@@ -1026,17 +1030,17 @@ public class TianwenOpsAlertService {
             return;
         }
         String banner = "昨日(" + yesterday + ") 全站预测率 " + ySum.get("hitRateText")
-                + "（" + ySum.get("hit") + "/" + ySettled + "）";
+                + "（" + ySum.get("hit") + "/" + ySum.get("decided") + "）";
         List<String> lines = new ArrayList<>();
         lines.add("• <b>昨日全站主推：</b><code>" + ySum.get("hitRateText") + "</code>（"
-                + ySum.get("hit") + "中 / " + ySettled + "场，净胜率 " + ySum.get("netRateText") + "）");
+                + ySum.get("hit") + "中 / " + ySum.get("decided") + "场，另有走水 " + ySum.get("push") + "）");
         lines.add("• <b>昨日精选 90+：</b><code>" + ySum.get("high90HitRateText") + "</code>（"
                 + ySum.get("high90Hit") + "中 / " + ySum.get("high90Settled") + "场）");
         lines.add("• <b>昨日足球 / 篮球：</b>足球 <code>" + ySum.get("footballHitRateText")
                 + "</code> ｜ 篮球 <code>" + ySum.get("basketballHitRateText") + "</code>");
         lines.add("");
         lines.add("• <b>今日实时进度（" + todayStr + "）：</b><code>" + tSum.get("hitRateText")
-                + "</code>（" + tSum.get("hit") + "中 / " + tSum.get("settled") + "场）");
+                + "</code>（" + tSum.get("hit") + "中 / " + tSum.get("decided") + "场）");
         lines.add("• <b>汇报时间：</b><code>" + nowBeijing() + "</code>（北京时间）");
         sendOpsAlertSync(
                 "📊 【天问体育｜每日预测率日报】",
@@ -1060,7 +1064,7 @@ public class TianwenOpsAlertService {
         String banner = "今日(" + todayStr + ") 已结算 " + settled + " 场 · 总预测率 " + tSum.get("hitRateText");
         List<String> lines = List.of(
                 "• <b>当日全站主推：</b><code>" + tSum.get("hitRateText") + "</code>（"
-                        + tSum.get("hit") + "中 / " + settled + "场，净胜率 " + tSum.get("netRateText") + "）",
+                        + tSum.get("hit") + "中 / " + tSum.get("decided") + "场，另有走水 " + tSum.get("push") + "）",
                 "• <b>当日精选 90+：</b><code>" + tSum.get("high90HitRateText") + "</code>（"
                         + tSum.get("high90Hit") + "中 / " + tSum.get("high90Settled") + "场）",
                 "• <b>足球 / 篮球分项：</b>足球 <code>" + tSum.get("footballHitRateText")
@@ -1083,47 +1087,32 @@ public class TianwenOpsAlertService {
         out.put("high90Settled", 0L);
         out.put("high90Hit", 0L);
         out.put("hitRateText", "-");
-        out.put("netRateText", "-");
         out.put("high90HitRateText", "-");
         out.put("footballHitRateText", "-");
         out.put("basketballHitRateText", "-");
-        if (jdbcTemplate == null) {
+        out.put("decided", 0L);
+        out.put("push", 0L);
+        if (analyticsMapper == null) {
             return out;
         }
         try {
-            String sql = "SELECT "
-                    + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
-                    + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
-                    + "ROUND(100.0 * SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) "
-                    + "/ NULLIF(SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS hit_rate, "
-                    + "ROUND(100.0 * SUM(CASE WHEN result_status IN (1,4) THEN 1 ELSE 0 END) "
-                    + "/ NULLIF(SUM(CASE WHEN result_status IN (1,2,4,5) THEN 1 ELSE 0 END), 0), 1) AS net_rate, "
-                    + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS h90_settled, "
-                    + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) AS h90_hit, "
-                    + "ROUND(100.0 * SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) "
-                    + "/ NULLIF(SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS h90_rate, "
-                    + "ROUND(100.0 * SUM(CASE WHEN (sport IS NULL OR sport = '' OR sport = 'football') "
-                    + "AND (market IS NULL OR market NOT IN ('让分','大小分')) AND result_status IN (1,3,4) THEN 1 ELSE 0 END) "
-                    + "/ NULLIF(SUM(CASE WHEN (sport IS NULL OR sport = '' OR sport = 'football') "
-                    + "AND (market IS NULL OR market NOT IN ('让分','大小分')) AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS fb_rate, "
-                    + "ROUND(100.0 * SUM(CASE WHEN (sport = 'basketball' OR market IN ('让分','大小分','胜负')) "
-                    + "AND result_status IN (1,3,4) THEN 1 ELSE 0 END) "
-                    + "/ NULLIF(SUM(CASE WHEN (sport = 'basketball' OR market IN ('让分','大小分','胜负')) "
-                    + "AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END), 0), 1) AS bk_rate "
-                    + "FROM football_ai_recommend_record "
-                    + "WHERE is_latest = 1 AND result_status != 9 AND (recommend_role = 'primary' OR recommend_role IS NULL) "
-                    + "AND DATE(match_time) = ?";
-            Map<String, Object> row = jdbcTemplate.queryForMap(sql, day);
-            if (row != null) {
-                out.put("settled", toLongVal(row.get("settled")));
+            LocalDate date = LocalDate.parse(day);
+            List<Map<String,Object>> rows = analyticsMapper.selectDailyReportSummary(Map.of(
+                    "startTime", date.atStartOfDay(), "endTime", date.plusDays(1).atStartOfDay()));
+            if (!rows.isEmpty()) {
+                Map<String,Object> row = rows.get(0);
+                long settled = toLongVal(row.get("settled"));
+                long push = toLongVal(row.get("push_count"));
+                out.put("settled", settled);
+                out.put("push", push);
+                out.put("decided", settled - push);
                 out.put("hit", toLongVal(row.get("hit")));
-                out.put("high90Settled", toLongVal(row.get("h90_settled")));
-                out.put("high90Hit", toLongVal(row.get("h90_hit")));
+                out.put("high90Settled", toLongVal(row.get("high90_settled")) - push);
+                out.put("high90Hit", toLongVal(row.get("high90_hit")));
                 out.put("hitRateText", formatPctText(row.get("hit_rate")));
-                out.put("netRateText", formatPctText(row.get("net_rate")));
-                out.put("high90HitRateText", formatPctText(row.get("h90_rate")));
-                out.put("footballHitRateText", formatPctText(row.get("fb_rate")));
-                out.put("basketballHitRateText", formatPctText(row.get("bk_rate")));
+                out.put("high90HitRateText", formatPctText(row.get("high90_hit_rate")));
+                out.put("footballHitRateText", formatPctText(row.get("football_hit_rate")));
+                out.put("basketballHitRateText", formatPctText(row.get("basketball_hit_rate")));
             }
         } catch (Exception e) {
             log.debug("每日预测率汇总查询忽略异常: {}", e.getMessage());

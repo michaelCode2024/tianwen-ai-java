@@ -26,6 +26,12 @@
         r.odds,
         r.rate,
         r.final_score,
+        r.recommend_minute,
+        r.recommend_home_score,
+        r.recommend_guest_score,
+        DATE_FORMAT(r.published_at, '%Y-%m-%d %H:%i:%s') AS published_at,
+        r.model_version,
+        r.odds_format,
         COALESCE(r.recommend_role, 'primary') AS recommend_role,
         r.result_status,
         r.is_latest AS is_latest,
@@ -60,6 +66,9 @@
             r.odds,
             r.rate,
             r.final_score,
+            DATE_FORMAT(r.published_at, '%Y-%m-%d %H:%i:%s') AS published_at,
+            r.model_version,
+            r.odds_format,
             COALESCE(r.recommend_role, 'primary') AS recommend_role,
             r.recommend_home_score,
             r.recommend_guest_score,
@@ -85,8 +94,38 @@
                ON s.match_id = r.match_id
     </sql>
 
+    <!-- alias 只由下方两个静态 include 传入。历史数据无发布时间时以首次建档时间为准。 -->
+    <sql id="EligiblePrematchPick">
+        AND ${alias}.is_latest = 1
+        AND ${alias}.result_status IN (0,1,2,3,4,5)
+        AND COALESCE(${alias}.recommend_role, 'primary') = 'primary'
+        AND ${alias}.rate &gt;= 90
+        AND ${alias}.create_time &lt; ${alias}.match_time
+        AND COALESCE(${alias}.published_at, ${alias}.create_time) &lt; ${alias}.match_time
+        AND COALESCE(${alias}.recommend_minute, 0) &lt;= 0
+        AND COALESCE(${alias}.stage, '') NOT LIKE '%滚球%'
+        AND COALESCE(${alias}.stage, '') NOT LIKE '%复盘%'
+    </sql>
+
+    <!-- 列表、详情和战绩共享同一发布口径。先确定首条合格主推，再应用用户的玩法、分档和赛果筛选。 -->
+    <sql id="PublicPick">
+        <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.EligiblePrematchPick"><property name="alias" value="r"/></include>
+        AND NOT EXISTS (
+            SELECT 1 FROM football_ai_recommend_record prior_pick
+            WHERE prior_pick.model = r.model
+              AND prior_pick.match_id = r.match_id
+              AND COALESCE(NULLIF(prior_pick.sport, ''), 'football') = COALESCE(NULLIF(r.sport, ''), 'football')
+              <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.EligiblePrematchPick"><property name="alias" value="prior_pick"/></include>
+              AND (COALESCE(prior_pick.published_at, prior_pick.create_time), prior_pick.id)
+                  &lt; (COALESCE(r.published_at, r.create_time), r.id)
+        )
+    </sql>
+
     <sql id="FastWhere">
         <where>
+            <if test="q.publicOnly == true">
+                <include refid="PublicPick"/>
+            </if>
             <if test="q.model != null and q.model != ''">
                 AND r.model = #{q.model}
             </if>
@@ -98,7 +137,7 @@
                     </when>
                     <when test="q.sport == 'football'">
                         AND (r.sport IS NULL OR r.sport = '' OR r.sport = 'football')
-                        AND (r.market IS NULL OR r.market NOT IN ('让分','大小分'))
+                        AND (r.market IS NULL OR r.market NOT IN ('让分','大小分','胜负'))
                     </when>
                     <otherwise>
                         AND r.sport = #{q.sport}
@@ -171,7 +210,7 @@
             <if test="q.quick != null and q.quick != ''">
                 <choose>
                     <when test="q.quick == 'upcoming'">
-                        AND r.match_time &gt;= NOW()
+                        AND r.match_time &gt; NOW()
                         AND r.result_status = 0
                         AND r.is_latest = 1
                     </when>
@@ -181,7 +220,7 @@
                         AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 24 HOUR)
                     </when>
                     <when test="q.quick == 'hit'">
-                        AND r.result_status IN (1,3,4)
+                        AND r.result_status IN (1,4)
                     </when>
                     <when test="q.quick == 'finished'">
                         AND r.result_status IN (1,2,3,4,5)
@@ -198,7 +237,7 @@
                         AND r.result_status = 0
                     </when>
                     <when test="q.status == 'hit'">
-                        AND r.result_status IN (1,3,4)
+                        AND r.result_status IN (1,4)
                     </when>
                     <when test="q.status == 'lost'">
                         AND r.result_status IN (2,5)
@@ -277,11 +316,11 @@
             COUNT(1) AS all_count,
             SUM(CASE WHEN r.result_status = 0
                       AND r.is_latest=1
-                      AND r.match_time &gt;= NOW() THEN 1 ELSE 0 END) AS upcoming_count,
+                      AND r.match_time &gt; NOW() THEN 1 ELSE 0 END) AS upcoming_count,
             SUM(CASE WHEN r.result_status = 0
                       AND r.is_latest=1
                       AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 24 HOUR) THEN 1 ELSE 0 END) AS pending_count,
-            SUM(CASE WHEN r.result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit_count,
+            SUM(CASE WHEN r.result_status IN (1,4) THEN 1 ELSE 0 END) AS hit_count,
             SUM(CASE WHEN r.result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS finished_count,
             SUM(CASE WHEN r.result_status = 9
                       OR r.is_latest=0 THEN 1 ELSE 0 END) AS obsolete_count
@@ -289,36 +328,15 @@
         <include refid="FastWhere"/>
     </select>
 
-    <!--
-      首页专用：
-      一次取 jiebao+nami，替代前端两次 recommendations 请求。
-      只取最新版本，排除超期 6 小时未结算历史孤儿单，优先展示有效未开赛/近期赛果。
-    -->
+    <!-- 未开赛另取全量。近期场次先按开球分钟和发布时间排序，整场锁定主卡后再过滤赛果和评分。 -->
     <select id="selectHomeLatest" resultType="java.util.LinkedHashMap">
         <include refid="FastSelect"/>
-        <where>
-            AND r.model IN ('jiebao','nami')
-            AND r.is_latest = 1
-            AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
-            AND (r.result_status != 0 OR r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 6 HOUR))
-            <if test="q.minRate != null">
-                AND r.rate &gt;= #{q.minRate}
-            </if>
-            <if test="q.status != null and q.status == 'pending'">
-                AND r.result_status = 0
-            </if>
-        </where>
-        ORDER BY
-            CASE
-                WHEN r.result_status = 0 AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 6 HOUR) THEN 0
-                ELSE 1
-            END,
-            CASE
-                WHEN r.result_status = 0 THEN r.match_time
-            END ASC,
-            r.match_time DESC,
-            r.rate DESC,
-            r.id DESC
+        WHERE r.model IN ('jiebao','nami')
+          <include refid="PublicPick"/>
+          AND r.match_time &lt; TIMESTAMPADD(SECOND, 60-SECOND(NOW()), NOW())
+        ORDER BY DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i') DESC,
+                 COALESCE(r.published_at, r.create_time) ASC,
+                 r.id ASC
         LIMIT #{q.limit}
     </select>
 
@@ -334,6 +352,13 @@
         LIMIT 1
     </select>
 
+    <select id="selectPublishedById" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="FastColumns"/>, r.snapshot_id, r.model_platform
+        FROM football_ai_recommend_record r
+        WHERE r.id = #{id}
+        <include refid="PublicPick"/>
+    </select>
+
     <select id="selectMatchCandidates" resultType="java.util.LinkedHashMap">
         <include refid="DetailSelect"/>
         WHERE r.match_id = #{matchId}
@@ -346,64 +371,16 @@
                  r.id DESC
     </select>
 
-    <select id="selectMatchHistory"
-            resultType="java.util.LinkedHashMap">
-        SELECT
-            r.id,
-            r.model,
-            r.sport,
-            r.match_id,
-            r.league_name,
-            DATE_FORMAT(
-                    r.match_time,
-                    '%Y-%m-%d %H:%i:%s'
-            ) AS match_time,
-            r.home_team,
-            r.guest_team,
-            r.stage,
-            r.market,
-            r.direction,
-            r.handicap,
-            r.handicap AS display_handicap,
-            r.odds,
-            r.rate,
-            r.final_score,
-            COALESCE(
-                    r.recommend_role,
-                    'primary'
-            ) AS recommend_role,
-            r.recommend_home_score,
-            r.recommend_guest_score,
-            r.recommend_minute,
-            r.home_red,
-            r.guest_red,
-            r.result_status,
-            r.is_latest,
-            r.final_home_score,
-            r.final_guest_score,
-            DATE_FORMAT(
-                    r.settle_time,
-                    '%Y-%m-%d %H:%i:%s'
-            ) AS settle_time,
-            DATE_FORMAT(
-                    r.obsolete_time,
-                    '%Y-%m-%d %H:%i:%s'
-            ) AS obsolete_time,
-            DATE_FORMAT(
-                    r.create_time,
-                    '%Y-%m-%d %H:%i:%s'
-            ) AS create_time,
-            DATE_FORMAT(
-                    r.update_time,
-                    '%Y-%m-%d %H:%i:%s'
-            ) AS update_time
-        FROM football_ai_recommend_record r
-        WHERE r.match_id = #{matchId}
-          AND r.id != #{currentId}
-        ORDER BY
-            r.create_time DESC,
-            r.id DESC
-            LIMIT #{limit}
+    <select id="selectMatchHistory" resultType="java.util.LinkedHashMap">
+        <include refid="FastSelect"/>
+        INNER JOIN football_ai_recommend_record current_pick ON current_pick.id = #{currentId}
+        WHERE r.match_id = #{matchId} AND r.id != #{currentId}
+          AND COALESCE(NULLIF(r.sport,''),'football') = COALESCE(NULLIF(current_pick.sport,''),'football')
+          AND r.match_time = current_pick.match_time
+          AND r.home_team = current_pick.home_team AND r.guest_team = current_pick.guest_team
+          <include refid="PublicPick"/>
+        ORDER BY r.create_time DESC, r.id DESC
+        LIMIT #{limit}
     </select>
 
     <sql id="PredictionColumns">
@@ -513,6 +490,34 @@
             LIMIT 1
         ) AS recommendation_id
     </sql>
+
+    <!-- 只读发布时固定的预测。同一快照若有两条符合条件的预测，由服务层拒绝展示。 -->
+    <select id="selectPublishedPrediction" resultType="java.util.LinkedHashMap">
+        SELECT p.id AS prediction_id, p.snapshot_id, p.model_platform, p.model_version, p.match_id,
+               p.score_home, p.score_away, p.p_home, p.p_draw, p.p_away,
+               p.pick_market, p.pick_direction, p.pick_handicap, p.pick_odds, p.pick_kelly,
+               CASE r.market WHEN '欧赔' THEN p.euro_prob WHEN '亚盘' THEN p.asia_prob
+                             WHEN '大小球' THEN p.ou_prob END AS pick_prob
+        FROM football_ai_recommend_record r
+        INNER JOIN football_feature_snapshot s ON s.id = r.snapshot_id
+             AND s.model_platform = r.model_platform AND s.match_id = r.match_id
+             AND s.model_version = r.model_version AND s.match_time = r.match_time
+             AND s.stage = r.stage AND s.captured_at &lt;= r.published_at
+        INNER JOIN football_prediction p ON p.snapshot_id = s.id
+             AND p.model_platform = s.model_platform AND p.match_id = s.match_id
+             AND p.model_version = s.model_version AND p.create_time &lt;= r.published_at
+        WHERE r.id = #{id} AND r.snapshot_id = #{snapshotId}
+          <include refid="PublicPick"/>
+          AND r.sport = 'football' AND r.model_version != '' AND r.model_version != 'football-legacy'
+          AND ((r.model = 'jiebao' AND r.model_platform = 'nowscore')
+            OR (r.model = 'nami' AND r.model_platform = 'antscore'))
+          AND p.pick_market = r.market AND p.pick_direction = r.direction AND p.pick_odds = r.odds
+          AND (p.pick_handicap = r.handicap OR (p.pick_handicap IS NULL AND r.handicap IS NULL))
+          AND ((r.market = '欧赔' AND r.handicap IS NULL AND p.euro_direction = r.direction AND p.euro_odds = r.odds)
+            OR (r.market = '亚盘' AND p.asia_line = r.handicap AND p.asia_direction = r.direction AND p.asia_odds = r.odds)
+            OR (r.market = '大小球' AND p.ou_line = r.handicap AND p.ou_direction = r.direction AND p.ou_odds = r.odds))
+        LIMIT 2
+    </select>
 
     <select id="selectReplayPrediction" resultType="java.util.LinkedHashMap">
         SELECT *
@@ -644,12 +649,10 @@
     <select id="selectUpcomingRecommendationsByRange" resultType="java.util.LinkedHashMap">
         <include refid="FastSelect"/>
         WHERE r.model = #{model}
-          AND r.is_latest = 1
-          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+          <include refid="PublicPick"/>
           AND r.match_time &gt;= #{dayStart}
           AND r.match_time &lt; #{dayEnd}
         ORDER BY r.match_time ASC, r.rate DESC, r.id DESC
-        LIMIT 60
     </select>
 
     <select id="selectRecommendationDays" resultType="java.util.LinkedHashMap">
@@ -658,96 +661,16 @@
             COUNT(DISTINCT r.match_id) AS matches
         FROM football_ai_recommend_record r
         WHERE r.model = #{model}
-          AND r.is_latest = 1
-          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+          <include refid="PublicPick"/>
         GROUP BY DATE_FORMAT(r.match_time, '%Y-%m-%d')
         ORDER BY day DESC
         LIMIT 90
     </select>
 
     <select id="selectUpcomingBestRecommendations" resultType="java.util.LinkedHashMap">
-        SELECT *
-        FROM (
-            SELECT
-                <include refid="FastColumns"/>,
-                ROW_NUMBER() OVER (
-                    PARTITION BY r.model, r.match_id
-                    ORDER BY r.rate DESC,
-                             CASE WHEN r.recommend_role = 'primary' OR r.recommend_role IS NULL THEN 0 ELSE 1 END,
-                             r.id DESC
-                ) AS upcoming_rn
-            FROM football_ai_recommend_record r
-            WHERE r.result_status = 0
-              AND r.is_latest = 1
-              AND r.match_time &gt;= NOW()
-              <if test="q.model != null and q.model != ''">
-                  AND r.model = #{q.model}
-              </if>
-              <if test="q.models != null and q.models.size() &gt; 0">
-                  AND r.model IN
-                  <foreach collection="q.models" item="m" open="(" close=")" separator=",">
-                      #{m}
-                  </foreach>
-              </if>
-              <if test="q.sport != null and q.sport != '' and q.sport != 'all'">
-                  <choose>
-                      <when test="q.sport == 'basketball'">
-                          AND (r.sport = 'basketball' OR r.market IN ('让分','大小分','胜负'))
-                      </when>
-                      <when test="q.sport == 'football'">
-                          AND (r.sport IS NULL OR r.sport = '' OR r.sport = 'football')
-                          AND (r.market IS NULL OR r.market NOT IN ('让分','大小分'))
-                      </when>
-                      <otherwise>
-                          AND r.sport = #{q.sport}
-                      </otherwise>
-                  </choose>
-              </if>
-              <if test="q.market != null and q.market != ''">
-                  AND r.market = #{q.market}
-              </if>
-              <if test="q.minRate != null">
-                  AND r.rate &gt;= #{q.minRate}
-              </if>
-              <if test="q.maxRate != null">
-                  AND r.rate &lt;= #{q.maxRate}
-              </if>
-              <if test="q.q != null and q.q != ''">
-                  AND (
-                      CAST(r.id AS CHAR) = #{q.q}
-                      OR r.match_id = #{q.q}
-                      OR r.league_name LIKE CONCAT('%', #{q.q}, '%')
-                      OR r.home_team LIKE CONCAT('%', #{q.q}, '%')
-                      OR r.guest_team LIKE CONCAT('%', #{q.q}, '%')
-                  )
-              </if>
-        ) ranked
-        WHERE ranked.upcoming_rn = 1
-        ORDER BY ranked.match_time ASC, ranked.rate DESC, ranked.id DESC
-    </select>
-
-    <select id="selectUpcomingPredictionsForFeed" resultType="java.util.LinkedHashMap">
-        SELECT *
-        FROM (
-            SELECT
-                <include refid="PredictionFeedColumns"/>,
-                ROW_NUMBER() OVER (
-                    PARTITION BY p.model_platform, p.match_id
-                    ORDER BY CASE s.stage WHEN '即时盘' THEN 0 WHEN '初盘' THEN 1 ELSE 2 END, p.id DESC
-                ) AS replay_rank
-            FROM football_prediction p
-            INNER JOIN football_feature_snapshot s ON s.id = p.snapshot_id
-            WHERE p.model_platform IN
-              <foreach collection="platforms" item="pf" open="(" close=")" separator=",">
-                  #{pf}
-              </foreach>
-              AND s.stage IN ('初盘', '即时盘')
-              AND s.match_time &gt;= NOW()
-              AND s.match_time &lt; DATE_ADD(NOW(), INTERVAL 4 DAY)
-        ) ranked
-        WHERE ranked.replay_rank = 1
-        ORDER BY ranked.match_time ASC, ranked.prediction_id DESC
-        LIMIT #{limit}
+        <include refid="FastSelect"/>
+        <include refid="FastWhere"/>
+        ORDER BY r.match_time ASC, r.rate DESC, r.id DESC
     </select>
 
     <select id="selectLiveMetaByIds" resultType="java.util.LinkedHashMap">
@@ -770,6 +693,8 @@
             r.id,
             r.model,
             r.match_id,
+            r.sport, r.home_team, r.guest_team,
+            DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
             r.stage,
             r.market,
             r.direction,
@@ -783,6 +708,7 @@
         <foreach collection="matchIds" item="mid" open="(" close=")" separator=",">
             #{mid}
         </foreach>
+        <include refid="PublicPick"/>
         ORDER BY r.create_time DESC, r.id DESC
     </select>
 

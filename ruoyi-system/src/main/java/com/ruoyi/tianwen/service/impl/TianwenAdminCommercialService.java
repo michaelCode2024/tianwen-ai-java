@@ -1,5 +1,6 @@
 package com.ruoyi.tianwen.service.impl;
 
+import com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.tianwen.domain.TianwenVipLevel;
 import com.ruoyi.tianwen.service.ITianwenUserService;
@@ -74,6 +75,7 @@ public class TianwenAdminCommercialService {
     }
 
     private final JdbcTemplate jdbcTemplate;
+    private final TianwenAnalyticsMapper analyticsMapper;
     private final ITianwenUserService userService;
     private final TianwenAuditLogService auditLogService;
     private final TianwenOpsAlertService opsAlertService;
@@ -88,11 +90,13 @@ public class TianwenAdminCommercialService {
      */
     @Autowired
     public TianwenAdminCommercialService(
+            TianwenAnalyticsMapper analyticsMapper,
             JdbcTemplate jdbcTemplate,
             @Autowired(required = false) ITianwenUserService userService,
             @Autowired(required = false) TianwenAuditLogService auditLogService,
             @Autowired(required = false) TianwenOpsAlertService opsAlertService) {
         this.jdbcTemplate = jdbcTemplate;
+        this.analyticsMapper = analyticsMapper;
         this.userService = userService;
         this.auditLogService = auditLogService;
         this.opsAlertService = opsAlertService;
@@ -1130,50 +1134,15 @@ public class TianwenAdminCommercialService {
      */
     public Map<String, Object> buildMatchAnalytics(int days) {
         int safeDays = Math.max(7, Math.min(days, 90));
-        String startStr = LocalDate.now(SHANGHAI_ZONE).minusDays(safeDays - 1L).toString() + " 00:00:00";
-
-        CompletableFuture<List<Map<String, Object>>> leagueF = supplyAsync(() -> queryList(
-                "SELECT league_name, "
-                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
-                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
-                        + "SUM(CASE WHEN result_status IN (2,5) THEN 1 ELSE 0 END) AS miss, "
-                        + "SUM(CASE WHEN result_status = 3 THEN 1 ELSE 0 END) AS push_cnt "
-                        + "FROM football_ai_recommend_record "
-                        + "WHERE is_latest = 1 AND result_status != 9 "
-                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
-                        + "AND match_time >= ? AND league_name IS NOT NULL AND league_name != '' "
-                        + "GROUP BY league_name HAVING settled >= 2 "
-                        + "ORDER BY (hit / NULLIF(settled, 0)) DESC, settled DESC LIMIT 12",
-                startStr), List.of());
-
-        CompletableFuture<List<Map<String, Object>>> tierF = supplyAsync(() -> queryList(
-                "SELECT CASE "
-                        + "WHEN rate >= 95 THEN '95+' "
-                        + "WHEN rate >= 90 THEN '90-94' "
-                        + "WHEN rate >= 85 THEN '85-89' "
-                        + "WHEN rate >= 80 THEN '80-84' "
-                        + "ELSE '<80' END AS tier, "
-                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
-                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
-                        + "SUM(CASE WHEN result_status IN (2,5) THEN 1 ELSE 0 END) AS miss, "
-                        + "SUM(CASE WHEN result_status = 3 THEN 1 ELSE 0 END) AS push_cnt "
-                        + "FROM football_ai_recommend_record "
-                        + "WHERE is_latest = 1 AND result_status != 9 "
-                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
-                        + "AND match_time >= ? GROUP BY tier",
-                startStr), List.of());
-
-        CompletableFuture<List<Map<String, Object>>> dayF = supplyAsync(() -> queryList(
-                "SELECT DATE_FORMAT(match_time, '%Y-%m-%d') AS d, "
-                        + "SUM(CASE WHEN result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS settled, "
-                        + "SUM(CASE WHEN result_status IN (1,3,4) THEN 1 ELSE 0 END) AS hit, "
-                        + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,2,3,4,5) THEN 1 ELSE 0 END) AS h90_settled, "
-                        + "SUM(CASE WHEN rate >= 90 AND result_status IN (1,3,4) THEN 1 ELSE 0 END) AS h90_hit "
-                        + "FROM football_ai_recommend_record "
-                        + "WHERE is_latest = 1 AND result_status != 9 "
-                        + "AND (recommend_role = 'primary' OR recommend_role IS NULL) "
-                        + "AND match_time >= ? GROUP BY d ORDER BY d ASC",
-                startStr), List.of());
+        LocalDate tomorrow = LocalDate.now(SHANGHAI_ZONE).plusDays(1);
+        Map<String,Object> window = Map.of("startTime", tomorrow.minusDays(safeDays).atStartOfDay(),
+                "endTime", tomorrow.atStartOfDay());
+        CompletableFuture<List<Map<String, Object>>> leagueF = supplyAsync(
+                () -> analyticsMapper.selectLeagueRanking(window), List.of());
+        CompletableFuture<List<Map<String, Object>>> tierF = supplyAsync(
+                () -> analyticsMapper.selectAdminTiers(window), List.of());
+        CompletableFuture<List<Map<String, Object>>> dayF = supplyAsync(
+                () -> analyticsMapper.selectDailyReportSummary(window), List.of());
 
         CompletableFuture.allOf(leagueF, tierF, dayF).join();
 
@@ -1190,7 +1159,7 @@ public class TianwenAdminCommercialService {
             item.put("hit", hit);
             item.put("miss", miss);
             item.put("push", push);
-            item.put("hitRate", pct(hit, settled));
+            item.put("hitRate", settled > push ? pct(hit, settled - push) : null);
             leagueRanking.add(item);
         }
 
@@ -1199,13 +1168,7 @@ public class TianwenAdminCommercialService {
         for (Map<String, Object> r : tierRows) {
             tierIndex.put(str(r.get("tier")), r);
         }
-        String[][] tierOrder = {
-                {"95+", "95+ 极高置信度"},
-                {"90-94", "90–94 高置信度"},
-                {"85-89", "85–89 精选档"},
-                {"80-84", "80–84 常规档"},
-                {"<80", "80 以下参考"}
-        };
+        String[][] tierOrder = {{"95+", "95 分及以上"}, {"90-94", "90 至 95 分以下"}};
         List<Map<String, Object>> confidenceTiers = new ArrayList<>();
         for (String[] t : tierOrder) {
             Map<String, Object> raw = tierIndex.get(t[0]);
@@ -1220,25 +1183,28 @@ public class TianwenAdminCommercialService {
             item.put("hit", hit);
             item.put("miss", miss);
             item.put("push", push);
-            item.put("hitRate", pct(hit, settled));
+            item.put("hitRate", settled > push ? pct(hit, settled - push) : null);
             confidenceTiers.add(item);
         }
 
-        List<Map<String, Object>> dayRows = dayF.join();
+        List<Map<String, Object>> dayRows = new ArrayList<>(dayF.join());
         List<Map<String, Object>> dailyHitTrend = new ArrayList<>();
+        java.util.Collections.reverse(dayRows);
         for (Map<String, Object> r : dayRows) {
+            long push = toLong(r.get("push_count"), 0L);
             long settled = toLong(r.get("settled"), 0L);
             long hit = toLong(r.get("hit"), 0L);
-            long h90s = toLong(r.get("h90_settled"), 0L);
-            long h90h = toLong(r.get("h90_hit"), 0L);
+            long h90s = toLong(r.get("high90_settled"), 0L);
+            long h90h = toLong(r.get("high90_hit"), 0L);
             Map<String, Object> pt = new LinkedHashMap<>();
-            pt.put("day", str(r.get("d")));
+            pt.put("day", str(r.get("stat_date")));
+            pt.put("push", push);
             pt.put("settled", settled);
             pt.put("hit", hit);
-            pt.put("hitRate", pct(hit, settled));
+            pt.put("hitRate", r.get("hit_rate"));
             pt.put("high90Settled", h90s);
             pt.put("high90Hit", h90h);
-            pt.put("high90HitRate", pct(h90h, h90s));
+            pt.put("high90HitRate", r.get("high90_hit_rate"));
             dailyHitTrend.add(pt);
         }
 

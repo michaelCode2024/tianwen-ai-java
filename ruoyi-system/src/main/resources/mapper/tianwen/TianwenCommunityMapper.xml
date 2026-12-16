@@ -482,40 +482,42 @@
     <select id="selectRecommendById" resultType="java.util.LinkedHashMap">
         SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
                DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
-               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.odds_format, r.rate,
                COALESCE(r.recommend_role, 'primary') AS recommend_role,
                r.recommend_minute, r.result_status, r.is_latest,
                r.final_home_score, r.final_guest_score
         FROM football_ai_recommend_record r
         WHERE r.id = #{recId}
+          <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
         LIMIT 1
     </select>
 
     <select id="selectLatestRecommendByMatchId" resultType="java.util.LinkedHashMap">
         SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
                DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
-               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.odds_format, r.rate,
                COALESCE(r.recommend_role, 'primary') AS recommend_role,
                r.recommend_minute, r.result_status, r.is_latest,
                r.final_home_score, r.final_guest_score
         FROM football_ai_recommend_record r
         WHERE r.match_id = #{matchId}
-        ORDER BY r.is_latest DESC, r.id DESC
+        <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
+        ORDER BY COALESCE(r.published_at, r.create_time), r.id
         LIMIT 1
     </select>
 
     <select id="selectMatchOptions" resultType="java.util.LinkedHashMap">
         SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
                DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
-               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.odds_format, r.rate,
                r.result_status, r.final_home_score, r.final_guest_score
         FROM football_ai_recommend_record r
-        WHERE r.is_latest = 1
-          AND r.result_status != 9
-          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+        WHERE 1=1
+          <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
+          <include refid="com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper.FirstAcrossModels"/>
           AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 12 HOUR)
         ORDER BY
-            CASE WHEN r.result_status = 0 AND r.match_time &gt;= NOW() THEN 0 ELSE 1 END ASC,
+            CASE WHEN r.result_status = 0 AND r.match_time &gt; NOW() THEN 0 ELSE 1 END ASC,
             r.rate DESC,
             r.match_time ASC,
             r.id DESC
@@ -525,14 +527,14 @@
     <select id="selectOfficialPreviewCandidates" resultType="java.util.LinkedHashMap">
         SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
                DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
-               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.odds_format, r.rate,
                r.recommend_minute, r.result_status, r.final_home_score, r.final_guest_score
         FROM football_ai_recommend_record r
-        WHERE r.is_latest = 1
-          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+        WHERE 1=1
+          <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
+          <include refid="com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper.FirstAcrossModels"/>
           AND r.result_status = 0
-          AND r.rate &gt;= 88
-          AND r.match_time &gt;= NOW()
+          AND r.match_time &gt; NOW()
           AND r.match_time &lt;= DATE_ADD(NOW(), INTERVAL 36 HOUR)
         ORDER BY r.rate DESC, r.match_time ASC, r.id DESC
         LIMIT #{limit}
@@ -541,13 +543,14 @@
     <select id="selectOfficialRecapCandidates" resultType="java.util.LinkedHashMap">
         SELECT r.id, r.model, r.sport, r.match_id, r.league_name,
                DATE_FORMAT(r.match_time, '%Y-%m-%d %H:%i:%s') AS match_time,
-               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.rate,
+               r.home_team, r.guest_team, r.stage, r.market, r.direction, r.handicap, r.odds, r.odds_format, r.rate,
                r.recommend_minute, r.result_status, r.final_home_score, r.final_guest_score
         FROM football_ai_recommend_record r
-        WHERE r.is_latest = 1
-          AND (r.recommend_role = 'primary' OR r.recommend_role IS NULL)
+        WHERE 1=1
+          <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
+          <include refid="com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper.FirstAcrossModels"/>
           AND (r.recommend_minute IS NULL OR r.recommend_minute &lt;= 0)
-          AND r.result_status IN (1, 3, 4)
+          AND r.result_status IN (1, 4)
           AND r.match_time &gt;= DATE_SUB(NOW(), INTERVAL 24 HOUR)
           AND r.match_time &lt;= NOW()
         ORDER BY r.rate DESC, r.match_time DESC, r.id DESC
