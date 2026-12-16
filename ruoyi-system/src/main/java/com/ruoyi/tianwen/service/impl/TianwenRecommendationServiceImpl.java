@@ -67,6 +67,37 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
   private volatile Set<String> dailyFreeMatchIds = Collections.emptySet();
   private volatile Set<String> dailyFreeRecIds = Collections.emptySet();
   private final AtomicLong cacheEpoch = new AtomicLong(0L);
+  private static final long DETAIL_CACHE_MILLIS = 30_000L;
+  private static final int MAX_DETAIL_CACHE_SIZE = 300;
+  private final Map<String, DetailCacheValue> detailCache = new ConcurrentHashMap<>();
+
+  private static final class DetailCacheValue {
+    final Map<String, Object> row;
+    final List<Map<String, Object>> historyRows;
+    final Map<String, Object> predUnlocked;
+    final Map<String, Object> predLocked;
+    final Map<String, Object> aiUnlocked;
+    final Map<String, Object> aiLocked;
+    final long expiresAt;
+
+    DetailCacheValue(
+        Map<String, Object> row,
+        List<Map<String, Object>> historyRows,
+        Map<String, Object> predUnlocked,
+        Map<String, Object> predLocked,
+        Map<String, Object> aiUnlocked,
+        Map<String, Object> aiLocked,
+        long expiresAt) {
+      this.row = row;
+      this.historyRows = historyRows;
+      this.predUnlocked = predUnlocked;
+      this.predLocked = predLocked;
+      this.aiUnlocked = aiUnlocked;
+      this.aiLocked = aiLocked;
+      this.expiresAt = expiresAt;
+    }
+  }
+
   private final Map<String, StatsCacheValue> statsCache = new ConcurrentHashMap<>();
   private final Map<String, ListCacheValue> listCache = new ConcurrentHashMap<>();
   private final Map<String, ListCacheValue> homeLatestCache = new ConcurrentHashMap<>();
@@ -1210,16 +1241,95 @@ public class TianwenRecommendationServiceImpl implements ITianwenRecommendationS
         throw new ServiceException("recommendationId格式错误");
       }
 
-      // 1. 当前推荐
-      row = recommendationMapper.selectById(id);
+      long nowMs = System.currentTimeMillis();
+      DetailCacheValue cachedDetail = detailCache.get(idText);
+      if (cachedDetail == null || cachedDetail.expiresAt <= nowMs) {
+        // 1. 当前推荐
+        Map<String, Object> freshRow = recommendationMapper.selectById(id);
+        if (freshRow == null) {
+          throw new ServiceException("推荐不存在");
+        }
+        freshRow = applyOverride(freshRow);
+        decorateAndScript(freshRow);
+        decorateResult(freshRow);
 
-      if (row == null) {
-        throw new ServiceException("推荐不存在");
+        final Map<String, Object> baseRow = freshRow;
+        final Long finalId = id;
+        final String mId = str(baseRow.get("match_id"));
+
+        // 并行加载同场历史、赛前预测与 AI 深度拆解，避免串行等待跨区 DB 往返
+        CompletableFuture<List<Map<String, Object>>> fHist = CompletableFuture.supplyAsync(() -> {
+          if (mId.isEmpty()) return Collections.emptyList();
+          List<Map<String, Object>> hRows = recommendationMapper.selectMatchHistory(mId, finalId, 20);
+          if (hRows == null || hRows.isEmpty()) return Collections.emptyList();
+          List<Map<String, Object>> decorated = applyOverrides(hRows);
+          decorated.forEach(item -> {
+            decorateAndScript(item);
+            decorateResult(item);
+          });
+          return decorated;
+        });
+        CompletableFuture<Map<String, Object>> fPredOpen =
+            CompletableFuture.supplyAsync(() -> predictionFor(baseRow, true));
+        CompletableFuture<Map<String, Object>> fAiOpen =
+            CompletableFuture.supplyAsync(() -> aiAnalysisService.buildDetailView(baseRow, true));
+        CompletableFuture<Map<String, Object>> fAiLocked =
+            CompletableFuture.supplyAsync(() -> aiAnalysisService.buildDetailView(baseRow, false));
+
+        Map<String, Object> predOpen = fPredOpen.join();
+        Map<String, Object> predLocked = predictionFor(baseRow, false);
+        cachedDetail = new DetailCacheValue(
+            baseRow,
+            fHist.join(),
+            predOpen,
+            predLocked,
+            fAiOpen.join(),
+            fAiLocked.join(),
+            nowMs + DETAIL_CACHE_MILLIS);
+        if (detailCache.size() > MAX_DETAIL_CACHE_SIZE) {
+          detailCache.clear();
+        }
+        detailCache.put(idText, cachedDetail);
       }
 
-      row = applyOverride(row);
-      decorateAndScript(row);
-      decorateResult(row);
+      row = new LinkedHashMap<>(cachedDetail.row);
+
+      // 先判定 VIP / 完场 / 每日免费是否已直接放行；仅在未放行时才查单场解锁表，VIP 用户彻底 0 DB 查询
+      boolean manuallyUnlocked = false;
+      Set<String> cachedUnlockedIds = Collections.emptySet();
+      Map<String, Object> current = mask(row, user, false);
+      if (user != null && !Boolean.TRUE.equals(current.get("canView"))) {
+        cachedUnlockedIds = new HashSet<>(unlockMapper.selectUnlockedIds(user.getId()));
+        manuallyUnlocked = cachedUnlockedIds.contains(idText) || isUnlockedForRow(cachedUnlockedIds, row);
+        if (manuallyUnlocked) {
+          current = mask(row, user, true);
+        }
+      }
+
+      List<Map<String, Object>> history = new ArrayList<>();
+      if (cachedDetail.historyRows != null && !cachedDetail.historyRows.isEmpty()) {
+        final Set<String> unlockedSet = cachedUnlockedIds;
+        final Map<String, Object> finalRow = row;
+        for (Map<String, Object> item : cachedDetail.historyRows) {
+          Map<String, Object> copy = new LinkedHashMap<>(item);
+          boolean unlocked = isUnlockedForRow(unlockedSet, copy);
+          Map<String, Object> masked = mask(copy, user, unlocked);
+          decorateHistoryChange(masked, finalRow);
+          history.add(masked);
+        }
+      }
+
+      boolean canView = Boolean.TRUE.equals(current.get("canView"));
+      Map<String, Object> out = new LinkedHashMap<>();
+      out.put("code", 200);
+      out.put("item", current);
+      out.put("history", history);
+      out.put("historyCount", history.size());
+      out.put("match", buildMatchSummary(row));
+      out.put("auth", auth(user, normalizeModel(str(row.get("model")))));
+      out.put("prediction", canView ? cachedDetail.predUnlocked : cachedDetail.predLocked);
+      out.put("aiAnalysis", canView ? cachedDetail.aiUnlocked : cachedDetail.aiLocked);
+      return out;
     }
 
     // 2. 当前推荐是否已经单独解锁（同时兼容数字ID与合成赛前ID）

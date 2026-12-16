@@ -47,7 +47,7 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
      * 同一 token 在首页 -> 详情 -> 解锁的短时间内会被重复校验。
      * 30 秒缓存可以避免每个接口都查询 tw_h5_session + tw_h5_user。
      */
-    private static final long USER_CACHE_MILLIS = 30_000L;
+    private static final long USER_CACHE_MILLIS = 120_000L;
 
     private final Map<String, CachedUser> userCache =
             new ConcurrentHashMap<>();

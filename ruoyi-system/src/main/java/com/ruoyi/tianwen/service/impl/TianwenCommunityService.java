@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -93,6 +95,34 @@ public class TianwenCommunityService {
 
     private volatile Map<String, Boolean> cachedConfigMap;
     private volatile long configCacheExpiresAt = 0L;
+
+    private static final long COMMUNITY_READ_CACHE_MS = 30_000L;
+    private final Map<String, PollCountSnapshot> pollCountCache = new ConcurrentHashMap<>();
+    private final Map<String, MatchCommentSnapshot> matchCommentCache = new ConcurrentHashMap<>();
+
+    private static final class PollCountSnapshot {
+        final long homeVotes;
+        final long drawVotes;
+        final long awayVotes;
+        final long expiresAt;
+        PollCountSnapshot(long h, long d, long a, long exp) {
+            this.homeVotes = h;
+            this.drawVotes = d;
+            this.awayVotes = a;
+            this.expiresAt = exp;
+        }
+    }
+
+    private static final class MatchCommentSnapshot {
+        final List<TianwenCommunityComment> list;
+        final long total;
+        final long expiresAt;
+        MatchCommentSnapshot(List<TianwenCommunityComment> list, long total, long exp) {
+            this.list = list;
+            this.total = total;
+            this.expiresAt = exp;
+        }
+    }
 
     /**
      * 读取观赛圈全部 7 项开关配置（带 60 秒内存短缓存，避免每次动态/投票请求跨网查库）。
@@ -412,23 +442,33 @@ public class TianwenCommunityService {
         boolean enabled = Boolean.TRUE.equals(cfg.get("communityEnabled"))
                 && Boolean.TRUE.equals(cfg.get("pollEnabled"));
 
-        long homeVotes = 0L;
-        long drawVotes = 0L;
-        long awayVotes = 0L;
-        List<Map<String, Object>> rows = communityMapper.countMatchPollByChoice(cleanMatchId);
-        if (rows != null) {
-            for (Map<String, Object> row : rows) {
-                String choice = str(row.get("choice")).toUpperCase(Locale.ROOT);
-                long cnt = toLong(row.get("cnt"));
-                if ("HOME".equals(choice)) {
-                    homeVotes = cnt;
-                } else if ("DRAW".equals(choice)) {
-                    drawVotes = cnt;
-                } else if ("AWAY".equals(choice)) {
-                    awayVotes = cnt;
+        long now = System.currentTimeMillis();
+        PollCountSnapshot snap = pollCountCache.get(cleanMatchId);
+        if (snap == null || snap.expiresAt <= now) {
+            long h = 0L, d = 0L, a = 0L;
+            List<Map<String, Object>> rows = communityMapper.countMatchPollByChoice(cleanMatchId);
+            if (rows != null) {
+                for (Map<String, Object> row : rows) {
+                    String choice = str(row.get("choice")).toUpperCase(Locale.ROOT);
+                    long cnt = toLong(row.get("cnt"));
+                    if ("HOME".equals(choice)) {
+                        h = cnt;
+                    } else if ("DRAW".equals(choice)) {
+                        d = cnt;
+                    } else if ("AWAY".equals(choice)) {
+                        a = cnt;
+                    }
                 }
             }
+            snap = new PollCountSnapshot(h, d, a, now + COMMUNITY_READ_CACHE_MS);
+            if (pollCountCache.size() > 500) {
+                pollCountCache.clear();
+            }
+            pollCountCache.put(cleanMatchId, snap);
         }
+        long homeVotes = snap.homeVotes;
+        long drawVotes = snap.drawVotes;
+        long awayVotes = snap.awayVotes;
         long totalVotes = homeVotes + drawVotes + awayVotes;
         int homePct = totalVotes <= 0 ? 0 : (int) Math.round(homeVotes * 100.0 / totalVotes);
         int drawPct = totalVotes <= 0 ? 0 : (int) Math.round(drawVotes * 100.0 / totalVotes);
@@ -483,9 +523,15 @@ public class TianwenCommunityService {
         }
 
         communityMapper.upsertMatchPoll(cleanMatchId, user.getId(), cleanChoice);
+        pollCountCache.remove(cleanMatchId);
         if (Boolean.TRUE.equals(cfg.get("tgNotifyEnabled")) && opsAlertService != null) {
-            opsAlertService.notifyCommunityUserActivity(
-                    "阵营投票", user, "赛事 " + cleanMatchId + "（" + cleanChoice + "）", "");
+            CompletableFuture.runAsync(() -> {
+                try {
+                    opsAlertService.notifyCommunityUserActivity(
+                            "阵营投票", user, "赛事 " + cleanMatchId + "（" + cleanChoice + "）", "");
+                } catch (Exception ignored) {
+                }
+            });
         }
         return getMatchPoll(cleanMatchId, user);
     }
@@ -506,9 +552,29 @@ public class TianwenCommunityService {
         int safeSize = Math.min(100, Math.max(1, pageSize));
         int offset = (safePage - 1) * safeSize;
 
-        List<TianwenCommunityComment> list =
-                communityMapper.selectApprovedCommentsByMatch(cleanMatchId, offset, safeSize);
-        long total = communityMapper.countApprovedCommentsByMatch(cleanMatchId);
+        List<TianwenCommunityComment> list;
+        long total;
+        if (safePage == 1) {
+            String ckey = cleanMatchId + ":" + safeSize;
+            long now = System.currentTimeMillis();
+            MatchCommentSnapshot snap = matchCommentCache.get(ckey);
+            if (snap != null && snap.expiresAt > now) {
+                list = snap.list;
+                total = snap.total;
+            } else {
+                list = communityMapper.selectApprovedCommentsByMatch(cleanMatchId, offset, safeSize);
+                total = list != null && list.size() < safeSize
+                        ? list.size()
+                        : communityMapper.countApprovedCommentsByMatch(cleanMatchId);
+                if (matchCommentCache.size() > 500) {
+                    matchCommentCache.clear();
+                }
+                matchCommentCache.put(ckey, new MatchCommentSnapshot(list, total, now + COMMUNITY_READ_CACHE_MS));
+            }
+        } else {
+            list = communityMapper.selectApprovedCommentsByMatch(cleanMatchId, offset, safeSize);
+            total = communityMapper.countApprovedCommentsByMatch(cleanMatchId);
+        }
         return buildCommentPageResult(list, total, safePage, safeSize, currentUser, "matchId", cleanMatchId);
     }
 
@@ -564,12 +630,18 @@ public class TianwenCommunityService {
         cmt.setIsRealUser(1);
         cmt.setStatus("APPROVED");
         communityMapper.insertComment(cmt);
+        matchCommentCache.keySet().removeIf(k -> k.startsWith(cleanMatchId + ":"));
 
         long total = communityMapper.countApprovedCommentsByMatch(cleanMatchId);
         TianwenCommunityComment saved = communityMapper.selectCommentById(cmt.getId());
         if (Boolean.TRUE.equals(cfg.get("tgNotifyEnabled")) && opsAlertService != null) {
-            opsAlertService.notifyCommunityUserActivity(
-                    "赛事讨论", user, "赛事 " + cleanMatchId, content);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    opsAlertService.notifyCommunityUserActivity(
+                            "赛事讨论", user, "赛事 " + cleanMatchId, content);
+                } catch (Exception ignored) {
+                }
+            });
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
