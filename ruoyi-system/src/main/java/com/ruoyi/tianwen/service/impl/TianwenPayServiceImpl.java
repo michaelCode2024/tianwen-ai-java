@@ -212,8 +212,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
         if (!isMerchantConfigured()) {
             String msg = "en".equals(lang)
-                    ? "Crypto checkout is temporarily under maintenance, please try again later"
-                    : "U钱包收银通道维护升级中，请稍后再试或联系客服人工发码";
+                    ? "Digital checkout is temporarily under maintenance, please try again later"
+                    : "数字收银服务维护升级中，请稍后再试";
             throw new ServiceException(msg);
         }
         long nowMs = System.currentTimeMillis();
@@ -450,7 +450,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
     @Transactional
     public String handleNexaVaultWebhook(Map<String, Object> payload) {
         if (!isMerchantConfigured()) {
-            throw new ServiceException("商户密钥未配置");
+            log.error("星汇支付 Webhook 收到回调但商户支付配置未就绪");
+            throw new ServiceException("支付服务暂不可用");
         }
         if (payload == null || payload.isEmpty()) {
             throw new ServiceException("空回调负载");
@@ -520,7 +521,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 ? ""
                 : req.getPlanCode().trim().toLowerCase(Locale.ROOT);
         if (planCode.startsWith("topup_")) {
-            throw new ServiceException(en ? "Wallet top-up cannot be paid by balance" : "U钱包储值不支持使用余额支付");
+            throw new ServiceException(en ? "Account balance top-up cannot be paid by balance" : "账户余额储值不支持使用余额支付");
         }
 
         PlanSpec spec = resolvePlanSpec(planCode, req == null ? null : req.getRecommendationId(), user, lang, null);
@@ -532,7 +533,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         );
         int deducted = userMapper.deductBalance(user.getId(), discounted.usdAmount);
         if (deducted <= 0) {
-            throw new ServiceException(en ? "Insufficient wallet balance, please top up first" : "U钱包余额不足，请先储值");
+            throw new ServiceException(en ? "Insufficient account balance, please top up first" : "账户余额不足，请先储值");
         }
 
         String mchOrderNo = generateMchOrderNo();
@@ -576,7 +577,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 discounted.usdAmount.negate(),
                 0,
                 freshUser,
-                "U钱包余额秒付:" + spec.planCode + "(" + mchOrderNo + ")",
+                "账户余额支付:" + spec.planCode + "(" + mchOrderNo + ")",
                 "wallet_pay"
         );
         userService.evictUserCacheById(user.getId());
@@ -590,7 +591,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("code", 200);
-        out.put("msg", en ? "Balance payment completed" : "余额秒付成功");
+        out.put("msg", en ? "Balance payment completed" : "余额支付成功");
         out.put("order", formatOrderDto(finalOrder, lang));
         out.put("user", userService.buildPublicUser(finalUser));
         return out;
@@ -679,11 +680,11 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
         BigDecimal rawAmount = req == null ? null : req.getAmount();
         if (rawAmount == null || rawAmount.compareTo(MIN_WITHDRAW_USD) < 0) {
-            throw new ServiceException(en ? "Minimum withdraw amount is 10 USDT" : "单笔提现最低 10 U");
+            throw new ServiceException(en ? "Minimum withdraw amount is 10 USDT" : "单笔提现最低 10 USDT");
         }
         BigDecimal amount = rawAmount.setScale(2, RoundingMode.DOWN);
         if (amount.compareTo(MIN_WITHDRAW_USD) < 0) {
-            throw new ServiceException(en ? "Minimum withdraw amount is 10 USDT" : "单笔提现最低 10 U");
+            throw new ServiceException(en ? "Minimum withdraw amount is 10 USDT" : "单笔提现最低 10 USDT");
         }
 
         int deducted = userMapper.deductBalance(user.getId(), amount);
@@ -1159,7 +1160,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 String msg = json != null
                         ? nonEmptyOrDefault(json.getString("message"), json.getString("msg"))
                         : ("HTTP " + res.statusCode());
-                throw new ServiceException("创建收银台订单失败: " + (msg.isEmpty() ? res.body() : msg));
+                log.warn("创建收银台订单失败: status={}, detail={}", res.statusCode(), msg.isEmpty() ? res.body() : msg);
+                throw new ServiceException("创建收银台订单失败，请稍后重试");
             }
             JSONObject data = json.getJSONObject("data");
             if (data == null) {
@@ -1169,7 +1171,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         } catch (ServiceException se) {
             throw se;
         } catch (Exception e) {
-            throw new ServiceException("连接星汇收银台异常，请稍后重试: " + e.getMessage());
+            log.error("连接收银台服务异常: path={}", path, e);
+            throw new ServiceException("支付服务暂不可用，请稍后重试");
         }
     }
 
@@ -1214,7 +1217,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         } catch (ServiceException se) {
             throw se;
         } catch (Exception e) {
-            throw new ServiceException("查询收银台订单异常: " + e.getMessage());
+            log.error("查询收银台订单异常: path={}", path, e);
+            throw new ServiceException("查询支付状态异常，请稍后重试");
         }
     }
 
@@ -1249,8 +1253,8 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
             case "weekly":
             case "week_pass":
                 throw new ServiceException(en
-                        ? "Weekly pass has been retired. Choose 72-Hour Pass ($1.99) or Monthly (9.9U) / Quarterly (19.9U) / Yearly (39.9U)."
-                        : "周卡已下线，推荐 72小时看球口令卡（1.99U）或月卡（9.9U）/ 季卡（19.9U）/ 年卡（39.9U）");
+                        ? "Weekly pass has been retired. Choose 72-Hour Pass ($1.99) or Monthly ($9.9) / Quarterly ($19.9) / Yearly ($39.9)."
+                        : "周卡已下线，推荐 72小时观赛通行码（$1.99）或月卡（$9.9）/ 季卡（$19.9）/ 年卡（$39.9）");
             case "monthly":
             case "month":
             case "vip":
@@ -1283,23 +1287,23 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
                 );
             case "topup_10":
                 return buildTopupSpec("topup_10", new BigDecimal("10.00"), 0, 0,
-                        en ? "U Wallet Top-up 10 USDT" : "U钱包储值 10U");
+                        en ? "Account Balance Top-up 10 USDT" : "账户储值 10 USDT");
             case "topup_30":
                 return buildTopupSpec("topup_30", new BigDecimal("30.00"), 0, 0,
-                        en ? "U Wallet Top-up 30 USDT" : "U钱包储值 30U");
+                        en ? "Account Balance Top-up 30 USDT" : "账户储值 30 USDT");
             case "topup_50":
                 return buildTopupSpec("topup_50", new BigDecimal("50.00"), 0, 0,
-                        en ? "U Wallet Top-up 50 USDT" : "U钱包储值 50U");
+                        en ? "Account Balance Top-up 50 USDT" : "账户储值 50 USDT");
             case "topup_100":
                 return buildTopupSpec("topup_100", new BigDecimal("100.00"), 3, 90,
-                        en ? "U Wallet Top-up 100 USDT (+90D All-Access)" : "U钱包储值 100U（赠90天全站畅看）");
+                        en ? "Account Balance Top-up 100 USDT (+90D All-Access)" : "账户储值 100 USDT（赠90天全站畅看）");
             case "topup_custom": {
                 if (customAmountUsd == null || customAmountUsd.compareTo(MIN_TOPUP_USD) < 0) {
-                    throw new ServiceException(en ? "Minimum custom top-up is 10 USDT" : "自定义储值金额最低 10 U");
+                    throw new ServiceException(en ? "Minimum custom top-up is 10 USDT" : "自定义储值金额最低 10 USDT");
                 }
                 BigDecimal usd = customAmountUsd.setScale(2, RoundingMode.HALF_UP);
                 return buildTopupSpec("topup_custom", usd, 0, 0,
-                        en ? ("U Wallet Top-up " + formatDecimal(usd) + " USDT") : ("U钱包自定义储值 " + formatDecimal(usd) + "U"));
+                        en ? ("Account Balance Top-up " + formatDecimal(usd) + " USDT") : ("账户自定义储值 " + formatDecimal(usd) + " USDT"));
             }
             default:
                 throw new ServiceException(en ? "Unsupported planCode" : "不支持的套餐类型");

@@ -146,7 +146,8 @@ public class TianwenPassCodeService {
                 return created;
             } catch (Exception ex) {
                 if (attempt == 7) {
-                    throw new ServiceException("签发看球口令失败，请稍后重试: " + ex.getMessage());
+                    log.error("签发观赛通行码失败: planCode={}, mchOrderNo={}", cleanPlan, cleanOrderNo, ex);
+                    throw new ServiceException("签发通行码失败，请稍后重试");
                 }
             }
         }

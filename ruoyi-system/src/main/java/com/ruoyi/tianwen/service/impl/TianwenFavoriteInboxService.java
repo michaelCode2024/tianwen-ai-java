@@ -337,7 +337,7 @@ public class TianwenFavoriteInboxService {
                         : "完场";
                     boolean isWin = (status == 1 || status == 4);
                     String title = isWin
-                        ? "红单命中提醒 · " + matchTitle
+                        ? "赛事命中结算提醒 · " + matchTitle
                         : "完场结算提醒 · " + matchTitle;
                     String body = String.format(
                         "%s %s（比分 %s）已结算为%s，点击查看复盘。",

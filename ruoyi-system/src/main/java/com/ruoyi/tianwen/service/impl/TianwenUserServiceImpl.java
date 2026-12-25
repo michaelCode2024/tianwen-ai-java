@@ -728,7 +728,7 @@ public class TianwenUserServiceImpl implements ITianwenUserService {
 
         if (bd.compareTo(BigDecimal.ZERO) == 0 && fd == 0) {
             throw new ServiceException(
-                    "请输入加钱金额或免费次数"
+                    "请输入调整金额或赠送解锁次数"
             );
         }
 

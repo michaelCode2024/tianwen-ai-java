@@ -344,12 +344,12 @@ public final class TianwenSeoI18n {
         "듀얼 정량 AI 엔진 · 실시간 경기 검증 원장",
         "Motores Quantitativos Duplos · Registro em Tempo Real");
     put("cta.launchApp",
-        "Launch Interactive Web App ›",
-        "打开天问交互式 H5 主应用 ›",
-        "Abrir App Web Interactiva ›",
-        "インタラクティブ Web アプリを開く ›",
-        "인터랙티브 웹 앱 열기 ›",
-        "Abrir App Web Interativo ›");
+        "Launch Interactive Web App",
+        "打开天问交互式 H5 主应用",
+        "Abrir App Web Interactiva",
+        "インタラクティブ Web アプリを開く",
+        "인터랙티브 웹 앱 열기",
+        "Abrir App Web Interativo");
     put("cta.whiteLabel",
         "White-Label & API Licensing",
         "系统私有化部署 / 渠道白标合作",
@@ -451,12 +451,12 @@ public final class TianwenSeoI18n {
         "경기 전 보호 중",
         "Protegido Pré-Jogo");
     put("cell.viewReport",
-        "View Report ›",
-        "查看详情 ›",
-        "Ver Informe ›",
-        "詳細を見る ›",
-        "리포트 보기 ›",
-        "Ver Relatório ›");
+        "View Report",
+        "查看详情",
+        "Ver Informe",
+        "詳細を見る",
+        "리포트 보기",
+        "Ver Relatório");
 
     // League hub
     put("league.badge",
@@ -467,12 +467,12 @@ public final class TianwenSeoI18n {
         "리그 전용 허브",
         "Central da Liga");
     put("league.openApp",
-        "Open Picks in Web App ›",
-        "在天问 H5 查看实时推荐 ›",
-        "Ver Pronósticos en la App ›",
-        "Webアプリで予測を見る ›",
-        "웹 앱에서 픽 보기 ›",
-        "Ver Palpites no App Web ›");
+        "Open Picks in Web App",
+        "在天问 H5 查看实时推荐",
+        "Ver Pronósticos en la App",
+        "Webアプリで予測を見る",
+        "웹 앱에서 픽 보기",
+        "Ver Palpites no App Web");
     put("league.auditBtn",
         "Audit & Model Methodology",
         "查看实盘统计方法说明",
@@ -541,12 +541,12 @@ public final class TianwenSeoI18n {
         "매일 2경기 무료 공개 & 비회원 72시간 패스($1.99)",
         "2 Jogos Grátis/Dia e Passe 72H por $1.99");
     put("hub.guide.c3.body",
-        "Every day 2 high-confidence fixtures are unlocked openly for everyone to verify model quality. Unlock all remaining matches with a no-signup $1.99 72-Hour Pass or flat membership (9.9U/mo, 19.9U/qtr, 39.9U/yr).",
-        "每天自动精选 2 场高信心焦点赛事向全网免费开放展示实力；其余焦点场支持免注册 $1.99 购买 72 小时看球口令，或开通月卡 9.9U / 季卡 19.9U / 年卡 39.9U。",
-        "Cada día se desbloquean 2 partidos destacados gratis. Desbloquea el resto sin registro con el Pase de 72H ($1.99) o membresía fija (9.9U/mes, 19.9U/trim, 39.9U/año).",
-        "毎日2試合の高信頼ピックを無料公開。全試合の閲覧は登録不要の72時間パス（1.99U）または定額会員（月額9.9U / 四半期19.9U / 年額39.9U）で即開放できます。",
-        "매일 고신뢰 2경기를 무료로 공개합니다. 나머지 모든 경기는 회원가입 없는 72시간 패스($1.99) 또는 정액 멤버십(월 9.9U / 분기 19.9U / 연 39.9U)으로 열람할 수 있습니다.",
-        "Todos os dias 2 jogos de alta confiança são abertos gratuitamente. Desbloqueie o restante sem cadastro com o Passe 72H ($1.99) ou planos (9.9U/mês, 19.9U/trim, 39.9U/ano).");
+        "Every day 2 high-confidence fixtures are unlocked openly for everyone to verify model quality. Unlock all remaining matches with a $1.99 72-Hour Pass without registration or flat membership ($9.9/mo, $19.9/qtr, $39.9/yr).",
+        "每天自动精选 2 场高信心焦点赛事向全网免费开放量化分析；其余焦点场支持免注册获取 $1.99 72 小时观赛通行码，或开通月卡 $9.9 / 季卡 $19.9 / 年卡 $39.9。",
+        "Cada día se desbloquean 2 partidos destacados gratis. Desbloquea el resto sin registro con el Pase de 72H ($1.99) o membresía fija ($9.9/mes, $19.9/trim, $39.9/año).",
+        "毎日2試合の高信頼ピックを無料公開。全試合の閲覧は登録不要の72時間パス（$1.99）または定額会員（月額$9.9 / 四半期$19.9 / 年額$39.9）で即開放できます。",
+        "매일 고신뢰 2경기를 무료로 공개합니다. 나머지 모든 경기는 회원가입 없는 72시간 패스($1.99) 또는 정액 멤버십(월 $9.9 / 분기 $19.9 / 연 $39.9)으로 열람할 수 있습니다.",
+        "Todos os dias 2 jogos de alta confiança são abertos gratuitamente. Desbloqueie o restante sem cadastro com o Passe 72H ($1.99) ou planos ($9.9/mês, $19.9/trim, $39.9/ano).");
     put("hub.faq.title",
         "Frequently Asked Questions",
         "常见问题解答",
@@ -590,12 +590,12 @@ public final class TianwenSeoI18n {
         "매일 무료 경기와 $1.99 72시간 패스는 어떻게 이용하나요?",
         "Como funcionam os 2 jogos grátis e o Passe 72H de $1.99?");
     put("hub.faq.a3",
-        "Tap 'Interactive App' to view 2 daily free high-confidence picks right away. For full access to all fixtures, grab a no-signup $1.99 72-Hour Pass code or upgrade to 9.9U/month, 19.9U/quarter, or 39.9U/year via USDT/USDC.",
-        "点击本页「进入 H5 应用」即可免费查看每日 2 场公开免费场；解锁全站全部赛事可免注册 $1.99 购 72 小时看球口令卡，或开通月卡 9.9U、季卡 19.9U、年卡 39.9U，无数字货币也可联系客服人工发码。",
-        "Pulse 'App Interactiva' para ver 2 partidos gratis al día. Para acceso total sin registro, adquiera el Pase 72H ($1.99) o membresía de 9.9U/mes, 19.9U/trimestre o 39.9U/año.",
-        "「Webアプリを開く」から毎日2試合の無料予想をすぐ確認できます。全試合の閲覧は登録不要の72時間パス（1.99U）または月額9.9U・四半期19.9U・年額39.9Uの会員プランをご利用ください。",
-        "'웹 앱 열기'를 누르면 매일 2경기의 무료 분석을 바로 볼 수 있습니다. 전체 경기 열람은 비회원 72시간 패스($1.99) 또는 월 9.9U / 분기 19.9U / 연 39.9U 플랜을 이용하세요.",
-        "Clique em 'App Interativo' para ver 2 jogos grátis por dia. Para liberar tudo sem cadastro, adquira o Passe 72H ($1.99) ou planos de 9.9U/mês, 19.9U/trimestre ou 39.9U/ano.");
+        "Tap 'Interactive App' to view 2 daily free high-confidence picks right away. For full access to all fixtures, get a $1.99 72-Hour Pass without registration or upgrade to $9.9/month, $19.9/quarter, or $39.9/year via Apple Pay / Google Pay or USDT / USDC.",
+        "点击本页「进入 H5 应用」即可免费查看每日 2 场公开免费场；解锁全站全部赛事可免注册获取 $1.99 72 小时观赛通行码，或开通月卡 $9.9、季卡 $19.9、年卡 $39.9，支持 Apple Pay / Google Pay 及多链 USDT / USDC 结算。",
+        "Pulse 'App Interactiva' para ver 2 partidos gratis al día. Para acceso total sin registro, adquiera el Pase 72H ($1.99) o membresía de $9.9/mes, $19.9/trimestre o $39.9/año.",
+        "「Webアプリを開く」から毎日2試合の無料予想をすぐ確認できます。全試合の閲覧は登録不要の72時間パス（$1.99）または月額$9.9・四半期$19.9・年額$39.9の会員プランをご利用ください。",
+        "'웹 앱 열기'를 누르면 매일 2경기의 무료 분석을 바로 볼 수 있습니다. 전체 경기 열람은 비회원 72시간 패스($1.99) 또는 월 $9.9 / 분기 $19.9 / 연 $39.9 플랜을 이용하세요.",
+        "Clique em 'App Interativo' para ver 2 jogos grátis por dia. Para liberar tudo sem cadastro, adquira o Passe 72H ($1.99) ou planos de $9.9/mês, $19.9/trimestre ou $39.9/ano.");
 
     // Methodology page
     put("method.title",
@@ -634,12 +634,12 @@ public final class TianwenSeoI18n {
         "실전 기록 감사 및 AI 정량 분석 방법론",
         "Auditoria de Histórico e Metodologia Quantitativa");
     put("method.ctaStats",
-        "Open Live 30-Day Stats in App ›",
-        "进入 H5 查看近30日实时战绩榜 ›",
-        "Ver Estadísticas 30D en la App ›",
-        "アプリで30日間リアルタイム実績を見る ›",
-        "앱에서 실시간 30일 기록 보기 ›",
-        "Ver Estatísticas 30D no App ›");
+        "Open Live 30-Day Stats in App",
+        "进入 H5 查看近30日实时战绩榜",
+        "Ver Estadísticas 30D en la App",
+        "アプリで30日間リアルタイム実績を見る",
+        "앱에서 실시간 30일 기록 보기",
+        "Ver Estatísticas 30D no App");
     put("method.ctaLedger",
         "Browse Verified Match Ledger",
         "查看公开完场复盘账本",
@@ -764,12 +764,12 @@ public final class TianwenSeoI18n {
         "킥오프 전 구독자 가치를 보호하기 위해 전체 핸디캡 방향, 배당, 켈리 지수 및 푸아송 예상 스코어는 Tianwen 웹 앱 내에서 잠금 해제할 수 있습니다. 경기 정산 후에는 이 페이지에 전체 검증 결과가 무료 공개됩니다.",
         "Para proteger o valor dos assinantes antes do início, a direção completa, odds, vantagem Kelly e projeção de Poisson são desbloqueadas no App Web interativo. Após o encerramento, a verificação completa é publicada abertamente nesta página.");
     put("match.unlockCta",
-        "Unlock Full Analysis in Web App ›",
-        "进入天问 H5 解锁本场预测 ›",
-        "Desbloquear Análisis Completo en la App ›",
-        "Webアプリで詳細分析を解除 ›",
-        "웹 앱에서 전체 분석 잠금 해제 ›",
-        "Desbloquear Análise Completa no App ›");
+        "Unlock Full Analysis in Web App",
+        "进入天问 H5 解锁本场预测",
+        "Desbloquear Análisis Completo en la App",
+        "Webアプリで詳細分析を解除",
+        "웹 앱에서 전체 분석 잠금 해제",
+        "Desbloquear Análise Completa no App");
     put("match.sig.engine", "Model Engine", "分析模型", "Motor del Modelo", "分析モデル", "분석 모델", "Motor do Modelo");
     put("match.sig.market", "Market Type", "玩法类型", "Tipo de Mercado", "市場タイプ", "마켓 유형", "Tipo de Mercado");
     put("match.sig.pick", "AI Pick Direction", "AI 推荐方向", "Dirección IA", "AI 推奨方向", "AI 추천 방향", "Direção IA");
@@ -810,12 +810,12 @@ public final class TianwenSeoI18n {
     put("match.tl.model", "Model", "模型", "Modelo", "モデル", "모델", "Modelo");
     put("match.tl.status", "Status", "状态", "Estado", "状態", "상태", "Status");
     put("match.openInApp",
-        "Open Match in Interactive H5 App ›",
-        "在交互式 H5 中打开本场详情 ›",
-        "Abrir Partido en la App Interactiva ›",
-        "Webアプリで試合詳細を開く ›",
-        "웹 앱에서 경기 상세 열기 ›",
-        "Abrir Partida no App Interativo ›");
+        "Open Match in Interactive H5 App",
+        "在交互式 H5 中打开本场详情",
+        "Abrir Partido en la App Interactiva",
+        "Webアプリで試合詳細を開く",
+        "웹 앱에서 경기 상세 열기",
+        "Abrir Partida no App Interativo");
     put("match.browseMore",
         "Browse More Fixtures",
         "查看更多赛事预测",
