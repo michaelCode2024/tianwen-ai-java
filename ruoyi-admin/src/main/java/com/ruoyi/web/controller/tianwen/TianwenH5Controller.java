@@ -1979,7 +1979,7 @@ public class TianwenH5Controller {
       }
       SysNotice def = new SysNotice();
       def.setNoticeTitle("每日 2 场公开免费场 · 免注册看球口令上线");
-      def.setNoticeContent("每日公开 2 场精选赛事量化分析；其余场次支持免注册获取 $1.99 72 小时观赛通行码，或开通月卡 $9.9 · 季卡 $19.9 · 年卡 $39.9。");
+      def.setNoticeContent("每日公开 2 场精选赛事量化分析；其余场次支持免注册获取 ¥14.4 72 小时观赛通行码，或开通月卡 ¥72 · 季卡 ¥144 · 年卡 ¥289。");
       def.setNoticeType("2");
       def.setStatus("0");
       def.setCreateBy("system");
