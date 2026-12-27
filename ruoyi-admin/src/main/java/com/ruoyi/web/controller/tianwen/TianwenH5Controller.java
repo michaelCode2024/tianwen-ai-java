@@ -22,6 +22,7 @@ import com.ruoyi.tianwen.service.impl.TianwenOpsAlertService;
 import com.ruoyi.tianwen.service.impl.TianwenOrderService;
 import com.ruoyi.tianwen.service.impl.TianwenPassCodeService;
 import com.ruoyi.tianwen.service.impl.TianwenPassContext;
+import com.ruoyi.tianwen.service.impl.TianwenSportsHubService;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -67,6 +68,8 @@ public class TianwenH5Controller {
   private TianwenPassCodeService passCodeService;
   @Autowired(required = false)
   private ISysNoticeService sysNoticeService;
+  @Autowired(required = false)
+  private TianwenSportsHubService sportsHubService;
   private static final long REGISTER_WINDOW_MS = 3600_000L;
   private static final int REGISTER_MAX_PER_IP = 5;
   private static final int MAX_REGISTER_IP_BUCKETS = 2000;
@@ -112,6 +115,42 @@ public class TianwenH5Controller {
   @GetMapping("/me")
   public Map<String, Object> me(HttpServletRequest request) {
     return userService.me(readToken(request));
+  }
+
+  /**
+   * 极速赛云实时赛事、单场视频/动画直播与完场录像聚合中转接口。
+   * 由服务端安全持密钥拉取并短周期缓存，供天问直播中心直连消费。
+   *
+   * @return 聚合数据包
+   */
+  @GetMapping("/sports-hub/live-feed")
+  public Map<String, Object> sportsHubLiveFeed() {
+    if (sportsHubService == null) {
+      Map<String, Object> empty = new LinkedHashMap<>();
+      empty.put("enabled", false);
+      empty.put("aiRooms", java.util.Collections.emptyList());
+      empty.put("matches", java.util.Collections.emptyList());
+      empty.put("replays", java.util.Collections.emptyList());
+      return empty;
+    }
+    return sportsHubService.getLiveFeedSnapshot();
+  }
+
+  /**
+   * 转发天问直播间观众弹幕至极速赛云 AI 陪看引擎并获取实时回复。
+   *
+   * @param body 请求体（含 roomId、nickname、content）
+   * @return 互动回复结果
+   */
+  @PostMapping("/sports-hub/danmaku")
+  public Map<String, Object> sportsHubDanmaku(@RequestBody Map<String, Object> body) {
+    if (sportsHubService == null) {
+      return Map.of("ok", false, "msg", "服务未就绪");
+    }
+    String roomId = body == null ? "" : String.valueOf(body.getOrDefault("roomId", ""));
+    String nickname = body == null ? "天问球迷" : String.valueOf(body.getOrDefault("nickname", "天问球迷"));
+    String content = body == null ? "" : String.valueOf(body.getOrDefault("content", ""));
+    return sportsHubService.sendDanmaku(roomId, nickname, content);
   }
 
   /**
