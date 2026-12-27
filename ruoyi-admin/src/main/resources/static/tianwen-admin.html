@@ -5457,15 +5457,16 @@
           loadList(state.date || "");
         }
       };
-      document.getElementById("btnProfile").onclick = openProfilePage;
-      document.getElementById("btnNotifyBell").onclick = openNotifyDrawer;
-      document.getElementById("btnNotifyClose").onclick = closeNotifyDrawer;
-      document.getElementById("notifyDrawerMask").onclick = e => {
+      const bindClick = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
+      bindClick("btnProfile", openProfilePage);
+      bindClick("btnNotifyBell", openNotifyDrawer);
+      bindClick("btnNotifyClose", closeNotifyDrawer);
+      bindClick("notifyDrawerMask", e => {
         if (e.target.id === "notifyDrawerMask") closeNotifyDrawer();
-      };
-      document.getElementById("btnNotifyMarkAllRead").onclick = markAllNotificationsRead;
-      document.getElementById("notifySoundToggle").onclick = toggleNotifySound;
-      document.getElementById("btnNotifyTestSound").onclick = testNotifySound;
+      });
+      bindClick("btnNotifyMarkAllRead", markAllNotificationsRead);
+      bindClick("notifySoundToggle", toggleNotifySound);
+      bindClick("btnNotifyTestSound", testNotifySound);
       document.querySelectorAll("#notifyCatPills .notify-pill").forEach(btn => {
         btn.onclick = () => {
           notifyState.cat = btn.dataset.cat || "ALL";
