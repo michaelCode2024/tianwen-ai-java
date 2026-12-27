@@ -51,24 +51,93 @@
     .hide { display: none !important; }
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-    /* 未登录极简居中门禁（零纵向滚动条） */
+    /* 方案 A 左右分栏浅色磨砂登录门禁（零纵向滚动条、零业务数据外泄） */
     .auth-gate {
       min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 20px;
       overflow-y: auto;
     }
     .auth-card {
       width: 100%;
-      max-width: 408px;
-      background: rgba(255, 255, 255, 0.96);
+      max-width: 820px;
+      background: #FFFFFF;
       border: 1px solid var(--border);
       border-radius: 22px;
-      padding: 26px 26px 22px;
       box-shadow: var(--shadow-login);
+      display: grid;
+      grid-template-columns: 46% 54%;
+      overflow: hidden;
+    }
+    .auth-brand-pane {
+      padding: 36px 32px;
+      background: linear-gradient(155deg, #F4F2FF 0%, #ECEEFF 52%, #F9F5FF 100%);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 16px;
+      text-align: left;
+    }
+    .auth-brand-pane .brand-logo-img {
+      margin: 0;
+      width: 58px;
+      height: 58px;
+      filter: drop-shadow(0 8px 18px rgba(99, 91, 255, 0.24));
+    }
+    .auth-brand-heading {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      line-height: 1.3;
+    }
+    .auth-brand-sub {
+      font-size: 13px;
+      color: var(--ink-secondary);
+      line-height: 1.6;
+    }
+    .auth-feature-pills {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+      margin-top: 4px;
+    }
+    .auth-feature-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(226, 231, 255, 0.9);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .auth-feature-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
+      flex-shrink: 0;
+    }
+    .auth-form-pane {
+      padding: 32px 34px 28px;
+      background: #FFFFFF;
       text-align: center;
+    }
+    @media (max-width: 880px) {
+      .auth-card {
+        max-width: 420px;
+        grid-template-columns: 1fr;
+      }
+      .auth-brand-pane { display: none; }
+      .auth-form-pane { padding: 26px 24px 22px; }
     }
     .brand-logo-img {
       width: 56px;
@@ -152,24 +221,29 @@
       box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15);
     }
     .btn-primary {
-      height: 42px;
-      border: none;
-      border-radius: 11px;
-      background: linear-gradient(135deg, #635BFF 0%, #5347EE 50%, #7928CA 100%);
+      height: 38px;
+      padding: 0 16px;
+      border: 1px solid rgba(76, 66, 230, 0.35);
+      border-radius: 8px;
+      background: linear-gradient(180deg, #6B63FF 0%, #584EF2 100%);
       color: #FFFFFF;
-      font-size: 14px;
-      font-weight: 700;
+      font-size: 13.5px;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      box-shadow: 0 10px 24px -8px rgba(99, 91, 255, 0.48);
-      transition: transform 0.14s ease, filter 0.16s ease, opacity 0.16s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(19, 27, 46, 0.12), 0 2px 6px -1px rgba(88, 78, 242, 0.22);
+      transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
     }
-    .btn-primary:hover:not(:disabled) { filter: brightness(1.05); transform: translateY(-1px); }
-    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(180deg, #5F56FA 0%, #4C42E6 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 2px 4px rgba(19, 27, 46, 0.14), 0 4px 10px -2px rgba(88, 78, 242, 0.28);
+    }
+    .btn-primary:active:not(:disabled) { transform: scale(0.985); }
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
     .auth-divider {
       display: flex;
       align-items: center;
@@ -251,7 +325,7 @@
       width: 68px;
     }
     .sidebar-head {
-      height: 64px;
+      height: 52px;
       padding: 0 16px;
       display: flex;
       align-items: center;
@@ -472,7 +546,7 @@
       max-width: 1580px;
       margin: 0 auto;
       padding: 0 22px;
-      height: 54px;
+      height: 52px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -529,9 +603,9 @@
       box-shadow: 0 4px 12px -4px rgba(99, 91, 255, 0.45);
     }
     .btn-ghost {
-      height: 36px;
+      height: 34px;
       padding: 0 13px;
-      border-radius: 999px;
+      border-radius: 8px;
       border: 1px solid var(--border);
       background: #FFFFFF;
       color: var(--ink);
@@ -541,45 +615,46 @@
       cursor: pointer;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+      box-shadow: 0 1px 2px rgba(19, 27, 46, 0.04);
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
     .btn-ghost:hover:not(:disabled) {
-      border-color: #A5B4FC;
-      background: #FAF8FF;
+      border-color: #CBD5F5;
+      background: #FAFBFF;
       color: var(--indigo);
     }
+    .btn-ghost:active:not(:disabled) { transform: scale(0.985); }
     .btn-ghost.danger:hover {
       border-color: #FECDD3;
       background: var(--rose-bg);
       color: var(--rose);
     }
-    .btn-ghost:disabled { opacity: 0.58; cursor: not-allowed; }
+    .btn-ghost:disabled { opacity: 0.52; cursor: not-allowed; box-shadow: none; }
     @keyframes ksSpin { to { transform: rotate(360deg); } }
     .ks-icon-btn {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-      border: 1px solid #E2E7FF;
-      background: #FFFFFF;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
       color: #475569;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+      transition: color 0.15s ease, background 0.15s ease;
       padding: 0;
       flex-shrink: 0;
     }
     .ks-icon-btn:hover:not(:disabled) {
-      border-color: #635BFF;
       color: #635BFF;
-      background: #F4F5FF;
+      background: rgba(99, 91, 255, 0.08);
     }
     .ks-icon-btn.is-loading {
       pointer-events: none;
-      border-color: #635BFF;
-      background: #F4F5FF;
+      background: rgba(99, 91, 255, 0.08);
     }
     .ks-icon-btn.is-loading .ks-refresh-svg {
       animation: ksSpin 0.72s linear infinite;
@@ -601,26 +676,26 @@
       box-shadow: 0 4px 10px -4px rgba(99, 91, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
     }
     .ks-ext-badge svg { width: 11px; height: 11px; display: block; }
-    /* 统一右上角个人中心芯片 */
+    /* 统一右上角无框个人中心入口 */
     .account-chip {
-      height: 36px;
-      padding: 0 11px 0 5px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: #FFFFFF;
+      height: 34px;
+      padding: 0 8px 0 4px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
       color: var(--ink);
-      font-size: 12.5px;
-      font-weight: 700;
+      font-size: 13px;
+      font-weight: 600;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+      transition: background 0.15s ease, color 0.15s ease;
     }
     .account-chip:hover {
-      border-color: var(--indigo);
-      box-shadow: 0 4px 12px rgba(99, 91, 255, 0.14);
+      background: rgba(99, 91, 255, 0.07);
+      color: var(--indigo-dark);
     }
     .account-avatar {
       width: 26px;
@@ -1365,104 +1440,136 @@
     .ks-switch.loading .ks-switch-spin { display: block; }
     @keyframes ksSpin { to { transform: rotate(360deg); } }
 
-    /* 3D 彩色圆角托盘通知铃铛与通知中心抽屉 */
+    /* 无框通知铃铛与 360px 顶栏紧凑单行底线 Tab 通知浮层 */
     .ks-notify-tray {
       position: relative;
-      width: 36px;
-      height: 36px;
+      width: 32px;
+      height: 32px;
       border: 0;
-      border-radius: 11px;
-      background: linear-gradient(145deg, #635BFF 0%, #7928CA 100%);
-      box-shadow: 0 6px 16px rgba(99, 91, 255, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      border-radius: 8px;
+      background: transparent;
+      color: #475569;
       display: inline-grid;
       place-items: center;
       cursor: pointer;
-      transition: transform .16s ease, box-shadow .16s ease;
+      transition: background .15s ease, color .15s ease;
     }
     .ks-notify-tray:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 8px 20px rgba(99, 91, 255, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      background: rgba(99, 91, 255, 0.08);
+      color: #635BFF;
     }
     .ks-notify-badge {
       position: absolute;
-      top: -5px;
-      right: -5px;
-      min-width: 18px;
-      height: 18px;
-      padding: 0 5px;
+      top: 1px;
+      right: 1px;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
       border-radius: 999px;
       background: #E11D48;
       color: #FFFFFF;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 800;
-      line-height: 18px;
+      line-height: 16px;
       text-align: center;
-      box-shadow: 0 2px 6px rgba(225, 29, 72, 0.4), 0 0 0 2px #FFFFFF;
+      box-shadow: 0 0 0 1.5px #FFFFFF;
     }
     .ks-notify-badge.hide { display: none; }
     .notify-drawer-mask {
       position: fixed;
       inset: 0;
       z-index: 75;
-      background: rgba(19, 27, 46, 0.28);
-      backdrop-filter: blur(4px);
+      background: transparent;
       display: none;
       justify-content: flex-end;
+      align-items: flex-start;
+      padding: 56px 20px 16px;
     }
     .notify-drawer-mask.open { display: flex; }
     .notify-drawer {
-      width: min(460px, 100vw);
-      height: 100%;
-      background: #FAF8FF;
-      border-left: 1px solid #E2E7FF;
-      box-shadow: -18px 0 42px rgba(19, 27, 46, 0.14);
+      width: min(360px, calc(100vw - 24px));
+      max-height: min(520px, calc(100dvh - 76px));
+      background: #FFFFFF;
+      border: 1px solid #E2E7FF;
+      border-radius: 14px;
+      box-shadow: 0 20px 44px -12px rgba(19, 27, 46, 0.2), 0 4px 12px rgba(99, 91, 255, 0.08);
       display: flex;
       flex-direction: column;
+      overflow: hidden;
     }
     .notify-drawer-head {
-      padding: 16px 18px 12px;
-      background: rgba(255, 255, 255, 0.92);
-      border-bottom: 1px solid #E2E7FF;
+      padding: 12px 14px 10px;
+      background: #FFFFFF;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
     .notify-drawer-controls {
-      padding: 10px 18px;
+      padding: 0 14px;
       background: #FFFFFF;
-      border-bottom: 1px solid #EEF1FF;
+      border-bottom: 1px solid #E2E7FF;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 0;
     }
     .notify-pills {
       display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
+      flex-wrap: nowrap;
+      gap: 14px;
+      overflow-x: auto;
     }
     .notify-pill {
-      border: 1px solid #E2E7FF;
-      background: #F6F7FF;
-      color: #475569;
-      border-radius: 999px;
-      padding: 4px 10px;
-      font-size: 11.5px;
-      font-weight: 700;
+      border: none;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: #64748B;
+      border-radius: 0;
+      padding: 6px 2px 8px;
+      font-size: 12.5px;
+      font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
     }
     .notify-pill.on {
-      border-color: transparent;
-      background: linear-gradient(135deg, #635BFF 0%, #7928CA 100%);
-      color: #FFFFFF;
+      border-bottom-color: #635BFF;
+      background: transparent;
+      color: #635BFF;
+      font-weight: 700;
     }
+    .notify-sound-ic {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: #64748B;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .notify-sound-ic.on { color: #635BFF; background: rgba(99, 91, 255, 0.08); }
+    .notify-sound-ic:hover { background: rgba(99, 91, 255, 0.1); }
+    .notify-link-btn {
+      border: none;
+      background: transparent;
+      color: #635BFF;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px;
+    }
+    .notify-link-btn:hover { background: rgba(99, 91, 255, 0.08); }
     .notify-drawer-body {
       flex: 1;
       overflow-y: auto;
-      padding: 14px 16px 24px;
+      padding: 10px 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
+      background: #FAF8FF;
     }
     .notify-card {
       background: #FFFFFF;
@@ -2207,58 +2314,69 @@
   </style>
 </head>
 <body>
-  <!-- 未登录极简居中登录卡（零后台内容外泄） -->
+  <!-- 方案 A 左右分栏浅色磨砂登录门禁（未登录仅展示登录表单，不暴露后台业务数据） -->
   <main id="authGate" class="auth-gate">
     <section class="auth-card" aria-label="管理员登录">
-      <img class="brand-logo-img" src="/tianwen-logo-192.png?v=20261212b" alt="天问体育" />
-      <h1 class="auth-title">天问 AI 分析后台</h1>
-      <div class="auth-mode-tabs" role="tablist" aria-label="认证模式切换">
-        <button type="button" class="auth-mode-tab on" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">账号登录</button>
-        <button type="button" class="auth-mode-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">申请注册</button>
+      <div class="auth-brand-pane" aria-hidden="true">
+        <img class="brand-logo-img" src="/tianwen-logo-192.png?v=20261212b" alt="天问体育" />
+        <div class="auth-brand-heading">天问体育 · 运营管理后台</div>
+        <div class="auth-brand-sub">统一管理赛事数据分析、会员权益、订单财务、社区互动与操作审计。</div>
+        <div class="auth-feature-pills">
+          <div class="auth-feature-pill"><span class="auth-feature-dot"></span><span>角色分级鉴权与操作审计追踪</span></div>
+          <div class="auth-feature-pill"><span class="auth-feature-dot"></span><span>多端实时数据聚合与业务监控</span></div>
+          <div class="auth-feature-pill"><span class="auth-feature-dot"></span><span>支持账号密码与 Google 单点登录</span></div>
+        </div>
       </div>
-      <form id="pwdLoginForm" class="auth-form" autocomplete="on">
-        <div class="auth-field">
-          <label for="loginAccountInput">登录账号 / 邮箱</label>
-          <input id="loginAccountInput" class="auth-input" type="text" placeholder="请输入管理员账号或邮箱" autocomplete="username" required />
+      <div class="auth-form-pane">
+        <h1 class="auth-title">天问 AI 分析后台</h1>
+        <div class="auth-mode-tabs" role="tablist" aria-label="认证模式切换">
+          <button type="button" class="auth-mode-tab on" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">账号登录</button>
+          <button type="button" class="auth-mode-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">申请注册</button>
         </div>
-        <div class="auth-field">
-          <label for="loginPasswordInput">登录密码</label>
-          <input id="loginPasswordInput" class="auth-input" type="password" placeholder="请输入登录密码" autocomplete="current-password" required />
-        </div>
-        <button id="pwdLoginBtn" class="btn-primary" type="submit" style="margin-top:4px;">登录管理后台</button>
-      </form>
-      <form id="registerApplyForm" class="auth-form hide" autocomplete="off">
-        <div class="auth-field">
-          <label for="regUsernameInput">登录账号</label>
-          <input id="regUsernameInput" class="auth-input" type="text" placeholder="3~60 位字母、数字或下划线" required />
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <form id="pwdLoginForm" class="auth-form" autocomplete="on">
           <div class="auth-field">
-            <label for="regDisplayNameInput">显示姓名</label>
-            <input id="regDisplayNameInput" class="auth-input" type="text" placeholder="例如：运营小张" />
+            <label for="loginAccountInput">登录账号 / 邮箱</label>
+            <input id="loginAccountInput" class="auth-input" type="text" placeholder="请输入管理员账号或邮箱" autocomplete="username" required />
           </div>
           <div class="auth-field">
-            <label for="regEmailInput">联系邮箱（选填）</label>
-            <input id="regEmailInput" class="auth-input" type="email" placeholder="name@domain.com" />
+            <label for="loginPasswordInput">登录密码</label>
+            <input id="loginPasswordInput" class="auth-input" type="password" placeholder="请输入登录密码" autocomplete="current-password" required />
           </div>
+          <button id="pwdLoginBtn" class="btn-primary" type="submit" style="margin-top:4px;">登录管理后台</button>
+        </form>
+        <form id="registerApplyForm" class="auth-form hide" autocomplete="off">
+          <div class="auth-field">
+            <label for="regUsernameInput">登录账号</label>
+            <input id="regUsernameInput" class="auth-input" type="text" placeholder="3~60 位字母、数字或下划线" required />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="auth-field">
+              <label for="regDisplayNameInput">显示姓名</label>
+              <input id="regDisplayNameInput" class="auth-input" type="text" placeholder="例如：运营小张" />
+            </div>
+            <div class="auth-field">
+              <label for="regEmailInput">联系邮箱（选填）</label>
+              <input id="regEmailInput" class="auth-input" type="email" placeholder="name@domain.com" />
+            </div>
+          </div>
+          <div class="auth-field">
+            <label for="regPasswordInput">设置密码（至少 8 位）</label>
+            <input id="regPasswordInput" class="auth-input" type="password" placeholder="请输入 8 位以上密码" minlength="8" required />
+          </div>
+          <div class="auth-field">
+            <label for="regNoteInput">申请说明（选填）</label>
+            <input id="regNoteInput" class="auth-input" type="text" placeholder="请简述岗位或用途，便于管理员审批" maxlength="300" />
+          </div>
+          <button id="regSubmitBtn" class="btn-primary" type="submit" style="margin-top:2px;">提交注册申请</button>
+        </form>
+        <div id="authErr" class="auth-err" role="alert"></div>
+        <div id="authOk" class="auth-ok hide" role="status"></div>
+        <div class="auth-divider"><span>其他登录方式</span></div>
+        <div class="auth-oauth-row">
+          <button id="googleLoginBtn" class="google-circle-btn" type="button" title="使用 Google 账号快捷登录" aria-label="使用 Google 账号快捷登录">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
+          </button>
         </div>
-        <div class="auth-field">
-          <label for="regPasswordInput">设置密码（至少 8 位）</label>
-          <input id="regPasswordInput" class="auth-input" type="password" placeholder="请输入 8 位以上密码" minlength="8" required />
-        </div>
-        <div class="auth-field">
-          <label for="regNoteInput">申请说明（选填）</label>
-          <input id="regNoteInput" class="auth-input" type="text" placeholder="请简述岗位或用途，便于管理员审批" maxlength="300" />
-        </div>
-        <button id="regSubmitBtn" class="btn-primary" type="submit" style="margin-top:2px;">提交注册申请</button>
-      </form>
-      <div id="authErr" class="auth-err" role="alert"></div>
-      <div id="authOk" class="auth-ok hide" role="status"></div>
-      <div class="auth-divider"><span>其他登录方式</span></div>
-      <div class="auth-oauth-row">
-        <button id="googleLoginBtn" class="google-circle-btn" type="button" title="使用 Google 账号快捷登录" aria-label="使用 Google 账号快捷登录">
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/><path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/></svg>
-        </button>
       </div>
     </section>
   </main>
@@ -2362,18 +2480,13 @@
               <svg class="ks-refresh-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
             </button>
             <button type="button" class="ks-notify-tray" id="btnNotifyBell" title="通知中心" aria-label="通知中心">
-              <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-                <defs>
-                  <linearGradient id="twBell3d" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stop-color="#FFFFFF"/>
-                    <stop offset="100%" stop-color="#DDD6FE"/>
-                  </linearGradient>
-                </defs>
-                <path d="M12 3a6 6 0 0 0-6 6v4.3l-1.5 2.4c-.3.5.1 1.3.7 1.3h13.6c.6 0 1-.8.7-1.3L18 13.3V9a6 6 0 0 0-6-6Z" fill="url(#twBell3d)"/>
-                <path d="M9.6 18.2a2.6 2.6 0 0 0 4.8 0h-4.8Z" fill="#FFFFFF" opacity="0.95"/>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
               </svg>
               <span class="ks-notify-badge hide" id="notifyUnreadBadge">0</span>
             </button>
+            <span style="width:1px;height:18px;background:#E2E7FF;margin:0 2px;" aria-hidden="true"></span>
             <button type="button" class="account-chip" id="btnProfile" title="打开个人中心">
               <span class="account-avatar" id="profileAvatar">管</span>
               <span id="profileName">管理员</span>
@@ -2433,41 +2546,28 @@
   <!-- Toast 轻提示容器 -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
-  <!-- 实时通知中心抽屉 -->
+  <!-- 360px 顶栏紧凑通知中心浮层 -->
   <div class="notify-drawer-mask" id="notifyDrawerMask" aria-hidden="true">
-    <aside class="notify-drawer" role="dialog" aria-label="后台通知中心">
+    <aside class="notify-drawer" role="dialog" aria-label="通知中心">
       <div class="notify-drawer-head">
         <div>
-          <div style="font-size:15px;font-weight:800;color:#131B2E;">后台通知中心</div>
-          <div style="font-size:11.5px;color:#64748B;" id="notifyDrawerMeta">每 15 秒自动同步多源事件</div>
+          <div style="font-size:14px;font-weight:800;color:#131B2E;">通知中心</div>
+          <div style="font-size:11px;color:#64748B;" id="notifyDrawerMeta">每 15 秒自动同步</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <button type="button" class="btn-ghost" id="btnNotifyMarkAllRead" style="padding:5px 10px;font-size:12px;">全部已读</button>
-          <button type="button" class="btn-ghost" id="btnNotifyClose" style="padding:5px 10px;font-size:12px;">关闭</button>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="notify-sound-ic on" id="notifySoundToggle" role="switch" aria-checked="true" title="声音提醒开关" aria-label="声音提醒开关">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <button type="button" class="notify-link-btn" id="btnNotifyMarkAllRead">全部已读</button>
+          <button type="button" class="notify-sound-ic" id="btnNotifyClose" title="关闭" aria-label="关闭">✕</button>
         </div>
       </div>
       <div class="notify-drawer-controls">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-          <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:#334155;">
-            <span>声音提醒</span>
-            <button type="button" class="ks-switch on" id="notifySoundToggle" role="switch" aria-checked="true" aria-label="声音提醒开关">
-              <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
-            </button>
-          </div>
-          <button type="button" class="btn-ghost" id="btnNotifyTestSound" style="padding:4px 10px;font-size:12px;">试听音效</button>
-        </div>
         <div class="notify-pills" id="notifyCatPills">
           <button type="button" class="notify-pill on" data-cat="ALL">全部</button>
           <button type="button" class="notify-pill" data-cat="ORDER_FINANCE">订单财务</button>
           <button type="button" class="notify-pill" data-cat="USER_COMMUNITY">用户动态</button>
           <button type="button" class="notify-pill" data-cat="LOG">日志</button>
-        </div>
-        <div class="notify-pills" id="notifyLvlPills">
-          <button type="button" class="notify-pill on" data-lvl="ALL">全部分级</button>
-          <button type="button" class="notify-pill" data-lvl="INFO">提示</button>
-          <button type="button" class="notify-pill" data-lvl="WARN">预警</button>
-          <button type="button" class="notify-pill" data-lvl="ERROR">异常</button>
-          <button type="button" class="notify-pill" data-lvl="CRITICAL">严重</button>
         </div>
       </div>
       <div class="notify-drawer-body" id="notifyDrawerBody"></div>
@@ -2870,7 +2970,7 @@
           <div class="tw-ann-form-grid">
             <label class="tw-ann-field">
               <span class="tw-ann-label">公告角标标题</span>
-              <input id="twAnnTitle" class="tw-ann-input" value="${esc(draft.title || "")}" placeholder="如：年末限时礼遇 · 至12月31日" />
+              <input id="twAnnTitle" class="tw-ann-input" value="${esc(draft.title || "")}" placeholder="如：系统版本升级通知" />
             </label>
             <label class="tw-ann-field">
               <span class="tw-ann-label">前台展示形态</span>
@@ -2899,7 +2999,7 @@
           ${wrapTableLoading(`
             <div class="table-scroll">
               <table>
-                <thead><tr><th>ID</th><th>标题</th><th>展示形态</th><th>正文</th><th>发布 / 更新时间</th><th>展示状态</th><th>操作</th></tr></thead>
+                <thead><tr><th>编号</th><th>标题</th><th>展示形态</th><th>正文</th><th>发布 / 更新时间</th><th>展示状态</th><th>操作</th></tr></thead>
                 <tbody>
                   ${pagedAnn.length ? pagedAnn.map(a => `
                     <tr>
@@ -4639,9 +4739,9 @@
       await exec();
     }
 
-    /** 返回 3D 白色晶透 SVG 托盘图标片段，匹配全生态 Luminous 标准。 */
+    /** 返回 3D 白色晶透实心分层 SVG 托盘图标片段，匹配全生态 Luminous 标准。 */
     function cmTrayIcon(cls, svgInner) {
-      return `<span class="nav-ic ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svgInner}</svg></span>`;
+      return `<span class="nav-ic ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">${svgInner}</svg></span>`;
     }
 
     /** 渲染观赛圈作者徽章集合（真实用户 / 官方战报 · AI观察员 / 认证球友 / 置顶）。 */
@@ -4697,33 +4797,33 @@
         <div class="cm-kpi-grid">
           <div class="cm-kpi-card">
             <div><div class="kpi-val mono">${ov.totalPosts}</div><div class="kpi-label">动态总数</div><div class="cm-kpi-sub">观赛圈全量帖子</div></div>
-            ${cmTrayIcon("ico-indigo", '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" fill="rgba(255,255,255,0.24)" stroke="#fff"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="14.5" x2="13" y2="14.5"/>')}
+            ${cmTrayIcon("ico-indigo", '<path d="M12 3.5c-4.7 0-8.5 3.4-8.5 7.7 0 1.7.6 3.3 1.7 4.6l-1.2 4.1c-.14.5.32.94.82.78l4.1-1.3c1 .35 2 .53 3.08.53 4.7 0 8.5-3.4 8.5-7.7S16.7 3.5 12 3.5Z" fill="#FFFFFF" fill-opacity="0.46"/><rect x="7.5" y="9.2" width="9" height="2" rx="1" fill="#FFFFFF"/><rect x="7.5" y="12.6" width="6" height="2" rx="1" fill="#FFFFFF"/>')}
           </div>
           <div class="cm-kpi-card">
             <div><div class="kpi-val mono" style="color:#7928CA;">${ov.officialPosts}</div><div class="kpi-label">官方战报</div><div class="cm-kpi-sub">AI观察员自动发布</div></div>
-            ${cmTrayIcon("ico-purple", '<polygon points="12 3 14.8 8.7 21 9.6 16.5 14 17.6 20.2 12 17.3 6.4 20.2 7.5 14 3 9.6 9.2 8.7" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+            ${cmTrayIcon("ico-purple", '<polygon points="12 2.8 14.9 8.7 21.4 9.6 16.7 14.2 17.8 20.6 12 17.6 6.2 20.6 7.3 14.2 2.6 9.6 9.1 8.7" fill="#FFFFFF"/><circle cx="12" cy="12" r="2.2" fill="#7928CA" fill-opacity="0.35"/>')}
           </div>
           <div class="cm-kpi-card">
             <div><div class="kpi-val mono" style="color:var(--gold);">${ov.pendingPosts}</div><div class="kpi-label">待审核动态</div><div class="cm-kpi-sub">先审后发待处理</div></div>
-            ${cmTrayIcon("ico-amber", '<circle cx="12" cy="12" r="9" fill="rgba(255,255,255,0.2)" stroke="#fff"/><polyline points="12 7 12 12 15.5 14"/>')}
+            ${cmTrayIcon("ico-amber", '<circle cx="12" cy="12" r="9" fill="#FFFFFF" fill-opacity="0.46"/><path d="M12 6.8a1 1 0 0 1 1 1v3.8l2.8 1.6a1 1 0 1 1-1 1.73l-3.3-1.9A1 1 0 0 1 11 12.16V7.8a1 1 0 0 1 1-1Z" fill="#FFFFFF"/>')}
           </div>
           <div class="cm-kpi-card">
             <div><div class="kpi-val mono" style="color:var(--emerald);">${ov.totalComments}</div><div class="kpi-label">评论总数</div><div class="cm-kpi-sub">动态与赛事讨论</div></div>
-            ${cmTrayIcon("ico-green", '<path d="M17 8h2a2 2 0 0 1 2 2v6l-3-2h-5a2 2 0 0 1-2-2v-1" fill="rgba(255,255,255,0.2)" stroke="#fff"/><path d="M13 4H5a2 2 0 0 0-2 2v8l3-2h7a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+            ${cmTrayIcon("ico-green", '<rect x="10" y="8" width="11" height="9" rx="2.5" fill="#FFFFFF" fill-opacity="0.46"/><rect x="3" y="4.5" width="12.5" height="10" rx="2.8" fill="#FFFFFF"/><rect x="6" y="8" width="6.5" height="1.8" rx="0.9" fill="#059669" fill-opacity="0.35"/>')}
           </div>
           <div class="cm-kpi-card">
             <div><div class="kpi-val mono v-rate">${ov.totalVotes}</div><div class="kpi-label">阵营投票</div><div class="cm-kpi-sub">主胜/平/客胜累计</div></div>
-            ${cmTrayIcon("ico-teal", '<rect x="4" y="11" width="4" height="9" rx="1.2" fill="rgba(255,255,255,0.28)" stroke="#fff"/><rect x="10" y="5" width="4" height="15" rx="1.2" fill="rgba(255,255,255,0.28)" stroke="#fff"/><rect x="16" y="8" width="4" height="12" rx="1.2" fill="rgba(255,255,255,0.28)" stroke="#fff"/>')}
+            ${cmTrayIcon("ico-teal", '<rect x="4" y="11" width="4" height="9" rx="1.6" fill="#FFFFFF" fill-opacity="0.56"/><rect x="10" y="5" width="4" height="15" rx="1.6" fill="#FFFFFF"/><rect x="16" y="8" width="4" height="12" rx="1.6" fill="#FFFFFF" fill-opacity="0.78"/>')}
           </div>
         </div>
 
         <section class="cm-panel">
           <div class="cm-panel-head">
             <div class="cm-panel-title-wrap">
-              ${cmTrayIcon("ico-indigo", '<circle cx="12" cy="12" r="3.2" fill="rgba(255,255,255,0.35)" stroke="#fff"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>')}
+              ${cmTrayIcon("ico-indigo", '<rect x="3.5" y="6" width="17" height="5" rx="2.5" fill="#FFFFFF" fill-opacity="0.52"/><circle cx="15.5" cy="8.5" r="2.2" fill="#FFFFFF"/><rect x="3.5" y="13" width="17" height="5" rx="2.5" fill="#FFFFFF"/><circle cx="8.5" cy="15.5" r="2.2" fill="#5347EE"/>')}
               <div>
                 <div class="cm-panel-title">观赛圈功能开关与官方战报调度</div>
-                <div class="cm-panel-desc">支持按模块启用或停用观赛互动；每日官方战报仅取材于真实赛事推荐与完场命中记录</div>
+                <div class="cm-panel-desc">支持按模块启用或停用观赛互动（点击开关即时生效）；每日官方战报仅取材于真实赛事推荐与完场命中记录</div>
               </div>
             </div>
           </div>
@@ -4735,17 +4835,16 @@
                   <div class="ks-switch-title">${esc(item.title)}</div>
                   <div class="ks-switch-hint">${esc(item.hint)}</div>
                 </div>
-                <label class="ks-switch">
-                  <input type="checkbox" data-cm-switch="${esc(item.key)}" ${cfg[item.key] ? "checked" : ""} />
-                  <span class="ks-switch-track" aria-hidden="true"></span>
-                </label>
+                <button type="button" class="ks-switch ${cfg[item.key] ? "on" : ""}" data-cm-switch="${esc(item.key)}" role="switch" aria-checked="${cfg[item.key] ? "true" : "false"}" aria-label="${esc(item.title)}">
+                  <span class="ks-switch-knob"><span class="ks-switch-spin"></span></span>
+                </button>
               </div>
             `).join("")}
           </div>
 
           <div class="cm-actions-bar">
             <div class="cm-action-group">
-              <button type="button" class="btn-cta" id="cmSaveConfigBtn" ${cm.savingConfig ? "disabled" : ""}>${cm.savingConfig ? "正在保存..." : "保存配置"}</button>
+              <span style="font-size:12px;color:#64748B;">开关切换后自动即时保存至线上配置</span>
             </div>
             <div class="cm-action-group">
               <select class="cm-select" id="cmReportTypeSelect" aria-label="官方战报类型">
@@ -4761,7 +4860,7 @@
         <section class="cm-panel">
           <div class="cm-panel-head">
             <div class="cm-panel-title-wrap">
-              ${cmTrayIcon("ico-purple", '<rect x="4" y="4" width="16" height="16" rx="3" fill="rgba(255,255,255,0.22)" stroke="#fff"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/>')}
+              ${cmTrayIcon("ico-purple", '<rect x="4.5" y="3.5" width="15" height="17" rx="3" fill="#FFFFFF" fill-opacity="0.46"/><rect x="8" y="8" width="8" height="2.2" rx="1.1" fill="#FFFFFF"/><rect x="8" y="12.2" width="8" height="2.2" rx="1.1" fill="#FFFFFF"/><rect x="8" y="16.2" width="5" height="2.1" rx="1.05" fill="#FFFFFF"/>')}
               <div>
                 <div class="cm-panel-title">观赛圈动态审核（共 ${postTotal} 条）</div>
                 <div class="cm-panel-desc">区分真实用户动态与官方 AI 战报，支持审核通过、隐藏、删除、置顶及作者打标</div>
@@ -4791,7 +4890,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>ID / 类型</th>
+                  <th>编号 / 类型</th>
                   <th>作者与身份</th>
                   <th>动态内容与关联赛事</th>
                   <th>互动 / 状态</th>
@@ -4881,7 +4980,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>ID / 场景</th>
+                  <th>编号 / 场景</th>
                   <th>评论者</th>
                   <th>评论内容</th>
                   <th>状态 / 时间</th>
@@ -4948,18 +5047,33 @@
       bindCommunityEvents();
     }
 
-    /** 绑定观赛圈管理面板内开关、按钮、筛选与分页事件。 */
+    /** 绑定观赛圈管理面板内开关（点击即时异步保存带旋转反馈）、按钮、筛选与分页事件。 */
     function bindCommunityEvents() {
       const root = document.getElementById("communityView");
       if (!root) return;
-      root.querySelectorAll("input[data-cm-switch]").forEach(input => {
-        input.onchange = () => {
-          const key = input.dataset.cmSwitch;
-          state.community.config[key] = Boolean(input.checked);
+      root.querySelectorAll("button[data-cm-switch]").forEach(btn => {
+        btn.onclick = async () => {
+          if (btn.classList.contains("loading")) return;
+          const key = btn.dataset.cmSwitch;
+          const prevVal = Boolean(state.community.config[key]);
+          const nextVal = !prevVal;
+          state.community.config[key] = nextVal;
+          btn.classList.toggle("on", nextVal);
+          btn.setAttribute("aria-checked", nextVal ? "true" : "false");
+          btn.classList.add("loading");
+          try {
+            await apiPostJson("/api/h5/admin/community/config", { ...state.community.config });
+            showToast("开关配置已实时保存");
+          } catch (e) {
+            state.community.config[key] = prevVal;
+            btn.classList.toggle("on", prevVal);
+            btn.setAttribute("aria-checked", prevVal ? "true" : "false");
+            showToast(e.message || "保存配置失败", "err");
+          } finally {
+            btn.classList.remove("loading");
+          }
         };
       });
-      const saveBtn = document.getElementById("cmSaveConfigBtn");
-      if (saveBtn) saveBtn.onclick = saveCommunityConfig;
 
       const reportSel = document.getElementById("cmReportTypeSelect");
       if (reportSel) reportSel.onchange = e => { state.community.reportType = e.target.value; };
@@ -5114,7 +5228,7 @@
           <div class="kpi-card">
             <div class="log-kpi-head">
               <span class="log-tray t-rose" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>
+                <svg viewBox="0 0 24 24" fill="none"><path d="M12 2.8 4.5 6v5.4c0 4.9 3.2 9.2 7.5 10.6 4.3-1.4 7.5-5.7 7.5-10.6V6L12 2.8Z" fill="#FFFFFF" fill-opacity="0.46"/><path d="M9.6 9.6a1.1 1.1 0 0 1 1.56 0L12 10.44l.84-.84a1.1 1.1 0 1 1 1.56 1.56L13.56 12l.84.84a1.1 1.1 0 0 1-1.56 1.56L12 13.56l-.84.84a1.1 1.1 0 0 1-1.56-1.56l.84-.84-.84-.84a1.1 1.1 0 0 1 0-1.56Z" fill="#FFFFFF"/></svg>
               </span>
               <span class="kpi-label" style="margin-top:0;">风控拦截</span>
             </div>
@@ -5123,7 +5237,7 @@
           <div class="kpi-card">
             <div class="log-kpi-head">
               <span class="log-tray t-indigo" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/></svg>
+                <svg viewBox="0 0 24 24" fill="none"><circle cx="9.5" cy="7.8" r="3.5" fill="#FFFFFF"/><path d="M3 19.2c0-3.1 2.9-5.2 6.5-5.2s6.5 2.1 6.5 5.2c0 .6-.5 1.1-1.1 1.1H4.1c-.6 0-1.1-.5-1.1-1.1Z" fill="#FFFFFF" fill-opacity="0.56"/><circle cx="17.8" cy="11.2" r="3.2" fill="#FFFFFF"/></svg>
               </span>
               <span class="kpi-label" style="margin-top:0;">认证与注册</span>
             </div>
@@ -5132,7 +5246,7 @@
           <div class="kpi-card">
             <div class="log-kpi-head">
               <span class="log-tray t-amber" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <svg viewBox="0 0 24 24" fill="none"><path d="M10.3 3.9 2.2 18a2 2 0 0 0 1.7 3h16.2a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" fill="#FFFFFF" fill-opacity="0.46"/><rect x="11" y="9" width="2" height="5.2" rx="1" fill="#FFFFFF"/><circle cx="12" cy="17.2" r="1.2" fill="#FFFFFF"/></svg>
               </span>
               <span class="kpi-label" style="margin-top:0;">异常告警</span>
             </div>
@@ -5141,7 +5255,7 @@
           <div class="kpi-card">
             <div class="log-kpi-head">
               <span class="log-tray t-purple" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="8" y1="9" x2="16" y2="9"/><line x1="8" y1="13" x2="14" y2="13"/></svg>
+                <svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="4" width="17" height="16" rx="3" fill="#FFFFFF" fill-opacity="0.46"/><rect x="7" y="8.2" width="10" height="2.2" rx="1.1" fill="#FFFFFF"/><rect x="7" y="12.6" width="7" height="2.2" rx="1.1" fill="#FFFFFF"/></svg>
               </span>
               <span class="kpi-label" style="margin-top:0;">后台管理操作</span>
             </div>
@@ -5154,11 +5268,11 @@
             <div class="log-card-head">
               <span class="log-card-title">
                 <span class="log-tray sm t-blue" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#FFFFFF" fill-opacity="0.46"/><ellipse cx="12" cy="12" rx="4.2" ry="9" fill="#FFFFFF" fill-opacity="0.58"/><rect x="3.5" y="11" width="17" height="2" rx="1" fill="#FFFFFF"/></svg>
                 </span>
                 <span>高频来源排行</span>
               </span>
-              <span class="kpi-label" style="margin-top:0;">IP / 操作账号</span>
+              <span class="kpi-label" style="margin-top:0;">来源 IP / 操作账号</span>
             </div>
             ${topSources.length > 0 ? `<div class="log-source-list">${topSources.map((s, idx) => `
               <div class="log-source-row">
@@ -5173,7 +5287,7 @@
             <div class="log-card-head">
               <span class="log-card-title">
                 <span class="log-tray sm t-teal" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+                  <svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2" fill="#FFFFFF"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2" fill="#FFFFFF" fill-opacity="0.56"/><rect x="13" y="13" width="7.5" height="7.5" rx="2" fill="#FFFFFF"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2" fill="#FFFFFF" fill-opacity="0.56"/></svg>
                 </span>
                 <span>事件分类分布</span>
               </span>
@@ -6034,7 +6148,7 @@
           <div class="biz-kpi-card clickable" data-ov-jump="users">
             <div class="biz-kpi-top">
               <span class="kpi-label" style="margin:0;">总注册用户</span>
-              <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+              <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="9.2" cy="8" r="3.6" fill="#FFFFFF"/><path d="M2.8 19.2c0-3.1 2.9-5.2 6.4-5.2s6.4 2.1 6.4 5.2c0 .6-.5 1.1-1.1 1.1H3.9c-.6 0-1.1-.5-1.1-1.1Z" fill="#FFFFFF"/><circle cx="16.8" cy="9.4" r="2.5" fill="#FFFFFF" fill-opacity="0.54"/><path d="M15.8 14.5c2.7.2 5.2 1.8 5.4 4.5.04.58-.42 1.1-1 1.1h-3.6" fill="#FFFFFF" fill-opacity="0.54"/></svg></span>
             </div>
             <div class="kpi-val mono">${Number(k.totalUsers || 0)}</div>
             <div class="biz-kpi-sub"><span>今日 <b class="mono">+${Number(k.todayNewUsers || 0)}</b></span><span>7日 <b class="mono">+${Number(k.newUsers7d || 0)}</b></span><span>30日 <b class="mono">+${Number(k.newUsers30d || 0)}</b></span></div>
@@ -6042,17 +6156,17 @@
 
           <div class="biz-kpi-card clickable" data-ov-jump="users">
             <div class="biz-kpi-top">
-              <span class="kpi-label" style="margin:0;">有效付费 VIP / 7天体验期</span>
-              <span class="log-tray sm t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+              <span class="kpi-label" style="margin:0;">有效付费会员 / 体验期</span>
+              <span class="log-tray sm t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><polygon points="12 2.8 14.9 8.7 21.4 9.6 16.7 14.2 17.8 20.6 12 17.6 6.2 20.6 7.3 14.2 2.6 9.6 9.1 8.7" fill="#FFFFFF"/></svg></span>
             </div>
             <div class="kpi-val mono v-rate">${Number(k.paidVipUsers || 0)} <span style="font-size:15px;color:#64748B;font-weight:700;">/ ${Number(k.trialVipUsers || 0)}</span></div>
-            <div class="biz-kpi-sub"><span>有效 VIP 总计 <b class="mono">${Number(k.activeVipUsers || 0)}</b> 人</span></div>
+            <div class="biz-kpi-sub"><span>有效会员总计 <b class="mono">${Number(k.activeVipUsers || 0)}</b> 人</span></div>
           </div>
 
           <div class="biz-kpi-card clickable" data-ov-jump="orders">
             <div class="biz-kpi-top">
               <span class="kpi-label" style="margin:0;">累计实收 / 今日实收 (USDT)</span>
-              <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg></span>
+              <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#FFFFFF" fill-opacity="0.46"/><rect x="11" y="5.5" width="2" height="13" rx="1" fill="#FFFFFF"/><rect x="8" y="8.2" width="8" height="2" rx="1" fill="#FFFFFF"/><rect x="8" y="13.8" width="8" height="2" rx="1" fill="#FFFFFF"/></svg></span>
             </div>
             <div class="kpi-val mono v-hit">$${esc(k.totalPaidUsdt || "0.00")}</div>
             <div class="biz-kpi-sub"><span>今日 <b class="mono">$${esc(k.todayPaidUsdt || "0.00")}</b>（${Number(k.todayPaidOrders || 0)}单）</span><span>累计 <b class="mono">${Number(k.totalPaidOrders || 0)}</b> 单</span></div>
@@ -6061,7 +6175,7 @@
           <div class="biz-kpi-card clickable" data-ov-jump="withdraws">
             <div class="biz-kpi-top">
               <span class="kpi-label" style="margin:0;">待审核提现</span>
-              <span class="log-tray sm t-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg></span>
+              <span class="log-tray sm t-rose" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="2.5" y="5" width="19" height="14" rx="3.2" fill="#FFFFFF" fill-opacity="0.46"/><rect x="2.5" y="8.8" width="19" height="3" fill="#FFFFFF"/><rect x="14.5" y="13.8" width="4.4" height="2.4" rx="1.2" fill="#FFFFFF"/></svg></span>
             </div>
             <div class="kpi-val mono ${Number(k.pendingWithdraws || 0) > 0 ? "v-miss" : ""}">${Number(k.pendingWithdraws || 0)} <span style="font-size:14px;color:#64748B;">笔</span></div>
             <div class="biz-kpi-sub"><span>待审总额 <b class="mono">$${esc(k.pendingWithdrawAmount || "0.00")} USDT</b></span></div>
@@ -6071,7 +6185,7 @@
         <section class="biz-card">
           <div class="biz-card-head">
             <span class="biz-card-title">
-              <span class="log-tray sm t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></span>
+              <span class="log-tray sm t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 4.5h18l-6.8 7.8v6.2l-4.4 2v-8.2L3 4.5Z" fill="#FFFFFF"/></svg></span>
               <span>注册 → 下单 → 实付 转化漏斗</span>
             </span>
             <span class="status-tag indigo mono">全链路付费转化 ${esc(f.overallRate || 0)}%</span>
@@ -6101,7 +6215,7 @@
         <section class="biz-card">
           <div class="biz-card-head">
             <span class="biz-card-title">
-              <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg></span>
+              <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="13" width="4" height="7.5" rx="1.6" fill="#FFFFFF" fill-opacity="0.56"/><rect x="10" y="9" width="4" height="11.5" rx="1.6" fill="#FFFFFF" fill-opacity="0.78"/><rect x="16.5" y="4.5" width="4" height="16" rx="1.6" fill="#FFFFFF"/></svg></span>
               <span>按日新增注册与实收营收双序列趋势（近 ${state.overview.days} 天）</span>
             </span>
             <span class="mono" style="font-size:12.5px;color:#059669;font-weight:700;">窗口实收 $${esc(k.windowPaidUsdt || "0.00")} USDT</span>
@@ -6113,7 +6227,7 @@
           <div class="biz-card">
             <div class="biz-card-head">
               <span class="biz-card-title">
-                <span class="log-tray sm t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10"/></svg></span>
+                <span class="log-tray sm t-purple" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" fill="#FFFFFF" fill-opacity="0.46"/><ellipse cx="12" cy="12" rx="4.2" ry="9" fill="#FFFFFF" fill-opacity="0.62"/><rect x="3.5" y="11" width="17" height="2" rx="1" fill="#FFFFFF"/></svg></span>
                 <span>注册渠道分布</span>
               </span>
               <span class="kpi-label" style="margin:0;">Google / Telegram / 手机号</span>
@@ -6134,7 +6248,7 @@
           <div class="biz-card">
             <div class="biz-card-head">
               <span class="biz-card-title">
-                <span class="log-tray sm t-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg></span>
+                <span class="log-tray sm t-amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3.5 4.5h8.2l8.8 8.8a2 2 0 0 1 0 2.8l-4.4 4.4a2 2 0 0 1-2.8 0l-8.8-8.8V4.5Z" fill="#FFFFFF"/><circle cx="8" cy="8.5" r="1.5" fill="#D97706"/></svg></span>
                 <span>套餐档位销量占比</span>
               </span>
               <span class="kpi-label" style="margin:0;">已支付订单分布</span>
@@ -6157,7 +6271,7 @@
           <div class="biz-card">
             <div class="biz-card-head">
               <span class="biz-card-title">
-                <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span>
+                <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="9" r="6" fill="#FFFFFF"/><path d="M8.5 14.2 7 21.5l5-2.6 5 2.6-1.5-7.3" fill="#FFFFFF" fill-opacity="0.56"/></svg></span>
                 <span>联赛命中率排行（近 ${ma.days || state.overview.days} 天）</span>
               </span>
               <button type="button" class="btn-sm" data-ov-jump="analysis">前往赛事分析</button>
@@ -6175,7 +6289,7 @@
           <div class="biz-card">
             <div class="biz-card-head">
               <span class="biz-card-title">
-                <span class="log-tray sm t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+                <span class="log-tray sm t-blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="12" width="4" height="8" rx="1.6" fill="#FFFFFF" fill-opacity="0.56"/><rect x="10" y="5" width="4" height="15" rx="1.6" fill="#FFFFFF"/><rect x="16" y="9" width="4" height="11" rx="1.6" fill="#FFFFFF" fill-opacity="0.78"/></svg></span>
                 <span>高置信度分档命中率</span>
               </span>
               <span class="kpi-label" style="margin:0;">按模型支持率分档</span>
@@ -6226,7 +6340,7 @@
           <div class="biz-card">
             <div class="biz-card-head">
               <span class="biz-card-title">
-                <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg></span>
+                <span class="log-tray sm t-teal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="9" r="6" fill="#FFFFFF"/><path d="M8.5 14.2 7 21.5l5-2.6 5 2.6-1.5-7.3" fill="#FFFFFF" fill-opacity="0.56"/></svg></span>
                 <span>按联赛胜率排行（近 ${ma.days || 7} 天）</span>
               </span>
               <span class="kpi-label" style="margin:0;">已结算 ≥ 2 场</span>
@@ -6235,7 +6349,7 @@
               <div class="log-source-row">
                 <span class="log-rank mono">${idx + 1}</span>
                 <span class="log-source-name">${esc(l.leagueName)}</span>
-                <span class="mono" style="font-size:12px;color:var(--ink-muted);">${Number(l.hit)}中 / ${Number(l.miss)}黑 / ${Number(l.push)}走</span>
+                <span class="mono" style="font-size:12px;color:var(--ink-muted);">${Number(l.hit)}命中 / ${Number(l.miss)}未中 / ${Number(l.push)}走水</span>
                 <span class="status-tag ${Number(l.hitRate) >= 65 ? "green" : "indigo"} mono">${esc(l.hitRate)}%</span>
               </div>
             `).join("")}</div>` : renderEmptyState("暂无联赛排行", "待结算满 2 场后展示")}
@@ -6244,7 +6358,7 @@
           <div class="biz-card">
             <div class="biz-card-head">
               <span class="biz-card-title">
-                <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg></span>
+                <span class="log-tray sm t-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="12" width="4" height="8" rx="1.6" fill="#FFFFFF" fill-opacity="0.56"/><rect x="10" y="5" width="4" height="15" rx="1.6" fill="#FFFFFF"/><rect x="16" y="9" width="4" height="11" rx="1.6" fill="#FFFFFF" fill-opacity="0.78"/></svg></span>
                 <span>高置信度分档与按日命中率趋势</span>
               </span>
               <span class="kpi-label" style="margin:0;">主推实绩</span>
@@ -6348,7 +6462,7 @@
             <table>
               <thead>
                 <tr>
-                  <th>ID / 渠道</th>
+                  <th>编号 / 渠道</th>
                   <th>账号与昵称</th>
                   <th>会员等级</th>
                   <th>开通 / 到期时间</th>
@@ -6690,10 +6804,10 @@
           <section class="cm-panel">
             <div class="cm-panel-head">
               <div class="cm-panel-title-wrap">
-                ${cmTrayIcon("ico-purple", '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>')}
+                ${cmTrayIcon("ico-purple", '<circle cx="8.5" cy="14.5" r="4.5" fill="#FFFFFF"/><circle cx="8.5" cy="14.5" r="1.6" fill="#7928CA"/><path d="M11.8 11.2 19 4l2 2-2 2 1.4 1.4-1.8 1.8-1.4-1.4-3.6 3.6-1.8-2.2Z" fill="#FFFFFF" fill-opacity="0.72"/>')}
                 <div>
-                  <div class="cm-panel-title">免注册看球口令码管理（人工发码 / 链上自动发码）</div>
-                  <div class="cm-panel-desc">供无数字货币用户联系客服人工收单后一键签发 TW-XXXX-XXXX 口令，输入前台即解锁全站预测</div>
+                  <div class="cm-panel-title">免注册看球口令码管理（人工接单 / 链上自动发码）</div>
+                  <div class="cm-panel-desc">供人工接单后一键签发 TW-XXXX-XXXX 通行口令，输入前台即解锁全站预测</div>
                 </div>
               </div>
             </div>
@@ -6753,7 +6867,7 @@
                             ${r.status === "ACTIVE" ? `<button type="button" class="btn-ghost" data-pass-revoke="${esc(r.passCode)}" style="height:28px;padding:0 10px;font-size:12px;color:#E11D48;margin-left:4px;">作废</button>` : ""}
                           </td>
                         </tr>`;
-                      }).join("") : `<tr><td colspan="7">${renderEmptyState("暂无看球口令记录", "点击上方「一键生成口令码」即可为无币用户人工发码")}</td></tr>`)}
+                      }).join("") : `<tr><td colspan="7">${renderEmptyState("暂无看球口令记录", "点击上方「一键生成口令码」即可人工签发通行口令")}</td></tr>`)}
                 </tbody>
               </table>
             </div>
@@ -6999,7 +7113,7 @@
                   <th>用户</th>
                   <th>套餐 / 标题</th>
                   <th>应付 / 实付 & 通道</th>
-                  <th>链上 TxHash</th>
+                  <th>链上交易哈希</th>
                   <th>支付与入账状态</th>
                   <th>下单 / 完成时间</th>
                 </tr>

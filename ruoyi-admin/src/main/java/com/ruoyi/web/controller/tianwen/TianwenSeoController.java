@@ -35,7 +35,7 @@ public class TianwenSeoController {
   private static final String DEFAULT_SITE_ORIGIN = "https://sports.kitspry.com";
   private static final String PARENT_BRAND_URL = "https://kitspry.com";
   private static final String CHAT_ENDPOINT = "https://chat.kitspry.com";
-  private static final String CHAT_INBOX_KEY = "tongyu-official-support";
+  private static final String CHAT_INBOX_KEY = "tianwen-sports-support";
   private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
 
   private final ITianwenRecommendationService recommendationService;
@@ -1557,7 +1557,8 @@ public class TianwenSeoController {
     sb.append("      <a class=\"brand\" href=\"").append(TianwenSeoI18n.localizePath(lang, "/predictions/")).append("\">");
     sb.append("        <img class=\"logo\" src=\"/static/brand/logo-icon.png?v=20261204e\" alt=\"TW\" /><span>").append(esc(TianwenSeoI18n.tx(lang, "brand.name"))).append("</span>");
     sb.append("      </a>");
-    sb.append("      <a class=\"suite-tag\" href=\"").append(PARENT_BRAND_URL).append(TianwenSeoI18n.brandPathPrefix(lang)).append("\">by KitSpry</a>");
+    sb.append("      <a class=\"suite-tag\" href=\"").append(PARENT_BRAND_URL).append(TianwenSeoI18n.brandPathPrefix(lang)).append("\">")
+        .append("zh".equals(lang) ? "KitSpry 生态" : "by KitSpry").append("</a>");
     sb.append("    </div>");
     sb.append("    <nav class=\"nav-links\">");
     sb.append("      <a class=\"pill-link\" href=\"").append(TianwenSeoI18n.localizePath(lang, "/predictions/methodology/")).append("\">")
@@ -1575,9 +1576,12 @@ public class TianwenSeoController {
         .append(esc(TianwenSeoI18n.tx(lang, "footer.disclaimer")))
         .append("</p>");
     sb.append("    <div class=\"footer-row\">");
-    sb.append("      <span>© ").append(LocalDate.now(SHANGHAI_ZONE).getYear()).append(" Tianwen Sports · Part of <a href=\"")
-        .append(PARENT_BRAND_URL).append("\" style=\"color:#2563eb;font-weight:600\">KitSpry Cloud</a></span>");
-    sb.append("      <span><a href=\"/sitemap.xml\">Sitemap</a> · <a href=\"")
+    sb.append("      <span>© ").append(LocalDate.now(SHANGHAI_ZONE).getYear()).append(" ")
+        .append(esc(TianwenSeoI18n.tx(lang, "brand.name")))
+        .append(" · <a href=\"")
+        .append(PARENT_BRAND_URL).append(TianwenSeoI18n.brandPathPrefix(lang))
+        .append("\" style=\"color:#D9161E;font-weight:600\">KitSpry</a></span>");
+    sb.append("      <span><a href=\"/sitemap.xml\">").append("zh".equals(lang) ? "站点地图" : "Sitemap").append("</a> · <a href=\"")
         .append(TianwenSeoI18n.localizePath(lang, "/predictions/methodology/"))
         .append("\">")
         .append(esc(TianwenSeoI18n.tx(lang, "nav.methodology")))
@@ -1714,14 +1718,14 @@ public class TianwenSeoController {
   }
 
   private static final String SEO_CSS =
-      ":root{--ink:#0f172a;--ink2:#334155;--muted:#64748b;--line:#e2e8f0;--bg:#f5f8fc;--card:#ffffff;--blue:#2563eb;--blue-dark:#1d4ed8;--green:#059669;--green-bg:#ecfdf5;--amber:#b45309;--amber-bg:#fffbeb;font-family:-apple-system,BlinkMacSystemFont,'Inter','PingFang SC','Microsoft YaHei',sans-serif;color-scheme:light}"
+      ":root{--ink:#181A20;--ink2:#3D3537;--muted:#6B5E60;--line:#F0E2E2;--bg:#FAF6F6;--card:#ffffff;--blue:#D9161E;--blue-dark:#B91C1C;--green:#059669;--green-bg:#ecfdf5;--amber:#D97706;--amber-bg:#fffbeb;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter','PingFang SC','Microsoft YaHei',sans-serif;color-scheme:light}"
           + "*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);line-height:1.65;-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}"
           + ".wrap{width:min(1120px,100% - 36px);margin:0 auto}"
           + ".topbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}"
-          + ".nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:8px 0}"
+          + ".nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:8px 0}"
           + ".brand-group{display:flex;align-items:center;gap:10px}.brand{display:inline-flex;align-items:center;gap:9px;font-weight:800;font-size:18px}"
-          + ".logo{display:block;width:32px;height:32px;border-radius:9px;object-fit:cover}"
-          + ".suite-tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#eff6ff;color:#1d4ed8}"
+          + ".logo{display:block;width:32px;height:32px;border-radius:50%;border:none;background:transparent;object-fit:cover;filter:drop-shadow(0 3px 8px rgba(217,22,30,.22))}"
+          + ".suite-tag{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#FFF1F2;color:#C81E1E}"
           + ".nav-links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}"
           + ".pill-link{padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;color:var(--ink2)}"
           + ".pill-link.active,.pill-link:hover{border-color:var(--blue);color:var(--blue);background:#eff6ff}"

@@ -1951,7 +1951,7 @@ public class TianwenH5Controller {
   private volatile boolean defaultYearEndNoticeChecked = false;
 
   /**
-   * 清理 RuoYi 默认示例公告并在尚无业务公告时，幂等写入默认启用的年末活动居中弹窗公告。
+   * 清理 RuoYi 默认示例公告，避免旧模板测试公告外露（不再自动植入年末活动弹窗公告）。
    */
   private void ensureDefaultYearEndAnnouncement() {
     if (sysNoticeService == null || defaultYearEndNoticeChecked) {
@@ -1959,7 +1959,6 @@ public class TianwenH5Controller {
     }
     try {
       java.util.List<SysNotice> existing = sysNoticeService.selectNoticeList(new SysNotice());
-      boolean hasRealNotice = false;
       if (existing != null) {
         for (SysNotice item : existing) {
           String title = item.getNoticeTitle() == null ? "" : item.getNoticeTitle();
@@ -1968,22 +1967,9 @@ public class TianwenH5Controller {
               item.setStatus("1");
               sysNoticeService.updateNotice(item);
             }
-          } else {
-            hasRealNotice = true;
           }
         }
       }
-      if (hasRealNotice) {
-        defaultYearEndNoticeChecked = true;
-        return;
-      }
-      SysNotice def = new SysNotice();
-      def.setNoticeTitle("每日 2 场公开免费场 · 免注册看球口令上线");
-      def.setNoticeContent("每日公开 2 场精选赛事量化分析；其余场次支持免注册获取 ¥14.4 72 小时观赛通行码，或开通月卡 ¥72 · 季卡 ¥144 · 年卡 ¥289。");
-      def.setNoticeType("2");
-      def.setStatus("0");
-      def.setCreateBy("system");
-      sysNoticeService.insertNotice(def);
       defaultYearEndNoticeChecked = true;
     } catch (Exception ignored) {
       // 首次初始化幂等容错，不阻断接口返回
