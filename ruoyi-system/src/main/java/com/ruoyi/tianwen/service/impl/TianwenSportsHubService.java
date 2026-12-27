@@ -105,8 +105,8 @@ public class TianwenSportsHubService {
           HttpRequest.newBuilder()
               .uri(URI.create(base + "/open/api/v1/ai-live/rooms/danmaku"))
               .timeout(Duration.ofSeconds(8))
-              .header("app_id", appId)
-              .header("app_secret", appSecret)
+              .header("x-app-id", appId)
+              .header("x-app-secret", appSecret)
               .header("Content-Type", "application/json")
               .POST(HttpRequest.BodyPublishers.ofString(bodyJson))
               .build();
@@ -280,8 +280,8 @@ public class TianwenSportsHubService {
           HttpRequest.newBuilder()
               .uri(URI.create(url))
               .timeout(Duration.ofSeconds(6))
-              .header("app_id", appId)
-              .header("app_secret", appSecret)
+              .header("x-app-id", appId)
+              .header("x-app-secret", appSecret)
               .header("Accept", "application/json")
               .GET()
               .build();
