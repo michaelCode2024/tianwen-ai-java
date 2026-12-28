@@ -67,8 +67,8 @@ spring:
   # 服务模块
   devtools:
     restart:
-      # 热部署开关
-      enabled: true
+      # 热部署开关（生产关闭以降低类加载与文件监听开销）
+      enabled: false
   data:
     # redis 配置（生产凭据由环境变量注入，不在仓库明文保存）
     redis:

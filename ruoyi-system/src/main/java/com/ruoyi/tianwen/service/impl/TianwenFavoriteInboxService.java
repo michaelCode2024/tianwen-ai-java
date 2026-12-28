@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 天问体育云端收藏同步 + 临场变盘与红单结算站内消息提醒服务。
+ * 天问体育云端收藏同步 + 临场变盘与命中结算站内消息提醒服务。
  */
 @Service
 public class TianwenFavoriteInboxService {
@@ -330,7 +330,7 @@ public class TianwenFavoriteInboxService {
                 String league = trim(row.get("league_name"));
                 int status = row.get("result_status") == null ? 0 : ((Number) row.get("result_status")).intValue();
 
-                // 1. 完场红单 / 结算提醒
+                // 1. 完场命中 / 结算提醒
                 if (status >= 1 && status <= 5) {
                     String score = (row.get("final_home_score") != null && row.get("final_guest_score") != null)
                         ? row.get("final_home_score") + "-" + row.get("final_guest_score")

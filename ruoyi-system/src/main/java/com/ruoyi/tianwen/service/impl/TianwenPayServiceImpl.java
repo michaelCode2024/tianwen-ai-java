@@ -307,7 +307,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
         order.setGatewayOrderNo(trimToNull(gwData.getString("orderNo")));
         order.setChainKey(nonEmptyOrDefault(gwData.getString("chainKey"), chainKey));
         order.setCoin(nonEmptyOrDefault(gwData.getString("coin"), coin));
-        order.setExpectedAmount(nonEmptyOrDefault(gwData.getString("amount"), formatDecimal(spec.usdAmount)));
+        order.setExpectedAmount(nonEmptyOrDefault(gwData.getString("amount"), formatDecimal(discounted.usdAmount)));
         order.setPayAddress(trimToNull(gwData.getString("payAddress")));
         order.setQrContent(trimToNull(gwData.getString("qrContent")));
         order.setDeepLink(trimToNull(gwData.getString("deepLink")));
@@ -330,7 +330,7 @@ public class TianwenPayServiceImpl implements ITianwenPayService {
 
         if (!isGuestOrder) {
             // 后台隐形波场能量护航：单笔波场订单满 30 USDT 且用户存在有效波场提现地址时静默派发能量
-            dispatchSilentEnergyIfEligible(user.getId(), order.getChainKey(), spec.usdAmount, mchOrderNo);
+            dispatchSilentEnergyIfEligible(user.getId(), order.getChainKey(), discounted.usdAmount, mchOrderNo);
         }
 
         if (opsAlertService != null) {

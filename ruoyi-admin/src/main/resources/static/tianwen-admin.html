@@ -48,7 +48,7 @@
       line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .hide { display: none !important; }
+    [hidden], .hide { display: none !important; }
     .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
     /* 方案 A 左右分栏浅色磨砂登录门禁（零纵向滚动条、零业务数据外泄） */
@@ -362,11 +362,15 @@
     }
     .sidebar-collapse-foot {
       flex-shrink: 0;
-      padding: 10px 10px 12px;
+      height: 46px;
+      padding: 0 10px;
       border-top: 1px solid #E5E9F5;
+      display: flex;
+      align-items: center;
     }
     .admin-shell.sidebar-collapsed .sidebar-collapse-foot {
-      padding: 10px 8px 12px;
+      padding: 0 8px;
+      justify-content: center;
     }
     .sidebar-collapse-apple {
       width: 100%;
@@ -509,7 +513,7 @@
       margin-left: 68px;
     }
     .mobile-menu-btn {
-      display: none;
+      display: none !important;
     }
     @media (max-width: 860px) {
       .admin-sidebar {
@@ -527,7 +531,7 @@
         margin-left: 0;
       }
       .mobile-menu-btn {
-        display: inline-flex;
+        display: inline-flex !important;
       }
       #btnSidebarCollapse {
         display: none;
@@ -2198,8 +2202,9 @@
     .lum-select.lum-full { width: 100%; }
     .lum-select-trigger {
       width: 100%;
-      min-height: 34px;
-      padding: 5px 30px 5px 12px;
+      height: 36px;
+      min-height: 36px;
+      padding: 0 30px 0 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
       background: #FFFFFF;

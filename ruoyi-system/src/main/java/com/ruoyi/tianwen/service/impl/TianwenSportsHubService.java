@@ -12,6 +12,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,20 +34,23 @@ public class TianwenSportsHubService {
   private final ObjectMapper objectMapper = new ObjectMapper();
   private final HttpClient httpClient =
       HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+  private final ExecutorService refreshExecutor = Executors.newFixedThreadPool(4);
+  private final AtomicBoolean refreshing = new AtomicBoolean(false);
 
   private volatile Map<String, Object> cachedFeed;
   private volatile long cachedAtMs = 0L;
 
   /**
-   * 获取极速赛云实时赛事、直播频道与录像回放聚合数据包（带 20 秒防击穿缓存）。
-   * 未配置环境变量密钥时返回 {@code enabled=false} 的空结构，由前端平滑降级。
+   * 获取极速赛云实时赛事、直播频道与录像回放聚合数据包（采用非阻塞 SWR 后台并行刷新）。
+   * 命中过期缓存时立即返回旧快照并在后台异步并行拉取；冷启动未命中时并行拉取三路数据避免串行等待。
    *
    * @return 聚合后的直播中心数据包
    */
   public Map<String, Object> getLiveFeedSnapshot() {
     long now = System.currentTimeMillis();
-    if (cachedFeed != null && (now - cachedAtMs) < CACHE_TTL_MS) {
-      return cachedFeed;
+    Map<String, Object> snapshot = cachedFeed;
+    if (snapshot != null && (now - cachedAtMs) < CACHE_TTL_MS) {
+      return snapshot;
     }
 
     String base = readEnv("SPORTS_HUB_OPEN_BASE", "https://live.kitspry.com").replaceAll("/+$", "");
@@ -60,9 +67,46 @@ public class TianwenSportsHubService {
       return disabled;
     }
 
-    List<Map<String, Object>> aiRooms = fetchAiRooms(base, appId, appSecret);
-    List<Map<String, Object>> matches = fetchGlobalMatches(base, appId, appSecret);
-    List<Map<String, Object>> replays = fetchVodReplays(base, appId, appSecret);
+    if (snapshot != null) {
+      triggerAsyncRefresh(base, appId, appSecret);
+      return snapshot;
+    }
+    return refreshFeedParallel(base, appId, appSecret);
+  }
+
+  /**
+   * 在后台线程发起单次去重并行刷新，避免并发请求重复击穿上游接口。
+   */
+  private void triggerAsyncRefresh(String base, String appId, String appSecret) {
+    if (!refreshing.compareAndSet(false, true)) {
+      return;
+    }
+    refreshExecutor.submit(() -> {
+      try {
+        refreshFeedParallel(base, appId, appSecret);
+      } finally {
+        refreshing.set(false);
+      }
+    });
+  }
+
+  /**
+   * 使用 CompletableFuture.allOf 并行拉取 AI 陪看间、全球赛事与录像回放三路数据并原子刷新缓存。
+   */
+  private Map<String, Object> refreshFeedParallel(String base, String appId, String appSecret) {
+    long now = System.currentTimeMillis();
+    CompletableFuture<List<Map<String, Object>>> roomsFuture =
+        CompletableFuture.supplyAsync(() -> fetchAiRooms(base, appId, appSecret), refreshExecutor);
+    CompletableFuture<List<Map<String, Object>>> matchesFuture =
+        CompletableFuture.supplyAsync(() -> fetchGlobalMatches(base, appId, appSecret), refreshExecutor);
+    CompletableFuture<List<Map<String, Object>>> replaysFuture =
+        CompletableFuture.supplyAsync(() -> fetchVodReplays(base, appId, appSecret), refreshExecutor);
+
+    CompletableFuture.allOf(roomsFuture, matchesFuture, replaysFuture).join();
+
+    List<Map<String, Object>> aiRooms = roomsFuture.getNow(Collections.emptyList());
+    List<Map<String, Object>> matches = matchesFuture.getNow(Collections.emptyList());
+    List<Map<String, Object>> replays = replaysFuture.getNow(Collections.emptyList());
 
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("enabled", true);

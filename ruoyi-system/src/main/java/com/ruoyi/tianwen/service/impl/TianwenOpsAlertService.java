@@ -1157,7 +1157,7 @@ public class TianwenOpsAlertService {
     }
 
     /**
-     * 对链上收款或提现钱包地址进行首尾截断脱敏，严禁输出完整地址。
+     * 对链上收款或提现钱包地址进行首尾截断脱敏，避免输出完整地址。
      *
      * @param address 原始链上地址
      * @return 首 4 尾 4 脱敏格式
