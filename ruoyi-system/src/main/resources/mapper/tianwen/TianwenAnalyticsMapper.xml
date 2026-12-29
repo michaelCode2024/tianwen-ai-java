@@ -5,10 +5,7 @@
 
 <mapper namespace="com.ruoyi.tianwen.mapper.TianwenAnalyticsMapper">
 
-    <!-- =========================================================
-         公共筛选
-         默认只统计最新版本，不让历史推荐重复进入战绩。
-         ========================================================= -->
+    <!-- 保留跨 Mapper 兼容片段（供 TianwenCommunityMapper 少量定向查询引用） -->
     <sql id="FirstAcrossModels">
             AND NOT EXISTS (
                 SELECT 1 FROM football_ai_recommend_record earlier
@@ -31,11 +28,74 @@
             )
     </sql>
 
+    <!-- =========================================================
+         公共筛选
+         基于窗口函数一次性完成「合格赛前主推 -> 单模型首条 -> 跨模型同场去重」，
+         避免双层相关 NOT EXISTS 子查询在大数据量下退化为全表嵌套扫描。
+         ========================================================= -->
+    <sql id="AnalyticsDedupCte">
+        WITH tw_eligible AS (
+            SELECT
+                r.id,
+                r.model,
+                r.sport,
+                r.match_id,
+                r.league_name,
+                r.home_team,
+                r.guest_team,
+                r.market,
+                r.rate,
+                r.result_status,
+                r.published_at,
+                r.create_time,
+                r.match_time,
+                COALESCE(NULLIF(r.sport, ''), 'football') AS norm_sport,
+                COALESCE(r.published_at, r.create_time) AS eff_pub_time,
+                TIMESTAMPADD(SECOND, -SECOND(r.match_time), r.match_time) AS match_min
+            FROM football_ai_recommend_record r
+            WHERE 1 = 1
+              <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.EligiblePrematchPick">
+                  <property name="alias" value="r"/>
+              </include>
+              <if test="q.startTime != null">
+                  AND r.match_time &gt;= TIMESTAMPADD(DAY, -1, #{q.startTime})
+              </if>
+              <if test="q.endTime != null">
+                  AND r.match_time &lt; TIMESTAMPADD(DAY, 1, #{q.endTime})
+              </if>
+        ),
+        tw_public_pick AS (
+            SELECT
+                e.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY e.model, e.match_id, e.norm_sport
+                    ORDER BY e.eff_pub_time ASC, e.id ASC
+                ) AS rn_model
+            FROM tw_eligible e
+        ),
+        tw_dedup AS (
+            SELECT
+                p.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY p.norm_sport, p.match_min,
+                        CASE
+                            WHEN TRIM(COALESCE(p.home_team, '')) != '' AND TRIM(COALESCE(p.guest_team, '')) != ''
+                                THEN CONCAT('T:', LOWER(TRIM(p.home_team)), '|', LOWER(TRIM(p.guest_team)))
+                            WHEN p.sport = 'basketball' AND TRIM(COALESCE(p.match_id, '')) != ''
+                                THEN CONCAT('B:', TRIM(p.match_id))
+                            ELSE CONCAT('I:', p.id)
+                        END
+                    ORDER BY p.eff_pub_time ASC, p.id ASC
+                ) AS rn_across
+            FROM tw_public_pick p
+            WHERE p.rn_model = 1
+        )
+    </sql>
+
     <sql id="AnalyticsBaseFilters">
-        <include refid="com.ruoyi.tianwen.mapper.TianwenRecommendationMapper.PublicPick"/>
         <!-- 总览同首页，按项目、主客队和开球分钟合并。先选首发，再按赛果筛选。 -->
         <if test="q.byModel != true and (q.model == null or q.model == '' or q.model == 'all')">
-            <include refid="FirstAcrossModels"/>
+            AND r.rn_across = 1
         </if>
 
         <if test="q.startTime != null">
@@ -92,6 +152,7 @@
          ========================================================= -->
     <select id="selectOverview"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         COUNT(*) AS total,
 
@@ -196,7 +257,7 @@
         2
         ) AS avg_rate
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
     </select>
 
@@ -206,6 +267,7 @@
          ========================================================= -->
     <select id="selectDailyTrend"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         DATE(r.match_time) AS stat_date,
 
@@ -262,7 +324,7 @@
 
         ROUND(AVG(r.rate), 2) AS avg_rate
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
 
         GROUP BY DATE(r.match_time)
@@ -276,6 +338,7 @@
          ========================================================= -->
     <select id="selectMarketStats"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         COALESCE(NULLIF(r.market, ''), '未知') AS code,
         COALESCE(NULLIF(r.market, ''), '未知') AS label,
@@ -331,7 +394,7 @@
         2
         ) AS hit_rate
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
 
         GROUP BY COALESCE(NULLIF(r.market, ''), '未知')
@@ -353,6 +416,7 @@
          ========================================================= -->
     <select id="selectRateBucketStats"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         bucket_code AS code,
         bucket_label AS label,
@@ -432,7 +496,7 @@
         ELSE '98-100'
         END AS bucket_label
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
         ) x
 
@@ -456,6 +520,7 @@
          ========================================================= -->
     <select id="selectModelStats"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         r.model AS code,
 
@@ -518,7 +583,7 @@
 
         ROUND(AVG(r.rate), 2) AS avg_rate
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
 
         GROUP BY r.model
@@ -531,6 +596,7 @@
          ========================================================= -->
     <select id="selectResultDistribution"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         result_code AS code,
         result_label AS label,
@@ -558,7 +624,7 @@
         ELSE '待结算'
         END AS result_label
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
         ) x
 
@@ -580,6 +646,7 @@
          ========================================================= -->
     <select id="selectRateDistribution"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         bucket_code AS code,
         bucket_label AS label,
@@ -617,7 +684,7 @@
         WHEN r.rate &lt; 98 THEN '95-98'
         ELSE '98-100'
         END AS bucket_label
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <where>
             <include refid="AnalyticsBaseFilters"/>
         </where>
@@ -635,6 +702,7 @@
          ========================================================= -->
     <select id="selectSportStats"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
         CASE WHEN r.sport = 'basketball' OR r.market IN ('让分','大小分','胜负')
              THEN 'basketball' ELSE 'football' END AS code,
@@ -682,7 +750,7 @@
         2
         ) AS hit_rate
 
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
 
         GROUP BY code, label
@@ -694,6 +762,7 @@
          ========================================================= -->
     <select id="selectDailyReportSummary"
             resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT
             DATE_FORMAT(r.match_time, '%Y-%m-%d') AS stat_date,
             COUNT(*) AS total,
@@ -745,7 +814,7 @@
                 / NULLIF(SUM(CASE WHEN r.model = 'nami' AND r.result_status IN (1,2,4,5) THEN 1 ELSE 0 END), 0),
                 2
             ) AS nami_hit_rate
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
         GROUP BY DATE_FORMAT(r.match_time, '%Y-%m-%d')
         ORDER BY stat_date DESC
@@ -759,8 +828,9 @@
     </sql>
 
     <select id="selectLeagueRanking" resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT r.league_name, <include refid="AdminResultCounts"/>
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
         AND r.league_name IS NOT NULL AND r.league_name != ''
         GROUP BY r.league_name HAVING hit + miss &gt;= 2
@@ -768,9 +838,10 @@
     </select>
 
     <select id="selectAdminTiers" resultType="java.util.LinkedHashMap">
+        <include refid="AnalyticsDedupCte"/>
         SELECT CASE WHEN r.rate &gt;= 95 THEN '95+' ELSE '90-94' END AS tier,
                <include refid="AdminResultCounts"/>
-        FROM football_ai_recommend_record r
+        FROM tw_dedup r
         <include refid="AnalyticsWhere"/>
         GROUP BY tier
     </select>

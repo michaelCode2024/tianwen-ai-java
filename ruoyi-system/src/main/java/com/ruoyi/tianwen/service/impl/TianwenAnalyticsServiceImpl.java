@@ -34,6 +34,8 @@ public class TianwenAnalyticsServiceImpl
     private static final int MAX_ANALYTICS_CACHE_SIZE = 100;
     private final Map<String, CacheEntry> analyticsCache = new ConcurrentHashMap<>();
     private final java.util.Set<String> refreshingKeys = ConcurrentHashMap.newKeySet();
+    /** 同键并发请求合并表，防止冷启动或缓存过期瞬间重复穿透数据库。 */
+    private final Map<String, CompletableFuture<Map<String,Object>>> inFlightComputations = new ConcurrentHashMap<>();
 
     private final TianwenAnalyticsMapper analyticsMapper;
 
@@ -47,7 +49,7 @@ public class TianwenAnalyticsServiceImpl
         CompletableFuture.runAsync(this::refreshCoreAnalytics);
     }
 
-    @Scheduled(fixedDelay = 90_000L, initialDelay = 20_000L)
+    @Scheduled(fixedDelay = 180_000L, initialDelay = 20_000L)
     public void scheduledRefreshAnalytics() {
         refreshCoreAnalytics();
     }
@@ -535,6 +537,14 @@ public class TianwenAnalyticsServiceImpl
                 : value;
     }
 
+    /**
+     * 读取或计算战绩分析缓存；命中未过期缓存时支持后台异步刷新，未命中时按查询键合并并发计算。
+     *
+     * @param method 统计接口方法名
+     * @param db 标准化查询参数
+     * @param loader 数据库聚合加载函数
+     * @return 浅拷贝后的统计结果映射
+     */
     private Map<String,Object> getOrCompute(
             String method,
             Map<String,Object> db,
@@ -556,9 +566,28 @@ public class TianwenAnalyticsServiceImpl
             return new LinkedHashMap<>(cached.data);
         }
 
-        Map<String,Object> fresh = loader.get();
-        putAnalyticsCache(key, fresh, System.currentTimeMillis());
-        return new LinkedHashMap<>(fresh);
+        CompletableFuture<Map<String,Object>> existing = inFlightComputations.get(key);
+        if (existing != null) {
+            return new LinkedHashMap<>(existing.join());
+        }
+
+        CompletableFuture<Map<String,Object>> created = new CompletableFuture<>();
+        CompletableFuture<Map<String,Object>> prior = inFlightComputations.putIfAbsent(key, created);
+        if (prior != null) {
+            return new LinkedHashMap<>(prior.join());
+        }
+
+        try {
+            Map<String,Object> fresh = loader.get();
+            putAnalyticsCache(key, fresh, System.currentTimeMillis());
+            created.complete(fresh);
+            return new LinkedHashMap<>(fresh);
+        } catch (Throwable ex) {
+            created.completeExceptionally(ex);
+            throw ex;
+        } finally {
+            inFlightComputations.remove(key, created);
+        }
     }
 
     private void putAnalyticsCache(String key, Map<String,Object> fresh, long now) {
